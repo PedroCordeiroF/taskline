@@ -1,0 +1,156 @@
+import SwiftUI
+import TasklineCore
+
+struct RootView: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Dock()
+            VStack(spacing: 0) {
+                banner
+                screen.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            }
+            if let id = model.inspected {
+                Divider()
+                InspectorView(taskID: id).id(id)
+            }
+        }
+        .background(TLColor.bg)
+        .overlay { captureOverlay }
+        .overlay(alignment: .bottom) { toast }
+        .sheet(isPresented: $model.needsLogin) {
+            ConnectionForm().environmentObject(model).padding(20).frame(width: 420)
+        }
+    }
+
+    @ViewBuilder private var screen: some View {
+        if model.showBriefing {
+            BriefingView()
+        } else {
+            switch model.screen {
+            case .today: TodayView()
+            case .week: WeekView()
+            case .list: ListsView()
+            case .metrics: MetricsView()
+            }
+        }
+    }
+
+    @ViewBuilder private var banner: some View {
+        if model.isDemo {
+            HStack {
+                Text("Modo Demo: dados de exemplo, guardados só neste Mac.")
+                SettingsLink { Text("Conectar") }
+            }
+            .font(.system(size: 11))
+            .foregroundStyle(TLColor.muted)
+            .padding(.top, 6)
+        } else if !model.status.isEmpty {
+            Text(model.status).font(.system(size: 11)).foregroundStyle(TLColor.red).padding(.top, 6)
+        }
+    }
+
+    @ViewBuilder private var captureOverlay: some View {
+        if let origin = model.capture {
+            let fromPlus = origin == .plus
+            ZStack(alignment: fromPlus ? .topLeading : .top) {
+                Color.black.opacity(0.25).onTapGesture { model.capture = nil }
+                CaptureView(close: { model.capture = nil })
+                    .padding(.top, 56)
+                    .padding(.leading, fromPlus ? 20 : 0)
+                    .transition(.scale(scale: 0.1, anchor: fromPlus ? .topLeading : .top).combined(with: .opacity))
+            }
+        }
+    }
+
+    @ViewBuilder private var toast: some View {
+        if let toast = model.toast {
+            HStack(spacing: 14) {
+                Text(toast.text).font(.system(size: 13, weight: .semibold))
+                if !toast.undo.isEmpty {
+                    Button("Desfazer") {
+                        model.perform(toast.undo)
+                        model.toast = nil
+                    }
+                    .buttonStyle(PillStyle())
+                }
+            }
+            .foregroundStyle(TLColor.text)
+            .padding(.horizontal, 18).padding(.vertical, 10)
+            .panel(30)
+            .padding(.bottom, 18)
+            .task(id: toast.id) {
+                try? await Task.sleep(nanoseconds: 5_000_000_000)
+                if !Task.isCancelled { model.toast = nil }
+            }
+        }
+    }
+}
+
+struct Dock: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        VStack(spacing: 6) {
+            Button {
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.72)) { model.openCapture(.plus) }
+            } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: 20, weight: .bold))
+                    .foregroundStyle(TLColor.bg)
+                    .frame(width: 46, height: 46)
+                    .background(TLColor.text, in: Circle())
+            }
+            .buttonStyle(.plain)
+            .help("Nova tarefa (N)")
+            .padding(.bottom, 8)
+
+            item("Hoje", "sun.max", active: model.screen == .today) { model.go(.today) }
+            item("Semana", "calendar", active: model.screen == .week) { model.go(.week) }
+            item("Lista", "list.bullet", active: model.screen == .list && model.listTab != .archive,
+                 badge: model.snapshot.pendingProposals.count) {
+                model.go(.list)
+                model.listTab = .open
+            }
+            item("Métricas", "chart.bar", active: model.screen == .metrics) { model.go(.metrics) }
+            item("Arquivo", "archivebox", active: model.screen == .list && model.listTab == .archive) {
+                model.go(.list)
+                model.listTab = .archive
+            }
+            Spacer()
+            item("Tema", "circle.lefthalf.filled", active: false) {
+                let all = ThemeChoice.allCases
+                let index = all.firstIndex(of: model.theme) ?? 0
+                model.theme = all[(index + 1) % all.count]
+            }
+        }
+        .padding(.top, 40)
+        .padding(.bottom, 14)
+        .frame(width: TLLayout.dockWidth)
+        .background(TLColor.dock)
+    }
+
+    private func item(_ title: String, _ icon: String, active: Bool, badge: Int = 0, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 4) {
+                Image(systemName: icon).font(.system(size: 17))
+                Text(title).font(.system(size: 10, weight: .semibold))
+            }
+            .foregroundStyle(active ? TLColor.text : TLColor.muted)
+            .frame(width: 62, height: 50)
+            .background(active ? TLColor.card2 : Color.clear, in: RoundedRectangle(cornerRadius: 14))
+            .overlay(alignment: .topTrailing) {
+                if badge > 0 {
+                    Text("\(badge)")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(TLColor.ink)
+                        .padding(4)
+                        .background(TLColor.butter, in: Circle())
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}

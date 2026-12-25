@@ -1,0 +1,3 @@
+# Os agentes usam um token próprio (ver README), por isso a função não exige JWT.
+[functions.agent-api]
+verify_jwt = false

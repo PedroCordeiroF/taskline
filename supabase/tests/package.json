@@ -1,0 +1,7 @@
+{
+  "name": "taskline-sql-tests",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node banco.test.mjs && node --test agent-api.test.mjs migrate.test.mjs" },
+  "dependencies": { "@electric-sql/pglite": "0.3.14" }
+}

@@ -1,0 +1,31 @@
+# compilação
+.build/
+.swiftpm/
+dist/
+*.xcodeproj/
+DerivedData/
+node_modules/
+
+# segredos e dados locais: nunca versionar
+.env
+.env.*
+*.env
+config.json
+cache.json
+demo.json
+queue.json
+*.pem
+*.p8
+*.p12
+*.key
+*.keychain*
+*.mobileprovision
+secrets/
+exports/
+*.dump
+*.csv
+supabase/.temp/
+supabase/.branches/
+
+.DS_Store
+*.log
