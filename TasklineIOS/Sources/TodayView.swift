@@ -1,0 +1,193 @@
+import SwiftUI
+import TasklineCore
+
+struct TodayView: View {
+    var body: some View {
+        NavigationStack {
+            TodayScreen()
+                .toolbar(.hidden, for: .navigationBar)
+                .background(TLColor.bg)
+                .modifier(BriefingDestination())
+        }
+    }
+}
+
+private struct BriefingDestination: ViewModifier {
+    @EnvironmentObject private var model: AppModel
+
+    func body(content: Content) -> some View {
+        content.navigationDestination(isPresented: $model.showBriefing) { BriefingView() }
+    }
+}
+
+private struct TodayScreen: View {
+    @EnvironmentObject private var model: AppModel
+    @State private var closing = false
+
+    private var today: Day { model.today }
+    private var agenda: [AgendaItem] { model.display.agenda(on: today) }
+
+    private var rows: [DayTimeline.Row] {
+        let done = Set(model.snapshot.tasks.filter { $0.status == .done }.map { "task:" + $0.id.uuidString })
+        return DayTimeline.rows(agenda, window: Planner.workday(today), done: done)
+    }
+
+    var body: some View {
+        TrackedScroll {
+            VStack(alignment: .leading, spacing: 14) {
+                header
+                if !model.status.isEmpty {
+                    Text(model.status).font(.caption).foregroundStyle(TLColor.muted)
+                }
+                BriefingCard()
+                nowCard
+                SectionTitle(text: "Linha do dia")
+                if model.calendarDenied {
+                    EmptyNote(text: "Reuniões ocultas: o taskline não tem acesso ao Calendário. Libere em Ajustes do iPhone.")
+                }
+                timeline
+                Button("Ver amanhã →") {
+                    model.weekDay = today.adding(days: 1)
+                    model.go(.week)
+                }
+                .buttonStyle(PillStyle())
+                .frame(maxWidth: .infinity)
+                .padding(.top, 8)
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+        }
+        .sheet(isPresented: $closing) { CloseDaySheet() }
+    }
+
+    private var header: some View {
+        let window = Planner.workday(today)
+        let busy = IntervalUnion.minutes(IntervalUnion.busy(agenda, in: window))
+        let total = max(Int(window.duration / 60), 1)
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                Text(Format.longDay(today)).font(.title3.weight(.heavy))
+                Spacer(minLength: 4)
+                Button { model.showSettings = true } label: { Image(systemName: "gearshape") }
+                    .buttonStyle(PillStyle())
+                    .accessibilityLabel("Configurações")
+            }
+            ProgressView(value: min(Double(busy) / Double(total), 1))
+                .tint(TLColor.butter)
+                .accessibilityLabel("Capacidade do dia")
+            HStack {
+                Text("\(Format.hours(busy)) ocupadas de \(Format.hours(total))")
+                    .font(.caption)
+                    .foregroundStyle(TLColor.muted)
+                Spacer()
+                Button("Fechar o dia") { closing = true }.buttonStyle(PillStyle())
+            }
+        }
+        .foregroundStyle(TLColor.text)
+    }
+
+    @ViewBuilder private var nowCard: some View {
+        let current = agenda.first { $0.start <= model.now && model.now < $0.end }
+        let next = agenda.filter { $0.start > model.now }.min { $0.start < $1.start }
+        if let current {
+            SectionTitle(text: "Agora · até " + Format.time(current.end))
+            AgendaItemView(item: current)
+        } else if let next {
+            SectionTitle(text: "Próximo · livre até " + Format.time(next.start))
+            AgendaItemView(item: next)
+        } else {
+            SectionTitle(text: "Agora · livre")
+            if let first = Urgency.urgent(model.snapshot.tasks, today: today).visible.first {
+                TaskCard(task: first)
+                Button("Começar agora") { model.startNow(first) }.buttonStyle(PillStyle(filled: true))
+            } else {
+                EmptyNote(text: "Nada urgente hoje.")
+            }
+        }
+    }
+
+    @ViewBuilder private var timeline: some View {
+        let list = rows
+        if list.isEmpty { EmptyNote(text: "Dia sem compromissos.") }
+        ForEach(list) { row in
+            switch row {
+            case .free(let gap): FreeRow(gap: gap)
+            case .single(let item): AgendaItemView(item: item)
+            case .conflict(let overlap, let items): ConflictGroup(overlap: overlap, items: items)
+            }
+        }
+    }
+}
+
+private struct FreeRow: View {
+    @EnvironmentObject private var model: AppModel
+    let gap: DateInterval
+
+    private var candidates: [TaskItem] {
+        Array(model.snapshot.tasks.filter { $0.isOpen && $0.scheduledAt == nil }.prefix(8))
+    }
+
+    var body: some View {
+        HStack {
+            Text("Livre " + Format.range(gap) + " · " + Format.hours(Int(gap.duration / 60)))
+                .font(.caption)
+                .foregroundStyle(TLColor.muted)
+            Spacer()
+            Menu {
+                if candidates.isEmpty { Text("Nenhuma tarefa sem hora") }
+                ForEach(candidates) { task in
+                    Button(task.title) { model.schedule(task.id, at: max(gap.start, roundedNow)) }
+                }
+            } label: {
+                Text("+ encaixar")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(TLColor.text)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 8)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 2)
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(TLColor.line, style: StrokeStyle(dash: [5])))
+    }
+
+    /// Numa janela que já começou, encaixa no próximo quarto de hora.
+    private var roundedNow: Date {
+        let quarter = (model.now.timeIntervalSince1970 / 900).rounded(.up) * 900
+        let date = Date(timeIntervalSince1970: quarter)
+        return date < gap.end ? date : gap.start
+    }
+}
+
+private struct CloseDaySheet: View {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var note = ""
+
+    private var doneToday: Int {
+        model.snapshot.liveTasks.filter { $0.status == .done && $0.completedAt.map { Day(date: $0) } == model.today }.count
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Fechar o dia").font(.title2.bold())
+            Text("\(doneToday) concluídas. Nada é movido sozinho.").foregroundStyle(TLColor.muted)
+            TextField("Uma nota para amanhã (opcional)", text: $note, axis: .vertical)
+                .lineLimit(3...6)
+                .textFieldStyle(.roundedBorder)
+            HStack {
+                Button("Cancelar") { dismiss() }.buttonStyle(PillStyle())
+                Spacer()
+                Button("Fechar o dia") {
+                    model.perform([.closeDay(date: model.today, note: String(note.prefix(2000)))])
+                    model.toast = Toast(text: "Dia fechado")
+                    dismiss()
+                }
+                .buttonStyle(PillStyle(filled: true))
+            }
+        }
+        .foregroundStyle(TLColor.text)
+        .padding(20)
+        .presentationDetents([.medium])
+    }
+}

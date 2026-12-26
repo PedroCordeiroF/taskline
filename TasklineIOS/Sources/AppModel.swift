@@ -1,0 +1,422 @@
+import SwiftUI
+import TasklineCalendar
+import TasklineCore
+
+enum AppTab: String, CaseIterable { case today, week, list, metrics }
+enum ListTab: String, CaseIterable { case open = "Abertas", proposals = "Propostas", archive = "Arquivo" }
+
+enum ThemeChoice: String, CaseIterable, Identifiable {
+    case system = "Sistema", light = "Claro", dark = "Escuro"
+    var id: String { rawValue }
+    var scheme: ColorScheme? {
+        switch self {
+        case .system: return nil
+        case .light: return .light
+        case .dark: return .dark
+        }
+    }
+}
+
+struct Toast: Identifiable {
+    let id = UUID()
+    var text: String
+    var undo: [Mutation] = []
+}
+
+/// Tarefa sendo arrastada da bandeja.
+struct DragState {
+    var taskID: UUID
+    var title: String
+    var minutes: Int
+    var colorName: String?
+    var location: CGPoint
+    var day: Day
+    var start: Date?
+}
+
+@MainActor
+final class AppModel: ObservableObject {
+    @Published var snapshot = Snapshot()
+    @Published var tab: AppTab = .today
+    @Published var listTab: ListTab = .open
+    @Published var showBriefing = false
+    @Published var showSettings = false
+    @Published var inspected: UUID?
+    @Published var captureOpen = false
+    @Published var toast: Toast?
+    @Published var isDemo = true
+    @Published var needsLogin = false
+    @Published var status = ""
+    @Published var now = Date()
+    @Published var localEvents: [LocalEvent] = []
+    @Published var calendars: [CalendarInfo] = []
+    @Published var calendarDenied = false
+    @Published var drag: DragState?
+    @Published var trayOpen = false
+    @Published var barDocked = false
+    @Published var weekDay = Day(date: Date())
+    @Published var createdCount = 0
+    /// Calendários desligados neste iPhone. A escolha é local e não sobe.
+    @Published var hiddenCalendars = Set(UserDefaults.standard.stringArray(forKey: "hiddenCalendars") ?? []) {
+        didSet { UserDefaults.standard.set(Array(hiddenCalendars), forKey: "hiddenCalendars") }
+    }
+    @Published var livingCards = UserDefaults.standard.object(forKey: "livingCards") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(livingCards, forKey: "livingCards") }
+    }
+    @Published var theme = ThemeChoice(rawValue: UserDefaults.standard.string(forKey: "theme") ?? "") ?? .system {
+        didSet { UserDefaults.standard.set(theme.rawValue, forKey: "theme") }
+    }
+
+    /// Tamanho da tela, para a régua do arrasto.
+    var screen = CGSize(width: 390, height: 844)
+
+    private let folder: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("taskline", isDirectory: true)
+    private lazy var engine = SyncEngine(file: folder.appendingPathComponent("queue.json"))
+    private var client: SupabaseClient?
+    private let calendar = EventKitSource()
+    private var chain: Task<Void, Never>?
+    private var reloadTask: Task<Void, Never>?
+    private var timer: Timer?
+    private var started = false
+
+    private var configFile: URL { folder.appendingPathComponent("config.json") }
+    private var cacheFile: URL { folder.appendingPathComponent(isDemo ? "demo.json" : "cache.json") }
+
+    var today: Day { Day(date: now) }
+
+    /// Com acesso ao Calendário, as reuniões vêm do próprio iPhone.
+    var display: Snapshot {
+        var copy = snapshot
+        if calendar.hasAccess {
+            copy.events = localEvents.map {
+                CalendarEvent(eventKey: $0.key, title: $0.title, startsAt: $0.start, endsAt: $0.end, allDay: $0.allDay)
+            }
+        }
+        return copy
+    }
+
+    func localEvent(for item: AgendaItem) -> LocalEvent? {
+        localEvents.first { "event:" + $0.key == item.id }
+    }
+
+    func task(for item: AgendaItem) -> TaskItem? {
+        item.kind == .task ? snapshot.task(UUID(uuidString: String(item.id.dropFirst(5)))) : nil
+    }
+
+    // MARK: início
+
+    func start() {
+        if started { return }
+        started = true
+        if let config = SupabaseConfig.load(from: configFile) {
+            client = SupabaseClient(config: config, storage: KeychainSessionStorage())
+            isDemo = false
+        }
+        loadCache()
+        timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.tick() }
+        }
+        Task {
+            await Notifications.requestPermission()
+            await setUpCalendar()
+            refresh()
+        }
+    }
+
+    func tick() {
+        guard started else { return }
+        let before = today
+        now = Date()
+        if today != before { weekDay = today }
+        readCalendar()
+        refresh()
+    }
+
+    private func loadCache() {
+        if let data = try? Data(contentsOf: cacheFile), let saved = try? TLJSON.decoder.decode(Snapshot.self, from: data) {
+            snapshot = saved
+        } else {
+            snapshot = isDemo ? Demo.snapshot() : Snapshot()
+        }
+    }
+
+    private func saveCache() {
+        if let data = try? TLJSON.encoder.encode(snapshot) { PrivateFile.write(data, to: cacheFile) }
+    }
+
+    // MARK: mudanças e sincronização
+
+    func perform(_ mutations: [Mutation]) {
+        for mutation in mutations { snapshot.apply(mutation) }
+        saveCache()
+        Notifications.schedule(snapshot)
+        guard client != nil else { return }
+        let previous = chain
+        chain = Task {
+            await previous?.value
+            for mutation in mutations { await engine.enqueue(mutation) }
+            await flush()
+        }
+    }
+
+    private func flush() async {
+        guard let client else { return }
+        let result = await engine.flush(using: client)
+        if let message = result.rejected.first { toast = Toast(text: "O servidor recusou: " + message) }
+        switch result.stoppedBy {
+        case .unauthorized?: askLogin()
+        case .unavailable?: status = "Sem conexão. Mudanças guardadas neste iPhone."
+        default:
+            status = ""
+            if result.sent > 0 { scheduleReload() }
+        }
+    }
+
+    private func askLogin() {
+        needsLogin = true
+        showSettings = true
+    }
+
+    private func scheduleReload() {
+        reloadTask?.cancel()
+        reloadTask = Task {
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            if !Task.isCancelled { await reload() }
+        }
+    }
+
+    func refresh() {
+        guard client != nil else {
+            Notifications.schedule(snapshot)
+            return
+        }
+        Task {
+            await chain?.value
+            await flush()
+            await reload()
+        }
+    }
+
+    private func reload() async {
+        guard let client else { return }
+        do {
+            var fresh = try await client.load()
+            for mutation in await engine.pending { fresh.apply(mutation) }
+            snapshot = fresh
+            saveCache()
+            needsLogin = false
+            status = ""
+            Notifications.schedule(snapshot)
+        } catch SendError.unauthorized {
+            askLogin()
+        } catch SendError.rejected(let message) {
+            status = "Erro do servidor: " + message
+        } catch {
+            status = "Sem conexão. Mudanças guardadas neste iPhone."
+        }
+    }
+
+    // MARK: conexão
+
+    /// Devolve a mensagem de erro, ou nil quando conectou.
+    func connect(url: String, key: String, email: String, password: String) async -> String? {
+        guard let config = SupabaseConfig(url: url, key: key) else {
+            return "Confira o endereço (https) e use a chave publicável, nunca a secreta."
+        }
+        let candidate = SupabaseClient(config: config, storage: KeychainSessionStorage())
+        do {
+            try await candidate.signIn(email: email, password: password)
+        } catch SendError.unauthorized {
+            return "E-mail ou senha não aceitos."
+        } catch {
+            return "Não consegui falar com o servidor."
+        }
+        config.save(to: configFile)
+        client = candidate
+        isDemo = false
+        needsLogin = false
+        loadCache()
+        refresh()
+        return nil
+    }
+
+    func useDemo() {
+        let old = client
+        client = nil
+        Task {
+            await old?.signOut()
+            await engine.clear()
+        }
+        try? FileManager.default.removeItem(at: configFile)
+        try? FileManager.default.removeItem(at: folder.appendingPathComponent("cache.json"))
+        isDemo = true
+        needsLogin = false
+        status = ""
+        inspected = nil
+        loadCache()
+    }
+
+    // MARK: calendário (só leitura; o iPhone não envia eventos à nuvem)
+
+    private func setUpCalendar() async {
+        let granted = (try? await calendar.requestAccess()) ?? false
+        calendarDenied = !granted
+        calendars = calendar.calendars()
+        readCalendar()
+    }
+
+    func readCalendar() {
+        let ids = Set(calendars.map(\.id)).subtracting(hiddenCalendars)
+        let from = today.adding(days: -7).date(), to = today.adding(days: 28).date()
+        localEvents = calendar.events(calendarIDs: ids, from: from, to: to) ?? []
+    }
+
+    func setCalendar(_ id: String, visible: Bool) {
+        if visible { hiddenCalendars.remove(id) } else { hiddenCalendars.insert(id) }
+        readCalendar()
+    }
+
+    // MARK: ações
+
+    func go(_ tab: AppTab) {
+        self.tab = tab
+        showBriefing = false
+        trayOpen = false
+        barDocked = false
+    }
+
+    func create(_ result: QuickCapture.Result) {
+        let task = result.task(today: today)
+        guard !task.title.isEmpty, let mutation = Mutation.add(.tasks, task) else { return }
+        perform([mutation])
+        createdCount += 1
+        let place = snapshot.project(task.projectID)?.name ?? "Caixa de entrada"
+        toast = Toast(text: "Criada em \(place)",
+                      undo: [.patch(.tasks, id: key(task.id), ["deleted_at": .date(Date())])])
+    }
+
+    func key(_ id: UUID) -> String { id.uuidString.lowercased() }
+
+    func patch(_ id: UUID, _ fields: JSONObject) {
+        perform([.patch(.tasks, id: key(id), fields)])
+    }
+
+    func toggleDone(_ task: TaskItem) {
+        let done = task.status != .done
+        var mutations: [Mutation] = [.patch(.tasks, id: key(task.id), ["status": .string(done ? "done" : "todo")])]
+        // no modo Demo a próxima repetição é criada aqui; no Supabase, pelo banco
+        if done, isDemo, let next = snapshot.nextOccurrence(of: task, today: today), let add = Mutation.add(.tasks, next) {
+            mutations.append(add)
+        }
+        perform(mutations)
+        if done {
+            toast = Toast(text: "Concluída", undo: [.patch(.tasks, id: key(task.id), ["status": .string(task.status.rawValue)])])
+        }
+    }
+
+    func archive(_ task: TaskItem) {
+        patch(task.id, ["archived_at": .date(Date())])
+        toast = Toast(text: "Arquivada", undo: [.patch(.tasks, id: key(task.id), ["archived_at": .null])])
+    }
+
+    func delete(_ task: TaskItem) {
+        if inspected == task.id { inspected = nil }
+        patch(task.id, ["deleted_at": .date(Date())])
+        toast = Toast(text: "Excluída", undo: [.patch(.tasks, id: key(task.id), ["deleted_at": .null])])
+    }
+
+    func remind(_ task: TaskItem, at date: Date) {
+        patch(task.id, ["remind_at": .date(date)])
+        toast = Toast(text: "Lembrete às " + Format.time(date))
+    }
+
+    /// Encaixa a tarefa num horário, com "Desfazer".
+    func schedule(_ id: UUID, at date: Date) {
+        guard let task = snapshot.task(id) else { return }
+        let minutes = task.durationMin ?? AgendaItem.defaultTaskMinutes
+        let previous: JSONObject = [
+            "scheduled_at": task.scheduledAt.map { JSONValue.date($0) } ?? .null,
+            "duration_min": task.durationMin.map { JSONValue.int($0) } ?? .null,
+        ]
+        patch(id, ["scheduled_at": .date(date), "duration_min": .int(minutes)])
+        toast = Toast(text: "Encaixada às " + Format.time(date), undo: [.patch(.tasks, id: key(id), previous)])
+    }
+
+    /// Alternativa sem arrastar: primeiro buraco livre do dia.
+    func scheduleNext(_ task: TaskItem, on day: Day) {
+        // uma tarefa que já tinha horário (atrasada, por exemplo) é remarcada
+        var free = task
+        free.scheduledAt = nil
+        let agenda = display.agenda(on: day).filter { $0.id != "task:" + task.id.uuidString }
+        let found = Planner.suggest(tasks: [free], agenda: agenda, day: day, notBefore: now, limit: 1)
+        if let first = found.first {
+            schedule(task.id, at: first.start)
+        } else {
+            toast = Toast(text: "Sem horário livre entre 08h e 19h nesse dia.")
+        }
+    }
+
+    func startNow(_ task: TaskItem) {
+        let quarter = (now.timeIntervalSince1970 / 900).rounded(.down) * 900
+        patch(task.id, ["scheduled_at": .date(Date(timeIntervalSince1970: quarter)), "duration_min": .int(30),
+                        "status": .string("doing")])
+    }
+
+    func turnIntoTask(_ ref: String) {
+        let local = UUID()
+        perform([.taskFromBriefing(date: today, ref: ref, projectID: nil, localTaskID: local),
+                 .patch(.tasks, id: key(local), ["pinned": .bool(true)])])
+    }
+
+    // MARK: arrasto
+
+    var ruler: DayRuler {
+        DayRuler(top: 150, bottom: Double(screen.height) - 170)
+    }
+
+    /// Faixa de baixo: soltar ali cancela.
+    var dragCancels: Bool {
+        guard let drag else { return false }
+        return Double(drag.location.y) > ruler.bottom + 20
+    }
+
+    var dragDays: [Day] {
+        let first = tab == .week ? max(weekDay, today) : today
+        return (0..<5).map { first.adding(days: $0) }
+    }
+
+    func beginDrag(_ task: TaskItem, at point: CGPoint) {
+        let day = tab == .week ? max(weekDay, today) : today
+        drag = DragState(taskID: task.id, title: task.title,
+                         minutes: task.durationMin ?? AgendaItem.defaultTaskMinutes,
+                         colorName: snapshot.project(task.projectID)?.color, location: point, day: day)
+    }
+
+    func moveDrag(to point: CGPoint) {
+        guard var state = drag else { return }
+        state.location = point
+        // fileira de dias no topo: passar o dedo troca o dia
+        let days = dragDays
+        if point.y > 70, Double(point.y) < ruler.top - 8, screen.width > 0 {
+            let index = Int(point.x / (screen.width / CGFloat(days.count)))
+            state.day = days[min(max(index, 0), days.count - 1)]
+        }
+        state.start = nil
+        if Double(point.y) >= ruler.top - 8, Double(point.y) <= ruler.bottom + 20 {
+            let free = ruler.free(display.agenda(on: state.day), dayStart: state.day.date())
+            if let minute = ruler.snap(minute: ruler.minute(y: Double(point.y)), duration: state.minutes, free: free) {
+                state.start = state.day.date(minute: minute)
+            }
+        }
+        drag = state
+    }
+
+    func endDrag() {
+        guard let state = drag else { return }
+        drag = nil
+        if let start = state.start { schedule(state.taskID, at: start) }
+    }
+
+    func cancelDrag() { drag = nil }
+}

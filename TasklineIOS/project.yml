@@ -1,0 +1,35 @@
+# Gera o TasklineIOS.xcodeproj (não versionado): `xcodegen generate` nesta pasta.
+name: TasklineIOS
+options:
+  developmentLanguage: pt-BR
+  deploymentTarget:
+    iOS: "17.0"
+packages:
+  TasklineKit:
+    path: ../TasklineKit
+targets:
+  TasklineIOS:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+    dependencies:
+      - package: TasklineKit
+        product: TasklineCore
+      - package: TasklineKit
+        product: TasklineCalendar
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.taskline.ios
+        INFOPLIST_FILE: Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1"
+        CODE_SIGN_STYLE: Automatic
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+schemes:
+  TasklineIOS:
+    build:
+      targets:
+        TasklineIOS: all

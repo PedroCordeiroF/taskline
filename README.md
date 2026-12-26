@@ -1,6 +1,6 @@
 # taskline
 
-Tarefas e agenda num só lugar, em SwiftUI nativo para macOS 14+ (núcleo pronto para iOS 17+). Interface em português.
+Tarefas e agenda num só lugar, em SwiftUI nativo para macOS 14+ e iOS 17+. Interface em português.
 
 Hoje com briefing e agenda (conflitos lado a lado), Semana com sugestão de encaixe, Lista com inspetor, Métricas, captura rápida em português e leitura do Calendário do Mac.
 
@@ -15,6 +15,30 @@ Hoje com briefing e agenda (conflitos lado a lado), Semana com sugestão de enca
    ```
 
 A cada nova versão o macOS pode pedir de novo acesso ao Calendário e às Chaves.
+
+## iOS (Fase 2)
+
+O projeto do Xcode não é versionado: ele é gerado em um comando, num Mac com Xcode 16 ou mais novo.
+
+```sh
+brew install xcodegen
+cd TasklineIOS && xcodegen generate && open TasklineIOS.xcodeproj
+```
+
+Para instalar no iPhone:
+
+1. Ligue o iPhone no Mac por cabo, confie no computador e ative o **Modo de Desenvolvedor** (Ajustes > Privacidade e Segurança).
+2. No Xcode, em **TasklineIOS > Signing & Capabilities**, escolha o seu **Team**. Se o identificador `app.taskline.ios` for recusado, troque por outro seu.
+3. Selecione o iPhone no topo e aperte **Run**.
+
+| Assinatura | Custo | O que esperar |
+| --- | --- | --- |
+| Apple ID grátis (*Personal Team*) | zero | O app para de abrir em **7 dias**; é preciso instalar de novo pelo Xcode. |
+| Apple Developer Program | US$ 99 por ano | Perfis valem 1 ano e dá para distribuir pelo **TestFlight interno**, sem publicar na App Store (cada build expira em 90 dias). |
+
+O artifact **taskline-ios-simulator** (Actions > iOS) serve só para o simulador; não instala em iPhone.
+
+No iPhone, o Calendário é só leitura e **nada dele é enviado à nuvem**. Para mostrar o mapa, o texto do local é consultado no serviço de mapas da Apple.
 
 ## Modo Demo
 
@@ -76,7 +100,7 @@ swift run --package-path TasklineMac      # app, sem notificações fora do .app
 
 ## Limites desta versão
 
-- Sem mapa em miniatura: o cartão mostra o local e o botão **Abrir no Mapas**.
+- No Mac não há mapa em miniatura: o cartão mostra o local e o botão **Abrir no Mapas**.
 - A repetição de tarefas no modo Demo é simplificada; a completa roda no banco.
 - Anexos são apenas links.
-- Ainda não há app para iPhone.
+- O app do iPhone ainda não tem ícone próprio nem sincroniza em segundo plano, e os avisos são locais.

@@ -1,0 +1,93 @@
+import SwiftUI
+import TasklineCore
+
+struct RootView: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            TLColor.bg.ignoresSafeArea()
+            content
+            bottomBars
+            DragOverlay()
+            ToastView()
+            CaptureLayer()
+        }
+        .background(screenReader)
+        .sheet(isPresented: detailShown) {
+            if let id = model.inspected {
+                DetailView(taskID: id).id(id)
+            }
+        }
+        .background {
+            Color.clear.sheet(isPresented: $model.showSettings) { SettingsView() }
+        }
+        .sensoryFeedback(.selection, trigger: model.drag?.start)
+        .sensoryFeedback(.success, trigger: model.createdCount)
+        .tint(TLColor.text)
+    }
+
+    private var screenReader: some View {
+        GeometryReader { geo in
+            Color.clear
+                .onAppear { model.screen = geo.size }
+                .onChange(of: geo.size) { _, size in model.screen = size }
+        }
+        .ignoresSafeArea()
+    }
+
+    private var detailShown: Binding<Bool> {
+        Binding(get: { model.inspected != nil }, set: { if !$0 { model.inspected = nil } })
+    }
+
+    @ViewBuilder private var content: some View {
+        switch model.tab {
+        case .today: TodayView()
+        case .week: WeekView()
+        case .list: ListsView()
+        case .metrics: MetricsView()
+        }
+    }
+
+    private var hasTray: Bool { model.tab == .today || model.tab == .week }
+
+    @ViewBuilder private var bottomBars: some View {
+        if !(model.tab == .today && model.showBriefing) {
+            VStack(spacing: 0) {
+                if hasTray { TrayView() }
+                TabBar()
+            }
+            .ignoresSafeArea(.keyboard)
+        }
+    }
+}
+
+struct ToastView: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        if let toast = model.toast {
+            HStack(spacing: 12) {
+                Text(toast.text).font(.footnote.weight(.semibold)).lineLimit(2)
+                if !toast.undo.isEmpty {
+                    Button("Desfazer") {
+                        model.perform(toast.undo)
+                        model.toast = nil
+                    }
+                    .font(.footnote.weight(.heavy))
+                }
+            }
+            .foregroundStyle(TLColor.ink)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .background(TLColor.butter, in: Capsule())
+            .padding(.horizontal, 16)
+            .padding(.bottom, TLMetrics.bottomSpace)
+            .transition(.opacity)
+            .task(id: toast.id) {
+                try? await Task.sleep(nanoseconds: 5_000_000_000)
+                if !Task.isCancelled { model.toast = nil }
+            }
+        }
+    }
+}
