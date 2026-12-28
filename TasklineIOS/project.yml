@@ -13,6 +13,7 @@ targets:
     platform: iOS
     sources:
       - path: Sources
+      - path: Resources
     dependencies:
       - package: TasklineKit
         product: TasklineCore
@@ -20,6 +21,7 @@ targets:
         product: TasklineCalendar
     settings:
       base:
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         PRODUCT_BUNDLE_IDENTIFIER: app.taskline.ios
         INFOPLIST_FILE: Info.plist
         GENERATE_INFOPLIST_FILE: NO
