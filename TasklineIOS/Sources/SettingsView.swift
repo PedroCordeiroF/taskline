@@ -13,6 +13,7 @@ struct SettingsView: View {
                 calendarList
                 UpdateSection()
             }
+            .onAppear { model.reloadCalendars() }
             .navigationTitle("Configurações")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -60,9 +61,21 @@ struct SettingsView: View {
                                      set: { model.setCalendar(item.id, visible: $0) })) {
                     VStack(alignment: .leading) {
                         Text(item.name)
-                        Text(item.account).font(.caption).foregroundStyle(TLColor.muted)
+                        HStack(spacing: 6) {
+                            Text(item.account).font(.caption)
+                            Text(item.kind.rawValue)
+                                .font(.caption2)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 1)
+                                .background(Capsule().stroke(TLColor.muted.opacity(0.4)))
+                        }
+                        .foregroundStyle(TLColor.muted)
                     }
                 }
+            }
+            Button("Recarregar calendários") { model.reloadCalendars() }
+            if let sources = model.calendarSources {
+                Text(sources).font(.caption).foregroundStyle(TLColor.muted).textSelection(.enabled)
             }
         } header: {
             Text("Calendários deste iPhone")

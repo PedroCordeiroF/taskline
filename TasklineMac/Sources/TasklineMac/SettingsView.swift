@@ -65,14 +65,22 @@ struct CalendarSettings: View {
                 Text("Sem acesso. Libere em Ajustes do Sistema > Privacidade e Segurança > Calendários.")
             }
             ForEach(model.calendars) { info in
-                Picker(info.name + " · " + info.account, selection: binding(info)) {
+                Picker(selection: binding(info)) {
                     Text("Não usar").tag(CalendarMode?.none)
                     Text("Só \"Ocupado\"").tag(CalendarMode?.some(.busy))
                     Text("Mostrar título").tag(CalendarMode?.some(.title))
+                } label: {
+                    Text(info.name + " · " + info.account)
+                    Text(info.kind.rawValue)
                 }
+            }
+            Button("Recarregar calendários") { model.reloadCalendars() }
+            if let sources = model.calendarSources {
+                Text(sources).font(.system(size: 11)).foregroundStyle(TLColor.muted).textSelection(.enabled)
             }
         }
         .formStyle(.grouped)
+        .onAppear { model.reloadCalendars() }
     }
 
     private func binding(_ info: CalendarInfo) -> Binding<CalendarMode?> {
