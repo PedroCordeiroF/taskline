@@ -99,19 +99,8 @@ enum Open {
         NSPasteboard.general.setString(text, forType: .string)
     }
 
-    @MainActor private static let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
-    /// Os cartões se redesenham muito: cada texto é analisado uma vez.
-    @MainActor private static var found: [String: String?] = [:]
-
-    /// Link https de uma reunião: no campo de link, no local ou nas notas.
-    @MainActor static func meetingLink(_ event: LocalEvent) -> String? {
-        if let url = event.url, url.scheme == "https" { return url.absoluteString }
-        let text = [event.location, event.notes].compactMap { $0 }.joined(separator: " ")
-        if text.isEmpty { return nil }
-        if let cached = found[text] { return cached }
-        let matches = detector?.matches(in: text, range: NSRange(text.startIndex..., in: text)) ?? []
-        let link = matches.compactMap { $0.url }.first { $0.scheme == "https" }?.absoluteString
-        found.updateValue(link, forKey: text)
-        return link
+    /// Só videoconferência: no campo de link, no local ou nas notas.
+    static func meetingLink(_ event: LocalEvent) -> String? {
+        MeetingLink.find(url: event.url, location: event.location, notes: event.notes)
     }
 }
