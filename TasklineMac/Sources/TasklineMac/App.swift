@@ -6,14 +6,19 @@ import TasklineCore
 struct TasklineApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var model = AppModel()
+    @StateObject private var updater = Updater()
 
     var body: some Scene {
         Window("taskline", id: "main") {
             RootView()
                 .environmentObject(model)
+                .environmentObject(updater)
                 .frame(minWidth: 900, minHeight: 600)
                 .preferredColorScheme(model.theme.scheme)
-                .onAppear { model.start() }
+                .onAppear {
+                    model.start()
+                    updater.checkAutomatically()
+                }
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1240, height: 800)
@@ -35,6 +40,7 @@ struct TasklineApp: App {
         Settings {
             SettingsView()
                 .environmentObject(model)
+                .environmentObject(updater)
                 .preferredColorScheme(model.theme.scheme)
         }
     }

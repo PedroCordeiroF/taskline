@@ -119,6 +119,7 @@ struct Dock: View {
                 model.listTab = .archive
             }
             Spacer()
+            UpdateBadge()
             item("Tema", "circle.lefthalf.filled", active: false) {
                 let all = ThemeChoice.allCases
                 let index = all.firstIndex(of: model.theme) ?? 0

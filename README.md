@@ -6,8 +6,8 @@ Hoje com briefing e agenda (conflitos lado a lado), Semana com sugestão de enca
 
 ## Instalar no Mac (Apple Silicon)
 
-1. No GitHub, abra **Actions > macOS**, entre na execução mais recente e baixe o artifact **taskline-macos**.
-2. Descompacte (há um `taskline-macos.zip` dentro do download) e arraste `taskline.app` para **Aplicativos**.
+1. No GitHub, abra **Releases** e baixe o `taskline-macos.zip` mais recente. Antes da primeira Release, use o artifact **taskline-macos** em **Actions > macOS**.
+2. Descompacte e arraste `taskline.app` para **Aplicativos**.
 3. O app tem assinatura *ad-hoc* (sem conta paga da Apple), então o macOS bloqueia a primeira abertura. Libere em **Ajustes do Sistema > Privacidade e Segurança > Abrir Mesmo Assim**, ou rode:
 
    ```sh
@@ -15,6 +15,27 @@ Hoje com briefing e agenda (conflitos lado a lado), Semana com sugestão de enca
    ```
 
 A cada nova versão o macOS pode pedir de novo acesso ao Calendário e às Chaves.
+
+## Atualizar o app do Mac
+
+Em **Ajustes > Geral > Atualizações**, aperte **Verificar atualizações** e depois **Atualizar agora**. O app também verifica sozinho ao abrir, no máximo uma vez por dia, e mostra o selo **Atualizar** na barra lateral. A consulta vai só ao GitHub, sem login.
+
+A atualização baixa o pacote da Release, confere o SHA-256, a assinatura e o identificador do app, troca o app, fecha e abre de novo. Se algo falhar, o app anterior é mantido.
+
+- O app precisa estar numa pasta com permissão de escrita, como **Aplicativos**.
+- Com a assinatura *ad-hoc*, o macOS pode voltar a pedir **Abrir Mesmo Assim** ou acesso ao **Calendário** e às Chaves.
+- O SHA-256 detecta download corrompido ou trocado no caminho. Ele **não** protege contra alguém que consiga publicar Releases neste repositório: proteja a conta do GitHub com verificação em duas etapas.
+
+## Lançar uma versão
+
+1. Atualize `MARKETING_VERSION` em `TasklineIOS/project.yml` (é a versão que o iPhone mostra) e faça o commit.
+2. Crie e envie a etiqueta:
+
+   ```sh
+   git tag v0.2.0 && git push origin v0.2.0
+   ```
+
+O workflow **Release** roda os testes, compila o app do Mac e publica `taskline-macos.zip` e `SHA256SUMS.txt`. As primeiras linhas do texto da Release aparecem no app como novidades; edite a Release no GitHub para escrevê-las em português. Rodar o workflow manualmente (**Run workflow**) só testa a compilação, sem publicar.
 
 ## iOS (Fase 2)
 
@@ -37,6 +58,8 @@ Para instalar no iPhone:
 | Apple Developer Program | US$ 99 por ano | Perfis valem 1 ano e dá para distribuir pelo **TestFlight interno**, sem publicar na App Store (cada build expira em 90 dias). |
 
 O artifact **taskline-ios-simulator** (Actions > iOS) serve só para o simulador; não instala em iPhone.
+
+O iPhone não se atualiza sozinho (a Apple não permite). Em **Configurações > Atualizações** o app só avisa que há versão nova; atualize pelo TestFlight ou pelo Xcode.
 
 No iPhone, o Calendário é só leitura e **nada dele é enviado à nuvem**. Para mostrar o mapa, o texto do local é consultado no serviço de mapas da Apple.
 
@@ -103,4 +126,4 @@ swift run --package-path TasklineMac      # app, sem notificações fora do .app
 - No Mac não há mapa em miniatura: o cartão mostra o local e o botão **Abrir no Mapas**.
 - A repetição de tarefas no modo Demo é simplificada; a completa roda no banco.
 - Anexos são apenas links.
-- O app do iPhone ainda não tem ícone próprio nem sincroniza em segundo plano, e os avisos são locais.
+- O app do iPhone ainda não sincroniza em segundo plano, e os avisos são locais.

@@ -3,6 +3,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# Versão: variável VERSION (a Release usa a etiqueta) ou a mesma do app do iPhone.
+VERSION="${VERSION:-$(sed -n 's/.*MARKETING_VERSION: *"\(.*\)".*/\1/p' TasklineIOS/project.yml)}"
+BUILD_NUMBER="${BUILD_NUMBER:-1}"
+[[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Versão inválida: '$VERSION'" >&2; exit 1; }
+[[ "$BUILD_NUMBER" =~ ^[0-9]+$ ]] || { echo "Número de build inválido" >&2; exit 1; }
+
 flags=(-c release --arch arm64 --package-path TasklineMac)
 swift build "${flags[@]}"
 bin="$(swift build "${flags[@]}" --show-bin-path)/TasklineMac"
@@ -28,7 +34,7 @@ sips -z 1024 1024 assets/icon/mac-1024.png       --out "$iconset/icon_512x512@2x
 iconutil -c icns "$iconset" -o "$app/Contents/Resources/AppIcon.icns"
 rm -rf "$iconset"
 
-cat > "$app/Contents/Info.plist" <<'PLIST'
+cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
@@ -37,8 +43,8 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
   <key>CFBundleIdentifier</key><string>app.taskline.mac</string>
   <key>CFBundleName</key><string>taskline</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>0.1.0</string>
-  <key>CFBundleVersion</key><string>1</string>
+  <key>CFBundleShortVersionString</key><string>${VERSION}</string>
+  <key>CFBundleVersion</key><string>${BUILD_NUMBER}</string>
   <key>CFBundleDevelopmentRegion</key><string>pt_BR</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSHighResolutionCapable</key><true/>

@@ -18,6 +18,7 @@ struct SettingsView: View {
                 appearance
                 connection
                 calendarList
+                UpdateSection()
             }
             .navigationTitle("Configurações")
             .navigationBarTitleDisplayMode(.inline)
@@ -99,6 +100,49 @@ struct SettingsView: View {
             Text("Calendários deste iPhone")
         } footer: {
             Text("Só leitura. Nada do Calendário do iPhone é enviado à nuvem.")
+        }
+    }
+}
+
+/// No iPhone só há aviso: a Apple não permite que o app troque a si mesmo.
+private struct UpdateSection: View {
+    @State private var release: AppRelease?
+    @State private var message: String?
+    @State private var busy = false
+
+    private let current = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.0.0"
+
+    var body: some View {
+        Section {
+            LabeledContent("Versão atual", value: current)
+            Button(busy ? "Verificando…" : "Verificar atualizações") { check() }
+                .disabled(busy)
+            if let message { Text(message).font(.footnote) }
+            if let release {
+                Text("Versão \(release.version) disponível").font(.footnote.weight(.semibold))
+                if !release.notes.isEmpty {
+                    Text(release.notes).font(.footnote).foregroundStyle(TLColor.muted)
+                }
+                Link("Ver novidades no GitHub", destination: release.pageURL)
+            }
+        } header: {
+            Text("Atualizações")
+        } footer: {
+            Text("No iOS, atualize pelo TestFlight ou Xcode.")
+        }
+    }
+
+    private func check() {
+        busy = true
+        message = nil
+        Task {
+            do {
+                release = try await UpdateChecker().check(current: current)
+                if release == nil { message = "Você está na versão mais recente." }
+            } catch {
+                message = error.localizedDescription
+            }
+            busy = false
         }
     }
 }

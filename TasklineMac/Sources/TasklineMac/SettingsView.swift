@@ -3,15 +3,20 @@ import TasklineCalendar
 import TasklineCore
 
 struct SettingsView: View {
+    @AppStorage("settingsTab") private var tab = "conexao"
+
     var body: some View {
-        TabView {
+        TabView(selection: $tab) {
             ConnectionForm()
                 .padding(20)
                 .tabItem { Label("Conexão", systemImage: "network") }
+                .tag("conexao")
             CalendarSettings()
                 .tabItem { Label("Calendários", systemImage: "calendar") }
+                .tag("calendarios")
             GeneralSettings()
                 .tabItem { Label("Geral", systemImage: "gearshape") }
+                .tag("geral")
         }
         .frame(width: 460, height: 420)
     }
@@ -97,6 +102,7 @@ struct GeneralSettings: View {
                 ForEach(ThemeChoice.allCases) { Text($0.rawValue).tag($0) }
             }
             Toggle("Card vivo", isOn: $model.livingCards)
+            UpdateSettings()
         }
         .formStyle(.grouped)
     }
