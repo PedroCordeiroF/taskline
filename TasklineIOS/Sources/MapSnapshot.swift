@@ -9,11 +9,15 @@ import TasklineCore
 enum MapCache {
     static let images = NSCache<NSString, UIImage>()
 
-    static func image(for place: String, dark: Bool) async -> UIImage? {
+    static func image(for raw: String, dark: Bool) async -> UIImage? {
+        guard let place = PhysicalPlace.clean(raw) else { return nil }
         let cacheKey = "\(dark ? "d" : "l")|\(place)" as NSString
         if let cached = images.object(forKey: cacheKey) { return cached }
-        guard let found = try? await CLGeocoder().geocodeAddressString(place),
-              let location = found.first?.location else { return nil }
+        guard let found = try? await CLGeocoder().geocodeAddressString(place), let mark = found.first,
+              PhysicalPlace.accepts(input: place,
+                                    hasStreetDetail: mark.thoroughfare != nil || mark.postalCode != nil || mark.subLocality != nil,
+                                    country: mark.isoCountryCode, deviceRegion: Locale.current.region?.identifier),
+              let location = mark.location else { return nil }
         let options = MKMapSnapshotter.Options()
         options.region = MKCoordinateRegion(center: location.coordinate, latitudinalMeters: 600, longitudinalMeters: 600)
         options.size = CGSize(width: 340, height: 96)
@@ -39,7 +43,7 @@ struct PlaceView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             if let image {
-                Button { Links.maps(place) } label: {
+                Button { Links.maps(PhysicalPlace.clean(place) ?? place) } label: {
                     Color.clear
                         .frame(height: 96)
                         .overlay(Image(uiImage: image).resizable().scaledToFill())
@@ -50,10 +54,12 @@ struct PlaceView: View {
                 .accessibilityLabel("Abrir \(place) no Mapas")
             }
             HStack(spacing: 6) {
-                Image(systemName: "mappin.and.ellipse")
+                Image(systemName: PhysicalPlace.clean(place) == nil ? "door.left.hand.closed" : "mappin.and.ellipse")
                 Text(place).font(.footnote).lineLimit(1)
                 Spacer(minLength: 4)
-                Button("Mapas") { Links.maps(place) }.buttonStyle(PillStyle(onPastel: true))
+                if let address = PhysicalPlace.clean(place) {
+                    Button("Mapas") { Links.maps(address) }.buttonStyle(PillStyle(onPastel: true))
+                }
             }
         }
         .task(id: "\(scheme == .dark)|\(place)") {

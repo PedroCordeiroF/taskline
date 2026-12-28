@@ -52,6 +52,13 @@ struct RootView: View {
         .background {
             Color.clear.sheet(isPresented: $model.showSettings) { SettingsView() }
         }
+        .background {
+            Color.clear.sheet(item: meetingShown) { detail in
+                MeetingDetailView(detail, join: { Links.web($0) }, copy: { Links.copy($0) },
+                                  maps: { Links.maps($0) }, close: { model.openedMeeting = nil })
+                    .presentationDetents([.medium, .large])
+            }
+        }
         .sensoryFeedback(.selection, trigger: model.drag?.start)
         .sensoryFeedback(.success, trigger: model.createdCount)
     }
@@ -67,6 +74,10 @@ struct RootView: View {
 
     private var detailShown: Binding<Bool> {
         Binding(get: { model.inspected != nil }, set: { if !$0 { model.inspected = nil } })
+    }
+
+    private var meetingShown: Binding<MeetingDetail?> {
+        Binding(get: { model.meetingDetail }, set: { if $0 == nil { model.openedMeeting = nil } })
     }
 
     @ViewBuilder private var content: some View {

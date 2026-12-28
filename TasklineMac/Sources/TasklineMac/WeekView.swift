@@ -39,10 +39,8 @@ struct WeekView: View {
             open: { model.inspected = $0 },
             toggle: { id in if let task = model.snapshot.task(id) { model.toggleDone(task) } },
             join: { Open.web($0) },
-            meeting: { id in
-                let event = model.localEvent(forID: id)
-                return (event?.location, event.flatMap { Open.meetingLink($0) })
-            })
+            link: { id in model.localEvent(forID: id).flatMap { Open.meetingLink($0) } },
+            details: { model.openedMeeting = $0 })
     }
 
     private var toolbar: some View {

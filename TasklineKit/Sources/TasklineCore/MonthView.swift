@@ -11,23 +11,27 @@ public struct MonthActions {
     public var open: @MainActor (UUID) -> Void
     public var toggle: @MainActor (UUID) -> Void
     public var join: @MainActor (String) -> Void
-    /// Local e link da reunião, pelo `id` do item.
-    public var meeting: @MainActor (String) -> (place: String?, link: String?)
+    /// Link de vídeo da reunião, pelo `id` do item.
+    public var link: @MainActor (String) -> String?
+    /// Abre a ficha da reunião.
+    public var details: @MainActor (String) -> Void
     public var select: @MainActor (Day) -> Void
 
     public init(open: @escaping @MainActor (UUID) -> Void, toggle: @escaping @MainActor (UUID) -> Void,
                 join: @escaping @MainActor (String) -> Void,
-                meeting: @escaping @MainActor (String) -> (place: String?, link: String?),
+                link: @escaping @MainActor (String) -> String?,
+                details: @escaping @MainActor (String) -> Void,
                 select: @escaping @MainActor (Day) -> Void = { _ in }) {
         self.open = open
         self.toggle = toggle
         self.join = join
-        self.meeting = meeting
+        self.link = link
+        self.details = details
         self.select = select
     }
 }
 
-private enum MonthText {
+enum MonthText {
     static let months = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto",
                          "Setembro", "Outubro", "Novembro", "Dezembro"]
     static let weekdays = ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"]
@@ -86,7 +90,6 @@ public struct MonthView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var selected: Day
     @State private var open = true
-    @State private var info: MonthEntry?
     @State private var position = 0
 
     public init(snapshot: Snapshot, today: Day, actions: MonthActions) {
@@ -118,7 +121,6 @@ public struct MonthView: View {
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .foregroundStyle(TLColor.text)
         .onAppear { actions.select(selected) }
-        .sheet(item: $info) { meetingSheet($0, day: day) }
     }
 
     private func setOpen(_ value: Bool) {
@@ -311,7 +313,7 @@ public struct MonthView: View {
     }
 
     private func card(_ entry: MonthEntry, conflict: Bool) -> some View {
-        let link = entry.isMeeting ? actions.meeting(entry.id).link : nil
+        let link = entry.isMeeting ? actions.link(entry.id) : nil
         let kind = conflict ? " · Conflito" : (entry.isMeeting ? " · Reunião" : "")
         return VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .top, spacing: 4) {
@@ -341,9 +343,7 @@ public struct MonthView: View {
                     .lineLimit(1)
                 Spacer(minLength: 0)
                 if let link { chip("Entrar", filled: true) { actions.join(link) } }
-                chip("Detalhes") {
-                    if let id = entry.taskID { actions.open(id) } else { info = entry }
-                }
+                chip("Detalhes") { show(entry) }
                 .accessibilityLabel("Detalhes de " + entry.title)
             }
         }
@@ -351,6 +351,12 @@ public struct MonthView: View {
         .frame(width: MonthMetrics.card, height: MonthMetrics.cardHeight)
         .foregroundStyle(TLColor.ink)
         .background(TLColor.project(entry.color), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .onTapGesture { show(entry) }
+    }
+
+    private func show(_ entry: MonthEntry) {
+        if let id = entry.taskID { actions.open(id) } else { actions.details(entry.id) }
     }
 
     private func chip(_ title: String, filled: Bool = false, action: @escaping () -> Void) -> some View {
@@ -366,34 +372,6 @@ public struct MonthView: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-    }
-
-    /// Reunião vem do Calendário: aqui só se consulta e entra.
-    private func meetingSheet(_ entry: MonthEntry, day: MonthDay) -> some View {
-        let details = actions.meeting(entry.id)
-        let others = day.groups.first { $0.contains(entry) }?.filter { $0.id != entry.id }.map(\.title) ?? []
-        return VStack(alignment: .leading, spacing: 10) {
-            Text(entry.title).font(.title3.weight(.heavy))
-            Text(MonthText.weekday(selected) + ", " + MonthText.short(selected) + " · " + MonthText.range(entry))
-            if let place = details.place, !place.isEmpty, !place.lowercased().hasPrefix("http") {
-                Label(place, systemImage: "mappin").textSelection(.enabled)
-            }
-            if !others.isEmpty { Text("Conflito com " + others.joined(separator: ", ")) }
-            HStack {
-                Spacer()
-                if let link = details.link { chip("Entrar", filled: false) { actions.join(link) } }
-                Button("Fechar") { info = nil }
-                    .buttonStyle(.plain)
-                    .font(.footnote.weight(.bold))
-                    .frame(minWidth: 44, minHeight: MonthMetrics.button)
-                    .keyboardShortcut(.cancelAction)
-            }
-        }
-        .padding(20)
-        .frame(minWidth: MonthMetrics.mac ? 360 : nil, maxWidth: .infinity, alignment: .leading)
-        .foregroundStyle(TLColor.text)
-        .presentationDetents([.medium])
-        .presentationBackground(TLColor.card)
     }
 }
 

@@ -42,6 +42,8 @@ final class AppModel: ObservableObject {
     @Published var showBriefing = false
     @Published var showSettings = false
     @Published var inspected: UUID?
+    /// Evento do Calendário com a ficha aberta (`event:<chave>`).
+    @Published var openedMeeting: String?
     @Published var captureOpen = false
     @Published var toast: Toast?
     @Published var isDemo = true
@@ -115,6 +117,14 @@ final class AppModel: ObservableObject {
     }
 
     func localEvent(forID itemID: String) -> LocalEvent? { agendaCache.event(for: itemID) }
+
+    var meetingDetail: MeetingDetail? {
+        guard let id = openedMeeting else { return nil }
+        let event = localEvent(forID: id)
+        let info = calendars.first { $0.id == event?.calendarKey }
+        return MeetingDetail.make(itemID: id, display: display, event: event,
+                                  calendarName: info.map { $0.name + " · " + $0.account })
+    }
 
     func task(for item: AgendaItem) -> TaskItem? {
         item.kind == .task ? snapshot.task(UUID(uuidString: String(item.id.dropFirst(5)))) : nil
@@ -371,6 +381,7 @@ final class AppModel: ObservableObject {
         showBriefing = false
         trayOpen = false
         captureOpen = false
+        openedMeeting = nil
         cancelDrag()
     }
 

@@ -32,6 +32,8 @@ final class AppModel: ObservableObject {
     @Published var listTab: ListTab = .open
     @Published var showBriefing = false
     @Published var inspected: UUID?
+    /// Evento do Calendário com a ficha aberta (`event:<chave>`).
+    @Published var openedMeeting: String?
     @Published var capture: CaptureOrigin?
     @Published var toast: Toast?
     @Published var isDemo = true
@@ -106,6 +108,14 @@ final class AppModel: ObservableObject {
     }
 
     func localEvent(forID itemID: String) -> LocalEvent? { agendaCache.event(for: itemID) }
+
+    var meetingDetail: MeetingDetail? {
+        guard let id = openedMeeting else { return nil }
+        let event = localEvent(forID: id)
+        let info = calendars.first { $0.id == event?.calendarKey }
+        return MeetingDetail.make(itemID: id, display: display, event: event,
+                                  calendarName: info.map { $0.name + " · " + $0.account })
+    }
 
     // MARK: início
 
@@ -371,6 +381,7 @@ final class AppModel: ObservableObject {
         self.screen = screen
         showBriefing = false
         inspected = nil
+        openedMeeting = nil
     }
 
     func openCapture(_ origin: CaptureOrigin) {
@@ -389,7 +400,7 @@ final class AppModel: ObservableObject {
     /// N abre a captura, Esc fecha os Detalhes (no popup, mesmo digitando), Espaço abre/fecha.
     private func installKeyMonitor() {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard let self, !self.showLogin, !(NSApp.keyWindow is NSPanel),
+            guard let self, !self.showLogin, !(NSApp.keyWindow is NSPanel), self.openedMeeting == nil,
                   event.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return event }
             let popupOpen = self.inspected != nil && self.detailPresentation == .popup
             let editor = NSApp.keyWindow?.firstResponder as? NSTextView

@@ -192,7 +192,9 @@ struct AgendaBlock: View {
             .contentShape(shape)
             .opacity(task?.status == .done ? 0.55 : 1)
             .help(item.title + " · " + range + (conflict ? " · Conflito" : ""))
-            .onTapGesture { if let task { model.inspected = task.id } }
+            .onTapGesture {
+                if let task { model.inspected = task.id } else { model.openedMeeting = item.id }
+            }
             .modifier(DragTask(id: task?.id))
     }
 
@@ -217,11 +219,15 @@ struct AgendaBlock: View {
                 if !compact, height >= 72, let link, !link.isEmpty {
                     Button("Entrar") { Open.web(link) }.buttonStyle(PillStyle(onPastel: true))
                 }
-                if !compact, height >= 96, let place = model.localEvent(for: item)?.location, !place.isEmpty,
+                if !compact, height >= 96, let place = PhysicalPlace.physical(model.localEvent(for: item)?.location),
                    model.livingCards {
-                    Button { Open.maps(place) } label: { Label(place, systemImage: "mappin").lineLimit(1) }
-                        .buttonStyle(.plain)
-                        .font(.system(size: 10))
+                    if let address = PhysicalPlace.clean(place) {
+                        Button { Open.maps(address) } label: { Label(place, systemImage: "mappin").lineLimit(1) }
+                            .buttonStyle(.plain)
+                            .font(.system(size: 10))
+                    } else {
+                        Label(place, systemImage: "door.left.hand.closed").lineLimit(1).font(.system(size: 10))
+                    }
                 }
             }
             .padding(.horizontal, compact ? 5 : 7)
@@ -242,6 +248,7 @@ struct MoreButton: View {
     let group: BlockLayout.Group
     let width: CGFloat
     @State private var open = false
+    @EnvironmentObject private var model: AppModel
 
     var body: some View {
         Button { open = true } label: {
@@ -258,7 +265,18 @@ struct MoreButton: View {
         .popover(isPresented: $open) {
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(group.items) { item in
-                    Text(Format.time(item.start) + "  " + item.title).font(.system(size: 13))
+                    Button {
+                        open = false
+                        if item.kind == .meeting {
+                            model.openedMeeting = item.id
+                        } else {
+                            model.inspected = UUID(uuidString: String(item.id.dropFirst(5)))
+                        }
+                    } label: {
+                        Text(Format.time(item.start) + "  " + item.title).font(.system(size: 13))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                 }
             }
             .padding(14)

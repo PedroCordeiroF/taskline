@@ -334,7 +334,7 @@ public struct TaskDetailView<Accessory: View>: View {
         softCard {
             label("Local e reunião")
             field("Local", text: optionalText($draft.location))
-            if let place = draft.location, !place.isEmpty {
+            if let place = PhysicalPlace.clean(draft.location) {
                 chip("Abrir no Mapas", icon: "mappin") { actions.maps(place) }
             }
             urlField("Link da reunião (https://)", text: optionalText($draft.meetingURL))

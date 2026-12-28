@@ -170,7 +170,7 @@ struct MeetingCard: View {
                 .font(.caption.weight(.semibold))
             Text(item.title).font(.subheadline.weight(.bold))
             if model.livingCards {
-                if let place = event?.location, !place.isEmpty, !place.lowercased().hasPrefix("http") {
+                if let place = PhysicalPlace.physical(event?.location) {
                     PlaceView(place: place)
                 }
                 if let link { MeetingLinkRow(link: link) }
@@ -181,6 +181,9 @@ struct MeetingCard: View {
         .foregroundStyle(TLColor.ink)
         .background(isNext ? TLColor.butter : TLColor.project("slate"),
                     in: RoundedRectangle(cornerRadius: TLMetrics.blockRadius, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: TLMetrics.blockRadius, style: .continuous))
+        .onTapGesture { model.openedMeeting = item.id }
+        .accessibilityAction(named: "Detalhes") { model.openedMeeting = item.id }
     }
 }
 

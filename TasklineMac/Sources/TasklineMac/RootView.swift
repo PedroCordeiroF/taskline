@@ -40,6 +40,14 @@ struct RootView: View {
         .overlay { detailOverlay }
         .overlay { captureOverlay }
         .overlay(alignment: .bottom) { toast }
+        .sheet(item: meetingShown) { detail in
+            MeetingDetailView(detail, join: { Open.web($0) }, copy: { Open.copy($0) },
+                              maps: { Open.maps($0) }, close: { model.openedMeeting = nil })
+        }
+    }
+
+    private var meetingShown: Binding<MeetingDetail?> {
+        Binding(get: { model.meetingDetail }, set: { if $0 == nil { model.openedMeeting = nil } })
     }
 
     /// Uma só InspectorView para os dois modos: trocar muda o desenho, não perde o que foi digitado.

@@ -95,7 +95,9 @@ struct TaskCard: View {
                 Image(systemName: "mappin.and.ellipse")
                 Text(location).font(.system(size: 12)).lineLimit(1)
                 Spacer()
-                Button("Abrir no Mapas") { Open.maps(location) }.buttonStyle(PillStyle(onPastel: true))
+                if let address = PhysicalPlace.clean(location) {
+                    Button("Abrir no Mapas") { Open.maps(address) }.buttonStyle(PillStyle(onPastel: true))
+                }
             }
         }
     }

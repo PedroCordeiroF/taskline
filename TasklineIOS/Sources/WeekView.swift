@@ -35,10 +35,8 @@ struct WeekView: View {
             open: { model.inspected = $0 },
             toggle: { id in if let task = model.snapshot.task(id) { model.toggleDone(task) } },
             join: { Links.web($0) },
-            meeting: { id in
-                let event = model.localEvent(forID: id)
-                return (event?.location, event.flatMap { Links.meetingLink($0) })
-            },
+            link: { id in model.localEvent(forID: id).flatMap { Links.meetingLink($0) } },
+            details: { model.openedMeeting = $0 },
             select: { model.weekDay = $0 })
     }
 
@@ -122,6 +120,9 @@ private struct DaySection: View {
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
                     .background(TLColor.card2, in: Capsule())
+                    .contentShape(Capsule())
+                    .onTapGesture { model.openedMeeting = "event:" + event.eventKey }
+                    .accessibilityAddTraits(.isButton)
             }
             if list.isEmpty {
                 Text("Dia livre").font(.footnote).foregroundStyle(TLColor.muted)
