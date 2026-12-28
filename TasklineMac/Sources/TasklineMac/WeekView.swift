@@ -105,20 +105,32 @@ struct WeekView: View {
                 }
             }
             .padding(.trailing, TLLayout.scrollGutter)
-            ScrollView {
-                HStack(alignment: .top, spacing: 4) {
-                    hourLabels
-                    ForEach(days, id: \.self) { day in
-                        DayColumn(day: day, startHour: 7, endHour: 21, points: TLLayout.simplePoints, gutter: 0,
-                                  suggestions: day == suggestionDay ? suggestions : [])
+            ScrollViewReader { proxy in
+                ScrollView {
+                    HStack(alignment: .top, spacing: 4) {
+                        hourLabels
+                        ForEach(days, id: \.self) { day in
+                            DayColumn(day: day, startHour: 7, endHour: 21, points: TLLayout.simplePoints, gutter: 0,
+                                      suggestions: day == suggestionDay ? suggestions : [])
+                        }
                     }
+                    .padding(.vertical, 8)
+                    .padding(.trailing, TLLayout.scrollGutter)
                 }
-                .padding(.vertical, 8)
-                .padding(.trailing, TLLayout.scrollGutter)
+                .task {
+                    // espera o primeiro layout, senão o macOS ignora o scrollTo
+                    try? await Task.sleep(nanoseconds: 50_000_000)
+                    proxy.scrollTo(NowAnchor.id, anchor: NowAnchor.unit)
+                }
             }
         }
         .padding(10)
         .panel()
+    }
+
+    private var nowY: CGFloat {
+        let minutes = model.now.timeIntervalSince(model.today.date(minute: 7 * 60)) / 60
+        return CGFloat(min(max(minutes, 0), 14 * 60)) * TLLayout.simplePoints
     }
 
     private var hourLabels: some View {
@@ -131,5 +143,6 @@ struct WeekView: View {
             }
         }
         .frame(width: 44, height: CGFloat(14 * 60) * TLLayout.simplePoints, alignment: .topTrailing)
+        .overlay(alignment: .top) { NowAnchor(y: nowY) }
     }
 }

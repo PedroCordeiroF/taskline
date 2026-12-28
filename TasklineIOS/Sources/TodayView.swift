@@ -23,6 +23,7 @@ private struct BriefingDestination: ViewModifier {
 private struct TodayScreen: View {
     @EnvironmentObject private var model: AppModel
     @State private var closing = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var today: Day { model.today }
     private var agenda: [AgendaItem] { model.display.agenda(on: today) }
@@ -33,6 +34,13 @@ private struct TodayScreen: View {
     }
 
     var body: some View {
+        ScrollViewReader { proxy in
+            scroll(proxy)
+        }
+        .sheet(isPresented: $closing) { CloseDaySheet() }
+    }
+
+    private func scroll(_ proxy: ScrollViewProxy) -> some View {
         TrackedScroll {
             VStack(alignment: .leading, spacing: 14) {
                 header
@@ -48,7 +56,15 @@ private struct TodayScreen: View {
                 }
                 BriefingCard()
                 nowCard
-                SectionTitle(text: "Linha do dia")
+                HStack {
+                    SectionTitle(text: "Linha do dia")
+                    Spacer()
+                    if !rows.isEmpty {
+                        Button("Agora") { jumpToNow(proxy) }
+                            .buttonStyle(PillStyle())
+                            .accessibilityLabel("Ir para o horário atual")
+                    }
+                }
                 if model.calendarDenied {
                     EmptyNote(text: "Reuniões ocultas: o taskline não tem acesso ao Calendário. Libere em Ajustes do iPhone.")
                 }
@@ -64,7 +80,13 @@ private struct TodayScreen: View {
             .padding(.horizontal, 16)
             .padding(.top, 8)
         }
-        .sheet(isPresented: $closing) { CloseDaySheet() }
+    }
+
+    private func jumpToNow(_ proxy: ScrollViewProxy) {
+        guard let id = DayTimeline.currentRowID(rows, now: model.now) else { return }
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) {
+            proxy.scrollTo(id, anchor: UnitPoint(x: 0.5, y: 0.25))
+        }
     }
 
     private var header: some View {

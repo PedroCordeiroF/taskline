@@ -1,6 +1,24 @@
 import SwiftUI
 import TasklineCore
 
+/// Âncora invisível na altura do horário atual, para a rolagem.
+/// Usa espaço de verdade: `offset` não muda a posição que o `scrollTo` enxerga.
+struct NowAnchor: View {
+    static let id = "agora"
+    /// Centro da rolagem: o marcador fica no terço de cima.
+    static let unit = UnitPoint(x: 0.5, y: 0.25)
+    let y: CGFloat
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Color.clear.frame(width: 1, height: max(y, 0))
+            Color.clear.frame(width: 1, height: 1).id(Self.id)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
 /// Agenda proporcional de um dia: até 3 lado a lado em conflito e "+N".
 struct DayColumn: View {
     @EnvironmentObject private var model: AppModel
@@ -38,6 +56,7 @@ struct DayColumn: View {
                     .clipped()
                     .offset(x: gutter)
                 nowMarker
+                if day == model.today, gutter > 30 { NowAnchor(y: y(model.now)) }
             }
             .frame(width: geo.size.width, height: height, alignment: .topLeading)
             .contentShape(Rectangle())

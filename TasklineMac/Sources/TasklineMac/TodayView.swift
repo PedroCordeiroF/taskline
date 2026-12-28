@@ -6,6 +6,7 @@ struct TodayView: View {
     @State private var showAll = false
     @State private var closing = false
     @State private var note = ""
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var today: Day { model.today }
     private var agenda: [AgendaItem] { model.display.agenda(on: today) }
@@ -171,23 +172,37 @@ struct TodayView: View {
     }
 
     private var agendaPanel: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                SectionTitle(text: "Onde cabe · hoje")
-                Spacer()
-                let conflicts = OverlapLayout.conflictCount(agenda)
-                if conflicts > 0 { Text("\(conflicts) conflitos").font(.system(size: 12, weight: .bold)).foregroundStyle(TLColor.red) }
-                if outside > 0 { Text("\(outside) fora de 08–19h").font(.system(size: 11)).foregroundStyle(TLColor.muted) }
-            }
-            if model.calendarDenied {
-                Text("Reuniões ocultas: o taskline não tem acesso ao Calendário.")
-                    .font(.system(size: 11)).foregroundStyle(TLColor.muted)
-            }
-            ScrollView {
-                DayColumn(day: today, startHour: 8, endHour: 19,
-                          points: model.livingCards ? TLLayout.livingPoints : TLLayout.simplePoints)
-                    .padding(.vertical, 10)
-                    .padding(.trailing, TLLayout.scrollGutter)
+        ScrollViewReader { proxy in
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    SectionTitle(text: "Onde cabe · hoje")
+                    Spacer()
+                    let conflicts = OverlapLayout.conflictCount(agenda)
+                    if conflicts > 0 { Text("\(conflicts) conflitos").font(.system(size: 12, weight: .bold)).foregroundStyle(TLColor.red) }
+                    if outside > 0 { Text("\(outside) fora de 08–19h").font(.system(size: 11)).foregroundStyle(TLColor.muted) }
+                    Button("Agora") {
+                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) {
+                            proxy.scrollTo(NowAnchor.id, anchor: NowAnchor.unit)
+                        }
+                    }
+                    .buttonStyle(PillStyle())
+                    .help("Voltar ao horário atual")
+                }
+                if model.calendarDenied {
+                    Text("Reuniões ocultas: o taskline não tem acesso ao Calendário.")
+                        .font(.system(size: 11)).foregroundStyle(TLColor.muted)
+                }
+                ScrollView {
+                    DayColumn(day: today, startHour: 8, endHour: 19,
+                              points: model.livingCards ? TLLayout.livingPoints : TLLayout.simplePoints)
+                        .padding(.vertical, 10)
+                        .padding(.trailing, TLLayout.scrollGutter)
+                }
+                .task {
+                    // espera o primeiro layout, senão o macOS ignora o scrollTo
+                    try? await Task.sleep(nanoseconds: 50_000_000)
+                    proxy.scrollTo(NowAnchor.id, anchor: NowAnchor.unit)
+                }
             }
         }
         .padding(14)

@@ -16,6 +16,14 @@ public enum DayTimeline {
             }
         }
 
+        public var end: Date {
+            switch self {
+            case .free(let gap): return gap.end
+            case .single(let item): return item.end
+            case .conflict(_, let items): return items.map(\.end).max() ?? .distantPast
+            }
+        }
+
         public var start: Date {
             switch self {
             case .free(let gap): return gap.start
@@ -36,6 +44,11 @@ public enum DayTimeline {
         }
         guard let first = shared.map(\.start).min(), let last = shared.map(\.end).max() else { return nil }
         return DateInterval(start: first, end: last)
+    }
+
+    /// Linha para onde o botão "Agora" leva: a atual ou a próxima; passado o dia, a última.
+    public static func currentRowID(_ rows: [Row], now: Date) -> String? {
+        (rows.first { $0.end > now } ?? rows.last)?.id
     }
 
     /// `done`: itens concluídos aparecem, mas não geram conflito.
