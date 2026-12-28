@@ -48,6 +48,42 @@ final class AuthTests: XCTestCase {
         }
     }
 
+    func testDashboardURLBecomesAPIURL() {
+        let api = "https://abcdefghij0123456789.supabase.co"
+        let panel = "https://supabase.com/dashboard/project/abcdefghij0123456789"
+        for text in [panel, panel + "/", " \(panel)/settings/api?tab=keys#x ", "HTTPS://Supabase.com/dashboard/project/abcdefghij0123456789"] {
+            XCTAssertEqual(SupabaseConfig(url: text, key: key)?.url.absoluteString, api, text)
+        }
+        XCTAssertEqual(ConfigPaste.parse("\(panel)\n\(key)")?.url.absoluteString, api)
+        XCTAssertEqual(ConfigPaste.parse(#"{"url":"\#(panel)","key":"\#(key)"}"#)?.url.absoluteString, api)
+        XCTAssertEqual(ConfigPaste.parse("taskline://setup?url=\(panel)&key=\(key)")?.url.absoluteString, api)
+    }
+
+    func testOnlyTheRealDashboardIsConverted() {
+        let ref = "abcdefghij0123456789"
+        for text in ["https://evil.com/dashboard/project/\(ref)",
+                     "https://supabase.com.evil.com/dashboard/project/\(ref)",
+                     "https://evilsupabase.com/dashboard/project/\(ref)",
+                     "https://supabase.com@evil.com/dashboard/project/\(ref)",
+                     "https://evil.com/?u=https://supabase.com/dashboard/project/\(ref)",
+                     "https://supabase.com/dashboard/project/curto",
+                     "https://supabase.com/dashboard/project/evil.com%23abcdef",
+                     "https://supabase.com/dashboard/org/\(ref)"] {
+            let host = SupabaseConfig(url: text, key: key)?.url.host
+            XCTAssertNotEqual(host, "\(ref).supabase.co", text)
+            XCTAssertFalse(host?.hasSuffix(".supabase.co") ?? false, text)
+        }
+    }
+
+    func testDashboardThatCannotBeConvertedExplainsItself() async {
+        for status in [404, 405] {
+            let panel = SupabaseClient(config: SupabaseConfig(url: "https://supabase.com/dashboard/projects", key: key)!,
+                                       storage: MemorySessionStorage()) { _ in (Data(), status) }
+            let error = await signInError(panel)
+            XCTAssertEqual(error, .dashboardURL)
+        }
+    }
+
     func testSupabaseErrorsAreMapped() async {
         let cases: [(Int, String, AuthError)] = [
             (400, #"{"code":400,"error_code":"invalid_credentials","msg":"Invalid login credentials"}"#, .invalidCredentials),

@@ -7,6 +7,7 @@ public enum AuthError: Error, Equatable, Sendable, LocalizedError {
     case invalidAPIKey
     case rateLimited
     case unreachable
+    case dashboardURL
     case server(String)
 
     public var errorDescription: String? {
@@ -17,6 +18,8 @@ public enum AuthError: Error, Equatable, Sendable, LocalizedError {
             return "Chave publicável inválida. Use a chave sb_publishable_… (ou anon), nunca a secreta."
         case .rateLimited: return "Muitas tentativas seguidas. Aguarde alguns segundos."
         case .unreachable: return "Não consegui conectar ao servidor. Confira o endereço https e a internet."
+        case .dashboardURL:
+            return "Esse é o endereço do painel. Use o da API: https://<id>.supabase.co (o <id> está no fim do link do projeto)."
         case .server(let text): return "O servidor respondeu: " + text
         }
     }

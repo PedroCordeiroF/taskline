@@ -27,8 +27,22 @@ public struct SupabaseConfig: Codable, Equatable, Sendable {
         var text = url.trimmingCharacters(in: .whitespacesAndNewlines)
         while text.hasSuffix("/") { text.removeLast() }
         for suffix in ["/rest/v1", "/auth/v1"] where text.hasSuffix(suffix) { text.removeLast(suffix.count) }
-        return text
+        return apiURL(fromDashboard: text) ?? text
     }
+
+    /// Quem cola o endereço do painel (`supabase.com/dashboard/project/<ref>`) quer o da API.
+    static func apiURL(fromDashboard text: String) -> String? {
+        guard let parts = URLComponents(string: text), parts.scheme?.lowercased() == "https",
+              parts.host?.lowercased() == "supabase.com", parts.user == nil, parts.port == nil else { return nil }
+        let path = parts.path.split(separator: "/").map(String.init)
+        guard path.count >= 3, path[0] == "dashboard", path[1] == "project" else { return nil }
+        let ref = path[2]
+        guard ref.count >= 10, ref.allSatisfy({ $0.isASCII && ($0.isLowercase || $0.isNumber) }) else { return nil }
+        return "https://" + ref + ".supabase.co"
+    }
+
+    /// Endereço do painel que não deu para converter.
+    var isDashboard: Bool { url.host?.lowercased() == "supabase.com" && url.path.hasPrefix("/dashboard") }
 
     static func isSecret(_ key: String) -> Bool {
         if key.lowercased().hasPrefix("sb_secret_") { return true }
@@ -129,7 +143,10 @@ public actor SupabaseClient: MutationSender {
                                 "password": .string(password)]
         let data: Data, status: Int
         do { (data, status) = try await token(grant: "password", body: body) } catch { throw AuthError.unreachable }
-        guard (200..<300).contains(status) else { throw AuthError.from(status: status, body: data) }
+        guard (200..<300).contains(status) else {
+            if config.isDashboard && (status == 404 || status == 405) { throw AuthError.dashboardURL }
+            throw AuthError.from(status: status, body: data)
+        }
         // resposta 200 que não é uma sessão: o endereço não é o de um projeto Supabase
         guard let session = try? TLJSON.decoder.decode(Session.self, from: data) else { throw AuthError.unreachable }
         storage.save(session)

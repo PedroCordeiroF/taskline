@@ -141,8 +141,9 @@ public struct LoginForm: View {
 
     @ViewBuilder private var server: some View {
         if editingServer {
-            boxed {
-                TextField("Endereço do projeto (https://…)", text: $url)
+            labeled("Endereço da API (….supabase.co)") {
+                TextField("Cole o endereço aqui", text: $url)
+                    .accessibilityLabel("Endereço da API")
                     .focused($focus, equals: .url)
                     .autocorrectionDisabled()
                     #if os(iOS)
@@ -152,9 +153,10 @@ public struct LoginForm: View {
                     .submitLabel(.next)
                     .onSubmit { focus = .key }
             }
-            boxed {
+            labeled("Chave publicável") {
                 // a chave publicável não é segredo: fica legível para conferir
-                TextField("Chave publicável (nunca a secreta)", text: $key)
+                TextField("Nunca a chave secreta", text: $key)
+                    .accessibilityLabel("Chave publicável")
                     .focused($focus, equals: .key)
                     .autocorrectionDisabled()
                     #if os(iOS)
@@ -233,6 +235,17 @@ public struct LoginForm: View {
         }
     }
 
+    private func labeled<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(TLColor.muted)
+                .accessibilityHidden(true)
+            boxed(content)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
     private func boxed<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         content()
             .padding(.horizontal, 14)
@@ -263,6 +276,8 @@ public struct LoginForm: View {
         guard canSubmit else { return }
         busy = true
         error = nil
+        // mostra o endereço como ele será usado (ex.: o do painel vira o da API)
+        if let config = SupabaseConfig(url: url, key: key) { url = config.url.absoluteString }
         Task { @MainActor in
             error = await submit(url, key, email, password)
             if error == nil { password = "" }
