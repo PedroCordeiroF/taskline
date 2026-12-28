@@ -91,11 +91,20 @@ private struct CaptureCard: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
         return VStack(alignment: .leading, spacing: 12) {
-            TextField("O que precisa fazer?", text: $text)
+            TextField("O que precisa fazer?", text: $text, axis: .vertical)
                 .font(.system(size: 17, weight: .semibold))
+                .lineLimit(1...4)
+                .fixedSize(horizontal: false, vertical: true)
                 .focused($focused)
                 .submitLabel(.done)
                 .onSubmit { submit(keepOpen: false) }
+                .onChange(of: text) { old, new in
+                    // campo de várias linhas: o ⏎ insere quebra, então é aqui que ele envia
+                    let line = CaptureText.singleLine(old: old, new: new)
+                    guard line.text != new else { return }
+                    text = line.text
+                    if line.submit { submit(keepOpen: false) }
+                }
                 .offset(x: shake)
             chips
             footer

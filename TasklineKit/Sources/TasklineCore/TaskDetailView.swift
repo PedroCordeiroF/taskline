@@ -162,6 +162,10 @@ public struct TaskDetailView<Accessory: View>: View {
             TextField("Título", text: $draft.title, axis: .vertical)
                 .textFieldStyle(.plain)
                 .font(.title3.weight(.heavy))
+                .onChange(of: draft.title) { old, new in
+                    let line = CaptureText.singleLine(old: old, new: new)
+                    if line.text != new { draft.title = line.text }
+                }
             TextField("Descrição", text: $draft.description, axis: .vertical)
                 .textFieldStyle(.plain)
                 .lineLimit(3...10)

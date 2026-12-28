@@ -6,6 +6,9 @@ import TasklineCore
 struct CaptureView: View {
     @EnvironmentObject private var model: AppModel
     var close: () -> Void
+    /// Só na janelinha flutuante: avisa a altura para o `NSPanel` acompanhar.
+    var onHeight: ((CGFloat) -> Void)? = nil
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var text = ""
     @State private var ignored: Set<String> = []
@@ -17,11 +20,19 @@ struct CaptureView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            TextField("O que precisa fazer? Ex.: revisar qua 14h 1h #casa !alta", text: $text)
+            TextField("O que precisa fazer? Ex.: revisar qua 14h 1h #casa !alta", text: $text, axis: .vertical)
                 .textFieldStyle(.plain)
                 .font(.system(size: 16, weight: .semibold))
+                .lineLimit(1...5)
                 .focused($focused)
                 .onSubmit { submit(open: false) }
+                .onChange(of: text) { old, new in
+                    // no macOS o ⏎ pode inserir a quebra em vez de enviar
+                    let line = CaptureText.singleLine(old: old, new: new)
+                    guard line.text != new else { return }
+                    text = line.text
+                    if line.submit { submit(open: false) }
+                }
             chips
             HStack {
                 Text("⏎ criar · ⌘⏎ criar e abrir · Esc fechar").font(.system(size: 11)).foregroundStyle(TLColor.muted)
@@ -35,10 +46,12 @@ struct CaptureView: View {
         .foregroundStyle(TLColor.text)
         .padding(20)
         .frame(width: 460)
+        .fixedSize(horizontal: false, vertical: true)
         .background(TLColor.card, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(TLColor.edge))
         .onAppear { focused = true }
         .onExitCommand { close() }
+        .animation(onHeight != nil || reduceMotion ? nil : .easeOut(duration: 0.12), value: text)
     }
 
     @ViewBuilder private var chips: some View {
@@ -69,6 +82,22 @@ private final class KeyPanel: NSPanel {
     override var canBecomeKey: Bool { true }
 }
 
+/// Conteúdo da janelinha: folga transparente para a sombra e altura medida.
+private struct PanelContent: View {
+    static let margin: CGFloat = 24
+    var close: () -> Void
+    var onHeight: (CGFloat) -> Void
+
+    var body: some View {
+        CaptureView(close: close, onHeight: onHeight)
+            .shadow(color: Color.black.opacity(0.28), radius: 14, y: 6)
+            .padding(Self.margin)
+            .fixedSize()
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { onHeight($0) }
+            .frame(maxHeight: .infinity, alignment: .top)
+    }
+}
+
 /// Janelinha no topo da tela para o atalho global, mesmo com o app em segundo plano.
 @MainActor
 final class CapturePanelController {
@@ -82,21 +111,38 @@ final class CapturePanelController {
         panel.level = .floating
         panel.isOpaque = false
         panel.backgroundColor = .clear
-        panel.hasShadow = true
+        // a sombra do sistema desenha um segundo contorno; a sombra é a do SwiftUI
+        panel.hasShadow = false
         panel.isReleasedWhenClosed = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        let view = CaptureView(close: { [weak self] in self?.close() })
+        let view = PanelContent(close: { [weak self] in self?.close() },
+                                onHeight: { [weak self] height in
+                                    DispatchQueue.main.async { self?.resize(height: height) }
+                                })
             .environmentObject(model)
             .preferredColorScheme(model.theme.scheme)
         let host = NSHostingView(rootView: view)
         panel.contentView = host
         panel.setContentSize(host.fittingSize)
+        // daqui em diante quem manda no tamanho é `resize`
+        host.sizingOptions = []
         if let screen = NSScreen.main {
             let frame = screen.visibleFrame
-            panel.setFrameTopLeftPoint(NSPoint(x: frame.midX - 230, y: frame.maxY - 24))
+            // o cartão fica a 24 do topo; a janela inclui a folga da sombra
+            panel.setFrameTopLeftPoint(NSPoint(x: frame.midX - panel.frame.width / 2,
+                                               y: frame.maxY - 24 + PanelContent.margin))
         }
         panel.makeKeyAndOrderFront(nil)
         self.panel = panel
+    }
+
+    /// Cresce ou encolhe para baixo, com o topo parado.
+    private func resize(height: CGFloat) {
+        guard let panel, height > 0, abs(panel.frame.height - height) > 0.5 else { return }
+        var frame = panel.frame
+        frame.origin.y = frame.maxY - height
+        frame.size.height = height
+        panel.setFrame(frame, display: true)
     }
 
     func close() {
