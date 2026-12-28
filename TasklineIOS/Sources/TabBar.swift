@@ -14,7 +14,8 @@ struct TabBar: View {
             item(.metrics, "Métricas", "chart.bar")
         }
         .padding(.horizontal, 8)
-        .padding(.vertical, 8)
+        .padding(.top, 8)
+        .padding(.bottom, 2)
     }
 
     private func item(_ tab: AppTab, _ label: String, _ icon: String, badge: Int = 0) -> some View {

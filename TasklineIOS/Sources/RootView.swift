@@ -1,5 +1,6 @@
 import SwiftUI
 import TasklineCore
+import UIKit
 
 struct RootView: View {
     @EnvironmentObject private var model: AppModel
@@ -78,6 +79,12 @@ struct RootView: View {
 
     private var hasTray: Bool { model.tab == .today || model.tab == .week }
 
+    /// Altura reservada pelo iPhone para o indicador de início (zero em aparelho com botão).
+    private var homeIndicator: CGFloat {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        return scenes.flatMap(\.windows).first(where: \.isKeyWindow)?.safeAreaInsets.bottom ?? 0
+    }
+
     /// Bandeja e abas numa peça só, com um fundo e uma borda.
     @ViewBuilder private var bottomChrome: some View {
         if !(model.tab == .today && model.showBriefing) {
@@ -89,6 +96,8 @@ struct RootView: View {
                 }
                 TabBar()
             }
+            // as abas descem para a área do indicador; o fundo continua opaco até a borda
+            .padding(.bottom, -min(homeIndicator, 18))
             .background {
                 shape.fill(TLColor.dock)
                     .overlay(shape.stroke(TLColor.line))
