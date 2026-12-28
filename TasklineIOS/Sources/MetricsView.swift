@@ -15,6 +15,10 @@ struct MetricsView: View {
                 weekly(metrics)
                 hours(metrics)
                 byProject(metrics)
+                if model.habitData?.active.isEmpty == false {
+                    Text("Métricas · Hábitos").font(.headline)
+                    HabitMonthCards(host: model)
+                }
             }
             .foregroundStyle(TLColor.text)
             .padding(.horizontal, 16)

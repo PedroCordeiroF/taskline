@@ -30,7 +30,7 @@ private struct TodayScreen: View {
 
     private var rows: [DayTimeline.Row] {
         let done = Set(model.snapshot.tasks.filter { $0.status == .done }.map { "task:" + $0.id.uuidString })
-        return DayTimeline.rows(agenda, window: Planner.workday(today), done: done)
+        return DayTimeline.rows(agenda + model.habitBlocks(on: today), window: Planner.workday(today), done: done)
     }
 
     var body: some View {
@@ -38,6 +38,7 @@ private struct TodayScreen: View {
             scroll(proxy)
         }
         .sheet(isPresented: $closing) { CloseDaySheet() }
+        .sheet(isPresented: $model.showHabits) { HabitsSheet() }
     }
 
     private var nextID: String? { AgendaItem.nextMeetingID(agenda, after: model.now) }
@@ -57,6 +58,7 @@ private struct TodayScreen: View {
                     Text(model.status).font(.caption).foregroundStyle(TLColor.muted)
                 }
                 BriefingCard()
+                HabitFold(host: model) { model.showHabits = true }
                 nowCard
                 HStack {
                     SectionTitle(text: "Linha do dia")
@@ -151,6 +153,24 @@ private struct TodayScreen: View {
     }
 }
 
+private struct HabitsSheet: View {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                Button("← Voltar") { dismiss() }.buttonStyle(PillStyle())
+                HabitsBoard(host: model)
+            }
+            .padding(16)
+        }
+        .background(TLColor.bg)
+        // o aviso com "Desfazer" fica atrás da folha, então repete aqui
+        .overlay(alignment: .bottom) { ToastView() }
+    }
+}
+
 private struct FreeRow: View {
     @EnvironmentObject private var model: AppModel
     let gap: DateInterval
@@ -201,9 +221,15 @@ private struct CloseDaySheet: View {
     }
 
     var body: some View {
+        ScrollView { form }
+            .presentationDetents(model.habitData == nil ? [.medium] : [.large])
+    }
+
+    private var form: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Fechar o dia").font(.title2.bold())
             Text("\(doneToday) concluídas. Nada é movido sozinho.").foregroundStyle(TLColor.muted)
+            HabitCloseList(host: model)
             TextField("Uma nota para amanhã (opcional)", text: $note, axis: .vertical)
                 .lineLimit(3...6)
                 .textFieldStyle(.roundedBorder)
@@ -212,7 +238,7 @@ private struct CloseDaySheet: View {
                 Spacer()
                 Button("Fechar o dia") {
                     model.perform([.closeDay(date: model.today, note: String(note.prefix(2000)))])
-                    model.toast = Toast(text: "Dia fechado")
+                    model.toast = Toast(text: HabitCloseList.closedText(model))
                     dismiss()
                 }
                 .buttonStyle(PillStyle(filled: true))
@@ -220,6 +246,5 @@ private struct CloseDaySheet: View {
         }
         .foregroundStyle(TLColor.text)
         .padding(20)
-        .presentationDetents([.medium])
     }
 }

@@ -194,7 +194,9 @@ struct AgendaItemView: View {
     let nextID: String?
 
     var body: some View {
-        if let task = model.task(for: item) {
+        if item.id.hasPrefix("habit:") {
+            HabitBlockView(host: model, item: item).frame(height: 48)
+        } else if let task = model.task(for: item) {
             TaskCard(task: task)
         } else {
             MeetingCard(item: item, isNext: item.id == nextID)

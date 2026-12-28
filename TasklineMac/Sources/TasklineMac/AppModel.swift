@@ -3,7 +3,7 @@ import SwiftUI
 import TasklineCalendar
 import TasklineCore
 
-enum Screen: String { case today, week, list, metrics }
+enum Screen: String { case today, week, list, metrics, habits }
 enum ListTab: String, CaseIterable { case open = "Abertas", proposals = "Propostas", archive = "Arquivo" }
 enum CaptureOrigin { case plus, center }
 
@@ -26,7 +26,11 @@ struct Toast: Identifiable {
 }
 
 @MainActor
-final class AppModel: ObservableObject {
+final class AppModel: ObservableObject, HabitHost {
+    /// Sugestões de hábito recusadas neste aparelho.
+    @Published var habitDismissed = HabitDismissals.load() {
+        didSet { HabitDismissals.save(habitDismissed) }
+    }
     @Published var snapshot = Snapshot() { didSet { rebuildDisplay() } }
     @Published var screen: Screen = .today
     @Published var listTab: ListTab = .open
@@ -148,10 +152,16 @@ final class AppModel: ObservableObject {
         } else {
             snapshot = isDemo ? Demo.snapshot() : Snapshot()
         }
+        // demonstração salva antes dos Hábitos ganha os exemplos
+        if isDemo, snapshot.habitData == nil { snapshot.habitData = Demo.snapshot().habitData }
     }
 
     private func saveCache() {
         if let data = try? TLJSON.encoder.encode(snapshot) { PrivateFile.write(data, to: cacheFile) }
+    }
+
+    func habitToast(_ text: String, undo: [Mutation]) {
+        toast = Toast(text: text, undo: undo)
     }
 
     // MARK: mudanças e sincronização
@@ -209,6 +219,7 @@ final class AppModel: ObservableObject {
             var fresh = try await client.load()
             for mutation in await engine.pending { fresh.apply(mutation) }
             snapshot = fresh
+            runHabitAutoComplete()
             saveCache()
             needsLogin = false
             status = ""
@@ -352,7 +363,9 @@ final class AppModel: ObservableObject {
         let ids = Set(snapshot.calendarPrefs.map(\.calendarKey))
         let from = today.adding(days: -7).date(), to = today.adding(days: 21).date()
         let events = await calendar.events(calendarIDs: ids, from: from, to: to) ?? []
-        if current == eventsRead { localEvents = events }
+        guard current == eventsRead else { return }
+        localEvents = events
+        runHabitAutoComplete()
     }
 
     func setCalendar(_ info: CalendarInfo, mode: CalendarMode?) {

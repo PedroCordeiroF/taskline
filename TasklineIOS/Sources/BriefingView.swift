@@ -81,6 +81,7 @@ struct BriefingView: View {
                     block("\(OverlapLayout.conflictCount(agenda))", "conflitos")
                     block(Format.hours(free), "livres")
                 }
+                if let habits = model.habitData?.briefingLine(model.today) { Text(habits).font(.footnote) }
                 if let summary = briefing.payload.summary { Text(summary).font(.subheadline) }
                 ForEach(briefing.payload.warnings ?? [], id: \.self) { Text("⚠︎ " + $0).font(.footnote) }
             }

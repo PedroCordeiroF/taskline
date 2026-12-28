@@ -42,7 +42,7 @@ struct WeekView: View {
 
     private var week: some View {
         // uma conta por dia e por desenho; a tira e a lista usam o mesmo resultado
-        let agendas = Dictionary(uniqueKeysWithValues: days.map { ($0, model.display.agenda(on: $0)) })
+        let agendas = Dictionary(uniqueKeysWithValues: days.map { ($0, model.display.agenda(on: $0) + model.habitBlocks(on: $0)) })
         let nextID = AgendaItem.nextMeetingID(model.display.agenda(on: model.today), after: model.now)
         let done = Set(model.snapshot.tasks.filter { $0.status == .done }.map { "task:" + $0.id.uuidString })
         return ScrollViewReader { proxy in

@@ -38,6 +38,7 @@ struct BriefingView: View {
         return VStack(alignment: .leading, spacing: 8) {
             Text("Pulso do dia").font(.headline)
             Text(line)
+            if let habits = model.habitData?.briefingLine(model.today) { Text(habits) }
             if let summary = briefing.payload.summary { Text(summary) }
             ForEach(briefing.payload.warnings ?? [], id: \.self) { Text("⚠︎ " + $0) }
         }

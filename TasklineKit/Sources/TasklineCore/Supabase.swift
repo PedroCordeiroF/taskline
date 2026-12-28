@@ -224,7 +224,22 @@ public actor SupabaseClient: MutationSender {
         snapshot.events = try await rows("calendar_events_mirror", [("ends_at", "gte." + from), ("limit", "2000")])
         snapshot.eventPrefs = try await rows("event_prefs")
         snapshot.calendarPrefs = try await rows("calendar_prefs")
+        snapshot.habitData = try await habits(today: today)
         return snapshot
+    }
+
+    /// Banco sem a migração 002 (ou resposta inesperada) não derruba o resto do app.
+    private func habits(today: Day) async throws -> HabitData? {
+        do {
+            let habits: [Habit] = try await rows("habits", [("order", "position")])
+            let logs: [HabitLog] = try await rows("habit_logs", [("date", "gte." + today.adding(days: -70).value),
+                                                               ("order", "date.desc"), ("limit", "5000")])
+            return HabitData(habits: habits, logs: logs)
+        } catch SendError.rejected {
+            return nil
+        } catch is DecodingError {
+            return nil
+        }
     }
 
     public func send(_ mutation: Mutation) async throws -> UUID? {
@@ -252,6 +267,14 @@ public actor SupabaseClient: MutationSender {
             try await rpc("undo_proposal", ["p_id": .uuid(id)])
         case .taskFromBriefing(let date, let ref, let projectID, _):
             return try await rpc("task_from_briefing", ["p_date": .day(date), "p_ref": .string(ref), "p_project": .uuid(projectID)])
+        case .habitLog(let habit, let date, let op, let delta, let set, let skipped, let source):
+            try await rpc("apply_habit_log", ["p_habit": .uuid(habit), "p_date": .day(date), "p_op": .uuid(op),
+                                              "p_delta": .int(delta), "p_set": .int(set),
+                                              "p_skipped": skipped.map { .bool($0) } ?? .null,
+                                              "p_source": .string(source.rawValue)])
+        case .bookHabit(let habit, let date, let start, let minutes):
+            try await rpc("book_habit", ["p_habit": .uuid(habit), "p_date": .day(date), "p_start": .date(start),
+                                         "p_min": .int(minutes)])
         }
         return nil
     }

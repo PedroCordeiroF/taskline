@@ -12,6 +12,8 @@ public struct Snapshot: Codable, Sendable {
     public var events: [CalendarEvent] = []
     public var eventPrefs: [EventPrefs] = []
     public var calendarPrefs: [CalendarPref] = []
+    /// Nil quando o banco ainda não tem Hábitos (migração 002): o app segue normal e esconde a parte.
+    public var habitData: HabitData?
     public init() {}
 
     public func project(_ id: UUID?) -> Project? { projects.first { $0.id == id } }

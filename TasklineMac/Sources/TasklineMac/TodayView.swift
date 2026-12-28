@@ -16,6 +16,7 @@ struct TodayView: View {
         VStack(alignment: .leading, spacing: 14) {
             topBar
             BriefingCard()
+            HabitStrip(host: model) { model.go(.habits) }
             GeometryReader { geo in
                 HStack(alignment: .top, spacing: 20) {
                     leftColumn.frame(width: max((geo.size.width - 20) * 0.54, 200))
@@ -38,7 +39,9 @@ struct TodayView: View {
         let meetings = IntervalUnion.minutes(IntervalUnion.busy(agenda.filter { $0.kind == .meeting }, in: window))
         let blocks = IntervalUnion.minutes(IntervalUnion.busy(agenda.filter { $0.kind == .task }, in: window))
         let free = IntervalUnion.minutes(IntervalUnion.free(agenda, in: window))
-        return "\(doneToday) feitas · \(Format.hours(meetings)) compromissos · \(Format.hours(blocks)) em blocos · \(Format.hours(free)) livres"
+        let text = "\(doneToday) feitas · \(Format.hours(meetings)) compromissos · \(Format.hours(blocks)) em blocos · \(Format.hours(free)) livres"
+        guard let habits = model.habitData?.summary(today), habits.total > 0 else { return text }
+        return text + " · hábitos \(habits.done) de \(habits.total)"
     }
 
     private var topBar: some View {
@@ -67,13 +70,16 @@ struct TodayView: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Fechar o dia").font(.title2.bold())
             Text("\(doneToday) concluídas. Nada é movido sozinho.").foregroundStyle(TLColor.muted)
+            ScrollView { HabitCloseList(host: model) }
+                .frame(maxHeight: 260)
+                .fixedSize(horizontal: false, vertical: true)
             TextField("Uma nota para amanhã (opcional)", text: $note, axis: .vertical).lineLimit(3...6)
             HStack {
                 Spacer()
                 Button("Cancelar") { closing = false }.keyboardShortcut(.cancelAction)
                 Button("Fechar o dia") {
                     model.perform([.closeDay(date: today, note: String(note.prefix(2000)))])
-                    model.toast = Toast(text: "Dia fechado")
+                    model.toast = Toast(text: HabitCloseList.closedText(model))
                     closing = false
                     note = ""
                 }

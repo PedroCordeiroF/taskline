@@ -35,12 +35,18 @@ struct DragState {
 }
 
 @MainActor
-final class AppModel: ObservableObject {
+final class AppModel: ObservableObject, HabitHost {
+    /// Sugestões de hábito recusadas neste aparelho.
+    @Published var habitDismissed = HabitDismissals.load() {
+        didSet { HabitDismissals.save(habitDismissed) }
+    }
     @Published var snapshot = Snapshot() { didSet { rebuildDisplay() } }
     @Published var tab: AppTab = .today
     @Published var listTab: ListTab = .open
     @Published var showBriefing = false
     @Published var showSettings = false
+    /// Tela Hábitos, aberta por "Ver todos".
+    @Published var showHabits = false
     @Published var inspected: UUID?
     /// Evento do Calendário com a ficha aberta (`event:<chave>`).
     @Published var openedMeeting: String?
@@ -162,10 +168,16 @@ final class AppModel: ObservableObject {
         } else {
             snapshot = isDemo ? Demo.snapshot() : Snapshot()
         }
+        // demonstração salva antes dos Hábitos ganha os exemplos
+        if isDemo, snapshot.habitData == nil { snapshot.habitData = Demo.snapshot().habitData }
     }
 
     private func saveCache() {
         if let data = try? TLJSON.encoder.encode(snapshot) { PrivateFile.write(data, to: cacheFile) }
+    }
+
+    func habitToast(_ text: String, undo: [Mutation]) {
+        toast = Toast(text: text, undo: undo)
     }
 
     // MARK: mudanças e sincronização
@@ -222,6 +234,7 @@ final class AppModel: ObservableObject {
             var fresh = try await client.load()
             for mutation in await engine.pending { fresh.apply(mutation) }
             snapshot = fresh
+            runHabitAutoComplete()
             saveCache()
             needsLogin = false
             status = ""
@@ -366,7 +379,9 @@ final class AppModel: ObservableObject {
         let ids = Set(calendars.map(\.id)).subtracting(hiddenCalendars)
         let from = today.adding(days: -7).date(), to = today.adding(days: 28).date()
         let events = await calendar.events(calendarIDs: ids, from: from, to: to) ?? []
-        if current == eventsRead { localEvents = events }
+        guard current == eventsRead else { return }
+        localEvents = events
+        runHabitAutoComplete()
     }
 
     func setCalendar(_ id: String, visible: Bool) {

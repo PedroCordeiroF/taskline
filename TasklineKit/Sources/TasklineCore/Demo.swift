@@ -78,6 +78,34 @@ public enum Demo {
                 .init(category: "Web", title: "Notícia de exemplo sobre bancos de dados", summary: "Texto fictício.",
                       source: "Exemplo", url: "https://example.com/3"),
             ]))]
+        // hábitos inventados, com um mês de registros
+        var water = Habit(name: "Beber água", color: "aqua", createdAt: today.adding(days: -40).date(minute: 420))
+        water.kind = .count
+        water.target = 8
+        water.unit = "copos"
+        water.position = 1
+        var reading = Habit(name: "Ler 20 minutos", color: "lilac", createdAt: water.createdAt)
+        reading.position = 2
+        var training = Habit(name: "Treino", color: "peach", createdAt: water.createdAt)
+        training.frequency = .weekly
+        training.timesPerWeek = 3
+        training.suggestedMin = 45
+        training.position = 3
+        var stretch = Habit(name: "Alongar", color: "mint", createdAt: water.createdAt)
+        stretch.frequency = .days
+        stretch.weekdays = [1, 3, 5]
+        stretch.suggestedMin = 15
+        stretch.position = 4
+        var logs: [HabitLog] = []
+        for back in 1...35 {
+            let day = today.adding(days: -back)
+            logs.append(HabitLog(habitID: water.id, date: day, value: back % 5 == 0 ? 5 : 8, target: 8))
+            if back % 4 != 0 { logs.append(HabitLog(habitID: reading.id, date: day, value: 1)) }
+            if back % 2 == 0 { logs.append(HabitLog(habitID: training.id, date: day, value: 1)) }
+            if back % 3 != 0 { logs.append(HabitLog(habitID: stretch.id, date: day, value: 1)) }
+        }
+        logs.append(HabitLog(habitID: water.id, date: today, value: 3, target: 8))
+        s.habitData = HabitData(habits: [water, reading, training, stretch], logs: logs)
         return s
     }
 }

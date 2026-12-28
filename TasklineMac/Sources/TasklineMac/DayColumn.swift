@@ -36,7 +36,7 @@ struct DayColumn: View {
     private var minimumMinutes: Int { max(15, Int((22 / points).rounded(.up))) }
 
     private var items: [AgendaItem] {
-        model.display.agenda(on: day) + suggestions.map {
+        model.display.agenda(on: day) + model.habitBlocks(on: day) + suggestions.map {
             AgendaItem(id: "ghost:" + $0.taskID.uuidString, kind: .task, title: $0.title,
                        start: $0.start, end: $0.start.addingTimeInterval(Double($0.minutes) * 60))
         }
@@ -112,6 +112,9 @@ struct DayColumn: View {
                 Group {
                     if block.item.id.hasPrefix("ghost:") {
                         ghost(block.item.title, size: size)
+                    } else if block.item.id.hasPrefix("habit:") {
+                        HabitBlockView(host: model, item: block.item, compact: true)
+                            .frame(width: size.width, height: size.height)
                     } else {
                         AgendaBlock(item: block.item, conflict: group.isConflict, width: size.width, height: size.height)
                     }
@@ -267,7 +270,9 @@ struct MoreButton: View {
                 ForEach(group.items) { item in
                     Button {
                         open = false
-                        if item.kind == .meeting {
+                        if item.id.hasPrefix("habit:") {
+                            model.go(.habits)
+                        } else if item.kind == .meeting {
                             model.openedMeeting = item.id
                         } else {
                             model.inspected = UUID(uuidString: String(item.id.dropFirst(5)))

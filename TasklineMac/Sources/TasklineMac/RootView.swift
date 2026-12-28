@@ -86,6 +86,12 @@ struct RootView: View {
             case .week: WeekView()
             case .list: ListsView()
             case .metrics: MetricsView()
+            case .habits:
+                ScrollView {
+                    HabitsBoard(host: model)
+                        .padding(20)
+                        .padding(.trailing, TLLayout.scrollGutter)
+                }
             }
         }
     }
@@ -166,6 +172,9 @@ struct Dock: View {
                  badge: model.snapshot.pendingProposals.count) {
                 model.go(.list)
                 model.listTab = .open
+            }
+            if model.habitData != nil {
+                item("Hábitos", "repeat", active: model.screen == .habits) { model.go(.habits) }
             }
             item("Métricas", "chart.bar", active: model.screen == .metrics) { model.go(.metrics) }
             item("Arquivo", "archivebox", active: model.screen == .list && model.listTab == .archive) {
