@@ -148,7 +148,7 @@ struct DragOverlay: View {
             TLColor.bg.opacity(0.96)
             dayChips(drag, width: width)
             hours(ruler, width: width)
-            ForEach(agenda) { item in busy(item, day: drag.day, ruler: ruler, width: width) }
+            busy(agenda, day: drag.day, ruler: ruler, width: width)
             if let start = drag.start { preview(drag, start: start, ruler: ruler, width: width) }
             footer(drag, width: width)
             ghost(drag)
@@ -187,41 +187,86 @@ struct DragOverlay: View {
         }
     }
 
-    @ViewBuilder private func busy(_ item: AgendaItem, day: Day, ruler: DayRuler, width: CGFloat) -> some View {
-        let from = Int(item.start.timeIntervalSince(day.date()) / 60)
-        let to = Int(item.end.timeIntervalSince(day.date()) / 60)
-        if to > ruler.startMinute, from < ruler.endMinute {
-            let top = ruler.y(minute: from)
-            let height = max(ruler.y(minute: to) - top - 2, 16)
-            Text(Format.time(item.start) + " " + item.title)
-                .font(.caption2.weight(.semibold))
-                .lineLimit(1)
-                .padding(.horizontal, 8)
-                .frame(width: width - 76, height: CGFloat(height), alignment: .leading)
-                .foregroundStyle(TLColor.muted)
-                .background(TLColor.card2, in: RoundedRectangle(cornerRadius: 8))
-                .offset(x: 62, y: CGFloat(top) + 1)
+    /// Altura sempre proporcional (sem mínimo) e colunas em conflito: nada cobre nada.
+    private func busy(_ agenda: [AgendaItem], day: Day, ruler: DayRuler, width: CGFloat) -> some View {
+        let window = DateInterval(start: day.date(minute: ruler.startMinute), end: day.date(minute: ruler.endMinute))
+        let groups = BlockLayout.groups(agenda, window: window)
+        let area = max(width - 76, 1)
+        return ZStack(alignment: .topLeading) {
+            ForEach(groups.indices, id: \.self) { index in
+                busyGroup(groups[index], day: day, ruler: ruler, area: area)
+            }
         }
     }
 
+    private func busyGroup(_ group: BlockLayout.Group, day: Day, ruler: DayRuler, area: CGFloat) -> some View {
+        let badge: CGFloat = group.hiddenCount > 0 ? 30 : 0
+        let column = (area - badge) / CGFloat(max(group.columns, 1))
+        return ZStack(alignment: .topLeading) {
+            ForEach(group.blocks, id: \.item.id) { block in
+                let top = y(block.start, day: day, ruler: ruler)
+                busyBlock(block.item, height: max(y(block.end, day: day, ruler: ruler) - top - 1, 1))
+                    .frame(width: max(column - 2, 1))
+                    .offset(x: 62 + CGFloat(block.column) * column, y: top)
+            }
+            if group.hiddenCount > 0 {
+                Text("+\(group.hiddenCount)")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(TLColor.text)
+                    .frame(width: badge)
+                    .offset(x: 62 + area - badge, y: y(group.start, day: day, ruler: ruler))
+            }
+        }
+    }
+
+    private func y(_ date: Date, day: Day, ruler: DayRuler) -> CGFloat {
+        CGFloat(ruler.y(minute: Int(date.timeIntervalSince(day.date()) / 60)))
+    }
+
+    private func busyBlock(_ item: AgendaItem, height: CGFloat) -> some View {
+        let shape = RoundedRectangle(cornerRadius: min(8, height / 3))
+        return shape.fill(TLColor.card2)
+            .overlay(alignment: .leading) {
+                if height >= 8 {
+                    Text(Format.time(item.start) + " " + item.title)
+                        .font(.system(size: height >= 13 ? 11 : 8, weight: .semibold))
+                        .lineLimit(1)
+                        .padding(.horizontal, 6)
+                        .foregroundStyle(TLColor.muted)
+                }
+            }
+            .frame(height: height)
+            .clipShape(shape)
+    }
+
+    /// Ocupa exatamente o horário escolhido; quando é curto demais para texto, o rodapé mostra.
     private func preview(_ drag: DragState, start: Date, ruler: DayRuler, width: CGFloat) -> some View {
         let from = Int(start.timeIntervalSince(drag.day.date()) / 60)
-        let top = ruler.y(minute: from)
-        let height = max(ruler.y(minute: from + drag.minutes) - top, 26)
-        let end = start.addingTimeInterval(Double(drag.minutes) * 60)
-        return Text(Format.time(start) + "–" + Format.time(end) + " · " + drag.title)
-            .font(.caption.weight(.bold))
-            .lineLimit(1)
-            .padding(.horizontal, 8)
-            .frame(width: width - 70, height: CGFloat(height), alignment: .leading)
-            .foregroundStyle(TLColor.ink)
-            .background(TLColor.project(drag.colorName), in: RoundedRectangle(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(TLColor.butter, lineWidth: 2))
-            .offset(x: 58, y: CGFloat(top))
+        let top = CGFloat(ruler.y(minute: from))
+        let height = max(CGFloat(ruler.y(minute: from + drag.minutes)) - top - 1, 2)
+        let shape = RoundedRectangle(cornerRadius: min(10, height / 3))
+        return shape.fill(TLColor.project(drag.colorName))
+            .overlay(alignment: .leading) {
+                if height >= 13 {
+                    Text(range(drag, start: start) + " · " + drag.title)
+                        .font(.system(size: 11, weight: .bold))
+                        .lineLimit(1)
+                        .padding(.horizontal, 8)
+                        .foregroundStyle(TLColor.ink)
+                }
+            }
+            .overlay(shape.strokeBorder(TLColor.butter, lineWidth: min(2, height / 4)))
+            .frame(width: max(width - 76, 1), height: height)
+            .clipShape(shape)
+            .offset(x: 62, y: top)
+    }
+
+    private func range(_ drag: DragState, start: Date) -> String {
+        Format.time(start) + "–" + Format.time(start.addingTimeInterval(Double(drag.minutes) * 60))
     }
 
     private func footer(_ drag: DragState, width: CGFloat) -> some View {
-        Text(model.dragCancels ? "Solte para cancelar" : (drag.start == nil ? "Ocupado. Procure um espaço livre." : "Solte para encaixar"))
+        Text(model.dragCancels ? "Solte para cancelar" : (drag.start.map { "Solte para encaixar · " + range(drag, start: $0) } ?? "Ocupado. Procure um espaço livre."))
             .font(.footnote.weight(.bold))
             .foregroundStyle(model.dragCancels ? TLColor.red : TLColor.muted)
             .frame(width: width)

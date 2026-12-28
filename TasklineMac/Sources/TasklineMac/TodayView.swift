@@ -118,7 +118,7 @@ struct TodayView: View {
             if current.kind == .task, let task = model.snapshot.task(UUID(uuidString: String(current.id.dropFirst(5)))) {
                 TaskCard(task: task)
             } else {
-                AgendaBlock(item: current, conflict: false).frame(minHeight: 80)
+                AgendaBlock(item: current, conflict: false, height: 80)
             }
         } else {
             SectionTitle(text: next.map { "Agora · livre até " + Format.time($0) } ?? "Agora · livre")

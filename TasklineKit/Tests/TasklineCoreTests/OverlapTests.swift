@@ -54,6 +54,20 @@ final class OverlapTests: XCTestCase {
         XCTAssertEqual(IntervalUnion.busy(items, in: workday).count, 1)
     }
 
+    func testPartialOverlapFromReportedScreen() {
+        let items = [item("tarefa", 10.75, 11.5), item("reuniao", 11, 12)]
+        let clusters = OverlapLayout.clusters(items)
+        XCTAssertEqual(clusters.count, 1)
+        XCTAssertEqual(clusters[0].columnCount, 2)
+        XCTAssertEqual(clusters[0].items.map(\.columnIndex), [0, 1])
+    }
+
+    func testConsecutiveQuarterHoursAreNotConflict() {
+        let items = [item("a", 10, 10.25), item("b", 10.25, 10.5)]
+        XCTAssertEqual(OverlapLayout.clusters(items).map(\.columnCount), [1, 1])
+        XCTAssertEqual(OverlapLayout.conflictCount(items), 0)
+    }
+
     func testClipsToWindowAndIgnoresDuplicates() {
         let items = [item("a", 7, 9), item("a", 7, 9), item("b", 17, 20)]
         XCTAssertEqual(OverlapLayout.conflictCount(items), 0)

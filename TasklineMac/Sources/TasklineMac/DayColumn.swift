@@ -14,9 +14,14 @@ struct DayColumn: View {
     private var height: CGFloat { CGFloat((endHour - startHour) * 60) * points }
     private var window: DateInterval { Planner.workday(day, from: startHour * 60, to: endHour * 60) }
 
-    private var clusters: [OverlapLayout.Cluster] {
-        let inside = model.display.agenda(on: day).filter { $0.start < window.end && $0.end > window.start }
-        return OverlapLayout.clusters(inside)
+    /// Altura mínima legível de um bloco (15 min na escala simples).
+    private var minimumMinutes: Int { max(15, Int((22 / points).rounded(.up))) }
+
+    private var items: [AgendaItem] {
+        model.display.agenda(on: day) + suggestions.map {
+            AgendaItem(id: "ghost:" + $0.taskID.uuidString, kind: .task, title: $0.title,
+                       start: $0.start, end: $0.start.addingTimeInterval(Double($0.minutes) * 60))
+        }
     }
 
     private func y(_ date: Date) -> CGFloat {
@@ -28,12 +33,10 @@ struct DayColumn: View {
         GeometryReader { geo in
             ZStack(alignment: .topLeading) {
                 hourLines(width: geo.size.width)
-                ForEach(clusters.indices, id: \.self) { index in
-                    clusterView(clusters[index], width: geo.size.width - gutter)
-                }
-                ForEach(suggestions) { suggestion in
-                    ghost(suggestion, width: geo.size.width - gutter)
-                }
+                blocks(width: max(geo.size.width - gutter, 1))
+                    .frame(width: max(geo.size.width - gutter, 1), height: height, alignment: .topLeading)
+                    .clipped()
+                    .offset(x: gutter)
                 nowMarker
             }
             .frame(width: geo.size.width, height: height, alignment: .topLeading)
@@ -63,34 +66,59 @@ struct DayColumn: View {
         }
     }
 
-    private func clusterView(_ cluster: OverlapLayout.Cluster, width: CGFloat) -> some View {
-        let extra: CGFloat = cluster.hiddenCount > 0 ? 40 : 0
-        let columnWidth = max((width - extra) / CGFloat(max(cluster.visibleColumnCount, 1)), 10)
-        let top = y(cluster.items.first?.item.start ?? window.start)
+    private func blocks(width: CGFloat) -> some View {
+        let all = BlockLayout.groups(items, window: window, minimumMinutes: minimumMinutes)
+        // o número de colunas depende da largura, por isso cada grupo é recalculado com o seu limite
+        let groups = all.map { group -> BlockLayout.Group in
+            let limit = BlockLayout.columnLimit(needed: group.items.count > group.blocks.count ? group.items.count : group.columns,
+                                                width: Double(width))
+            guard limit < group.columns else { return group }
+            return BlockLayout.groups(group.items, window: window, minimumMinutes: minimumMinutes,
+                                      maxColumns: limit).first ?? group
+        }
         return ZStack(alignment: .topLeading) {
-            ForEach(cluster.visible, id: \.item.id) { placed in
-                AgendaBlock(item: placed.item, conflict: cluster.isConflict)
-                    .frame(width: columnWidth - 6,
-                           height: max(y(placed.item.end) - y(placed.item.start) - TLLayout.blockGap, 20))
-                    .offset(x: gutter + CGFloat(placed.columnIndex) * columnWidth,
-                            y: y(placed.item.start) + TLLayout.blockGap / 2)
-            }
-            if cluster.hiddenCount > 0 {
-                MoreButton(cluster: cluster).offset(x: gutter + width - extra + 2, y: top + 4)
+            ForEach(groups.indices, id: \.self) { index in
+                groupView(groups[index], width: width)
             }
         }
     }
 
-    private func ghost(_ suggestion: Planner.Suggestion, width: CGFloat) -> some View {
-        let end = suggestion.start.addingTimeInterval(Double(suggestion.minutes) * 60)
-        return Text(suggestion.title)
-            .font(.system(size: 11, weight: .semibold))
-            .foregroundStyle(TLColor.text)
-            .padding(6)
-            .frame(width: width - 6, height: max(y(end) - y(suggestion.start) - TLLayout.blockGap, 20), alignment: .topLeading)
-            .background(TLColor.butter.opacity(0.18), in: RoundedRectangle(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(TLColor.butter, style: StrokeStyle(lineWidth: 2, dash: [5])))
-            .offset(x: gutter, y: y(suggestion.start) + TLLayout.blockGap / 2)
+    private func groupView(_ group: BlockLayout.Group, width: CGFloat) -> some View {
+        let badge: CGFloat = group.hiddenCount > 0 ? min(30, width / 2) : 0
+        let columnWidth = max(width - badge, 1) / CGFloat(max(group.columns, 1))
+        return ZStack(alignment: .topLeading) {
+            ForEach(group.blocks, id: \.item.id) { block in
+                let size = CGSize(width: max(columnWidth - 2, 1),
+                                  height: max(y(block.end) - y(block.start) - TLLayout.blockGap, 1))
+                Group {
+                    if block.item.id.hasPrefix("ghost:") {
+                        ghost(block.item.title, size: size)
+                    } else {
+                        AgendaBlock(item: block.item, conflict: group.isConflict, width: size.width, height: size.height)
+                    }
+                }
+                .offset(x: CGFloat(block.column) * columnWidth, y: y(block.start) + TLLayout.blockGap / 2)
+            }
+            if group.hiddenCount > 0 {
+                MoreButton(group: group, width: badge)
+                    .offset(x: width - badge, y: y(group.start) + TLLayout.blockGap / 2)
+            }
+        }
+    }
+
+    private func ghost(_ title: String, size: CGSize) -> some View {
+        let shape = RoundedRectangle(cornerRadius: min(10, size.height / 3))
+        return shape.fill(TLColor.butter.opacity(0.18))
+            .overlay(alignment: .topLeading) {
+                Text(title)
+                    .font(.system(size: size.height < 34 ? 10 : 11, weight: .semibold))
+                    .foregroundStyle(TLColor.text)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, size.height < 34 ? 2 : 6)
+            }
+            .overlay(shape.strokeBorder(TLColor.butter, style: StrokeStyle(lineWidth: 2, dash: [5])))
+            .frame(width: size.width, height: size.height)
+            .clipShape(shape)
     }
 
     /// Fica só na margem das horas: não encosta nos cards.
@@ -110,6 +138,8 @@ struct AgendaBlock: View {
     @EnvironmentObject private var model: AppModel
     let item: AgendaItem
     let conflict: Bool
+    var width: CGFloat?
+    let height: CGFloat
 
     private var task: TaskItem? {
         guard item.kind == .task else { return nil }
@@ -126,32 +156,59 @@ struct AgendaBlock: View {
         return TLColor.project("slate")
     }
 
+    /// Uma linha só: não há altura para duas.
+    private var tiny: Bool { height < 34 }
+    /// Sem botões nem local: só horário e título.
+    private var compact: Bool { height < 42 || (width ?? .infinity) < 110 }
+    private var range: String { Format.time(item.start) + " – " + Format.time(item.end) }
+
+    /// O tamanho é fixo e o conteúdo vai por cima, recortado: texto ou botão nunca aumentam o card.
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
-        return VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: 4) {
-                Text(Format.time(item.start) + " – " + Format.time(item.end)).lineLimit(1)
-                if conflict { Text("Conflito").fontWeight(.bold) }
+        let shape = RoundedRectangle(cornerRadius: min(12, height / 3), style: .continuous)
+        return shape.fill(fill)
+            .overlay(alignment: .topLeading) { content }
+            .frame(width: width, height: height)
+            .frame(maxWidth: width == nil ? .infinity : nil)
+            .clipShape(shape)
+            .contentShape(shape)
+            .opacity(task?.status == .done ? 0.55 : 1)
+            .help(item.title + " · " + range + (conflict ? " · Conflito" : ""))
+            .onTapGesture { if let task { model.inspected = task.id } }
+            .modifier(DragTask(id: task?.id))
+    }
+
+    @ViewBuilder private var content: some View {
+        if tiny {
+            Text(Format.time(item.start) + " " + item.title)
+                .font(.system(size: height < 14 ? 8 : 10, weight: .semibold))
+                .lineLimit(1)
+                .padding(.horizontal, 5)
+                .frame(maxHeight: .infinity, alignment: .center)
+                .foregroundStyle(TLColor.ink)
+        } else {
+            VStack(alignment: .leading, spacing: compact ? 1 : 3) {
+                HStack(spacing: 4) {
+                    Text((width ?? .infinity) < 90 ? Format.time(item.start) : range).lineLimit(1)
+                    if conflict, !compact { Text("Conflito").fontWeight(.bold).lineLimit(1) }
+                }
+                .font(.system(size: 10))
+                Text(item.title)
+                    .font(.system(size: compact ? 11 : 12, weight: .bold))
+                    .lineLimit(height >= 96 ? 2 : 1)
+                if !compact, height >= 72, let link, !link.isEmpty {
+                    Button("Entrar") { Open.web(link) }.buttonStyle(PillStyle(onPastel: true))
+                }
+                if !compact, height >= 96, let place = model.localEvent(for: item)?.location, !place.isEmpty,
+                   model.livingCards {
+                    Button { Open.maps(place) } label: { Label(place, systemImage: "mappin").lineLimit(1) }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 10))
+                }
             }
-            .font(.system(size: 10))
-            Text(item.title).font(.system(size: 12, weight: .bold)).lineLimit(2)
-            if let link, !link.isEmpty {
-                Button("Entrar") { Open.web(link) }.buttonStyle(PillStyle(onPastel: true))
-            }
-            if let place = model.localEvent(for: item)?.location, !place.isEmpty, model.livingCards {
-                Button { Open.maps(place) } label: { Label(place, systemImage: "mappin").lineLimit(1) }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 10))
-            }
+            .padding(.horizontal, compact ? 5 : 7)
+            .padding(.vertical, compact ? 3 : 7)
+            .foregroundStyle(TLColor.ink)
         }
-        .padding(7)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .foregroundStyle(TLColor.ink)
-        .background(fill, in: shape)
-        .clipShape(shape)
-        .opacity(task?.status == .done ? 0.55 : 1)
-        .onTapGesture { if let task { model.inspected = task.id } }
-        .modifier(DragTask(id: task?.id))
     }
 }
 
@@ -163,19 +220,29 @@ private struct DragTask: ViewModifier {
 }
 
 struct MoreButton: View {
-    let cluster: OverlapLayout.Cluster
+    let group: BlockLayout.Group
+    let width: CGFloat
     @State private var open = false
 
     var body: some View {
-        Button("+\(cluster.hiddenCount)") { open = true }
-            .buttonStyle(PillStyle())
-            .popover(isPresented: $open) {
-                VStack(alignment: .leading, spacing: 8) {
-                    ForEach(cluster.items, id: \.item.id) { placed in
-                        Text(Format.time(placed.item.start) + "  " + placed.item.title).font(.system(size: 13))
-                    }
+        Button { open = true } label: {
+            Text("+\(group.hiddenCount)")
+                .font(.system(size: 10, weight: .bold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .frame(width: max(width - 2, 1), height: 18)
+                .foregroundStyle(TLColor.text)
+                .overlay(Capsule().strokeBorder(TLColor.edge))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .popover(isPresented: $open) {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(group.items) { item in
+                    Text(Format.time(item.start) + "  " + item.title).font(.system(size: 13))
                 }
-                .padding(14)
             }
+            .padding(14)
+        }
     }
 }

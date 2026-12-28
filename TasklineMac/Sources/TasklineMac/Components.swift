@@ -3,12 +3,12 @@ import TasklineCore
 
 enum TLLayout {
     static let scrollGutter: CGFloat = 14
-    static let blockGap: CGFloat = 8
+    static let blockGap: CGFloat = 4
     static let dockWidth: CGFloat = 76
     static let cardRadius: CGFloat = 22
     static let blockRadius: CGFloat = 16
     static let livingPoints: CGFloat = 2.6
-    static let simplePoints: CGFloat = 1.15
+    static let simplePoints: CGFloat = 1.6
     static let inspectorWidth: CGFloat = 340
 }
 
