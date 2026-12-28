@@ -1,7 +1,7 @@
 import SwiftUI
 import TasklineCore
 
-/// "Urgentes e sem hora", só no iPhone. Ao arrastar, ela desce e revela a agenda.
+/// "Urgentes e sem hora", só no iPhone. Ao arrastar, a régua do dia cobre a tela.
 struct TrayView: View {
     enum Filter: String, CaseIterable { case all = "Todas", urgent = "Urgentes", noTime = "Sem hora" }
 
@@ -35,24 +35,19 @@ struct TrayView: View {
             header
             if model.trayOpen { expanded }
         }
-        .background(TLColor.dock, in: UnevenRoundedRectangle(topLeadingRadius: 24, topTrailingRadius: 24, style: .continuous))
-        .overlay(UnevenRoundedRectangle(topLeadingRadius: 24, topTrailingRadius: 24, style: .continuous).stroke(TLColor.line))
-        .padding(.horizontal, model.barDocked ? 0 : 14)
-        .padding(.bottom, model.barDocked ? 0 : 6)
-        // desce sem sair da hierarquia, senão o gesto em andamento é cancelado
-        .offset(y: model.drag == nil ? 0 : model.screen.height)
-        .animation(reduceMotion ? nil : .spring(response: 0.42, dampingFraction: 0.82), value: model.drag == nil)
         .animation(reduceMotion ? nil : .spring(response: 0.42, dampingFraction: 0.82), value: model.trayOpen)
     }
 
     private var header: some View {
-        let count = urgent.count + noTime.count
+        // o número é o do rótulo: urgentes; sem nenhuma, as sem hora
+        let title = urgent.isEmpty ? "Sem hora · \(noTime.count)" : "Urgentes · \(urgent.count)"
         return Button { model.trayOpen.toggle() } label: {
-            VStack(spacing: 5) {
+            VStack(spacing: 6) {
                 Capsule().fill(TLColor.edge).frame(width: 40, height: 4)
                 HStack(spacing: 8) {
-                    Text("Urgentes e sem hora · \(count)").font(.subheadline.weight(.bold)).lineLimit(1)
-                    if !model.trayOpen, let first = urgent.first {
+                    Image(systemName: "tray.full").font(.footnote.weight(.bold))
+                    Text(title).font(.subheadline.weight(.bold)).lineLimit(1).fixedSize()
+                    if !model.trayOpen, let first = urgent.first ?? noTime.first {
                         Text(first.title).font(.caption).foregroundStyle(TLColor.muted).lineLimit(1)
                     }
                     Spacer(minLength: 4)

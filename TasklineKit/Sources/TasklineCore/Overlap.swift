@@ -29,6 +29,11 @@ public struct AgendaItem: Identifiable, Hashable, Sendable {
                   start: start, end: start.addingTimeInterval(Double(minutes) * 60))
     }
 
+    /// A próxima reunião que ainda não acabou.
+    public static func nextMeetingID(_ items: [AgendaItem], after now: Date) -> String? {
+        items.filter { $0.kind == .meeting && $0.end > now }.min { $0.start < $1.start }?.id
+    }
+
     /// Evento de dia inteiro é faixa no topo, não ocupa horas.
     public init?(event: LocalEvent) {
         guard !event.allDay else { return nil }

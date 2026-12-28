@@ -88,7 +88,7 @@ public final class EventKitSource {
         let predicate = store.predicateForEvents(withStart: from, end: to, calendars: calendars)
         return store.events(matching: predicate).compactMap { (event: EKEvent) -> LocalEvent? in
             let declined = event.attendees?.contains { $0.isCurrentUser && $0.participantStatus == .declined } ?? false
-            guard !declined,
+            guard !declined, event.status != .canceled,
                   let externalID = CalendarSourceKind.stableEventID(external: event.calendarItemExternalIdentifier,
                                                                     local: event.eventIdentifier) else { return nil }
             return LocalEvent(externalID: externalID,

@@ -29,8 +29,14 @@ struct RootView: View {
     private var main: some View {
         ZStack(alignment: .bottom) {
             TLColor.bg.ignoresSafeArea()
-            content
-            bottomBars
+            // conteúdo e barra empilhados: a rolagem termina onde a barra começa
+            VStack(spacing: 0) {
+                content
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .clipped()
+                bottomChrome
+            }
+            .ignoresSafeArea(.keyboard, edges: .bottom)
             DragOverlay()
             ToastView()
             CaptureLayer()
@@ -72,13 +78,23 @@ struct RootView: View {
 
     private var hasTray: Bool { model.tab == .today || model.tab == .week }
 
-    @ViewBuilder private var bottomBars: some View {
+    /// Bandeja e abas numa peça só, com um fundo e uma borda.
+    @ViewBuilder private var bottomChrome: some View {
         if !(model.tab == .today && model.showBriefing) {
+            let shape = UnevenRoundedRectangle(topLeadingRadius: 24, topTrailingRadius: 24, style: .continuous)
             VStack(spacing: 0) {
-                if hasTray { TrayView() }
+                if hasTray {
+                    TrayView()
+                    Rectangle().fill(TLColor.line).frame(height: 1)
+                }
                 TabBar()
             }
-            .ignoresSafeArea(.keyboard)
+            .background {
+                shape.fill(TLColor.dock)
+                    .overlay(shape.stroke(TLColor.line))
+                    .shadow(color: .black.opacity(0.18), radius: 10, y: -3)
+                    .ignoresSafeArea(edges: .bottom)
+            }
         }
     }
 }
@@ -103,7 +119,7 @@ struct ToastView: View {
             .padding(.vertical, 12)
             .background(TLColor.butter, in: Capsule())
             .padding(.horizontal, 16)
-            .padding(.bottom, TLMetrics.bottomSpace)
+            .padding(.bottom, TLMetrics.chromeHeight)
             .transition(.opacity)
             .task(id: toast.id) {
                 try? await Task.sleep(nanoseconds: 5_000_000_000)

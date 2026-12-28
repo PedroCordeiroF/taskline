@@ -10,29 +10,34 @@ struct CaptureLayer: View {
     @State private var stage: Stage = .hidden
 
     var body: some View {
+        ZStack {
+            // fechada, não existe nada por cima da tela; este ponto só mantém a tarefa viva
+            Color.clear.frame(width: 0, height: 0).accessibilityHidden(true)
+            if stage != .hidden { layer }
+        }
+        .ignoresSafeArea(.keyboard)
+        .task(id: model.captureOpen) { await animate(model.captureOpen) }
+    }
+
+    private var layer: some View {
         GeometryReader { geo in
             ZStack(alignment: .top) {
-                if stage != .hidden {
-                    Color.black.opacity(stage == .drop ? 0 : 0.35)
-                        .ignoresSafeArea()
-                        .onTapGesture { model.captureOpen = false }
-                        .accessibilityLabel("Fechar captura")
-                    if stage == .open {
-                        CaptureCard()
-                            .padding(.horizontal, 11)
-                            .padding(.top, 10)
-                            .transition(unfold)
-                    } else if !reduceMotion {
-                        proxy(in: geo.size)
-                    }
+                Color.black.opacity(stage == .drop ? 0 : 0.35)
+                    .ignoresSafeArea()
+                    .onTapGesture { model.captureOpen = false }
+                    .accessibilityLabel("Fechar captura")
+                if stage == .open {
+                    CaptureCard()
+                        .padding(.horizontal, 11)
+                        .padding(.top, 10)
+                        .transition(unfold)
+                } else if !reduceMotion {
+                    proxy(in: geo.size)
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
         }
-        .ignoresSafeArea(.keyboard)
-        .allowsHitTesting(stage != .hidden)
         .accessibilityAddTraits(.isModal)
-        .task(id: model.captureOpen) { await animate(model.captureOpen) }
     }
 
     private var unfold: AnyTransition {

@@ -36,7 +36,7 @@ struct DragState {
 
 @MainActor
 final class AppModel: ObservableObject {
-    @Published var snapshot = Snapshot()
+    @Published var snapshot = Snapshot() { didSet { rebuildDisplay() } }
     @Published var tab: AppTab = .today
     @Published var listTab: ListTab = .open
     @Published var showBriefing = false
@@ -52,7 +52,13 @@ final class AppModel: ObservableObject {
     @Published var emptyAccount = false
     @Published var status = ""
     @Published var now = Date()
-    @Published var localEvents: [LocalEvent] = []
+    @Published var localEvents: [LocalEvent] = [] {
+        didSet {
+            agendaCache = LocalAgenda(localEvents)
+            rebuildDisplay()
+        }
+    }
+    private var agendaCache = LocalAgenda()
     @Published var calendars: [CalendarInfo] = []
     @Published var calendarDenied = false
     /// Linha de diagnóstico: tipos de conta e quantidades.
@@ -60,7 +66,6 @@ final class AppModel: ObservableObject {
     @Published var calendarAccess = CalendarAccess.notDetermined
     @Published var drag: DragState?
     @Published var trayOpen = false
-    @Published var barDocked = false
     @Published var weekDay = Day(date: Date())
     @Published var createdCount = 0
     /// Calendários desligados neste iPhone. A escolha é local e não sobe.
@@ -96,18 +101,15 @@ final class AppModel: ObservableObject {
     var today: Day { Day(date: now) }
 
     /// Com acesso ao Calendário, as reuniões vêm do próprio iPhone.
-    var display: Snapshot {
-        var copy = snapshot
-        if calendar.hasAccess {
-            copy.events = localEvents.map {
-                CalendarEvent(eventKey: $0.key, title: $0.title, startsAt: $0.start, endsAt: $0.end, allDay: $0.allDay)
-            }
-        }
-        return copy
+    /// Guardado pronto: as telas leem isto muitas vezes por desenho.
+    private(set) var display = Snapshot()
+
+    private func rebuildDisplay() {
+        display = agendaCache.display(snapshot, useLocal: calendar.hasAccess)
     }
 
     func localEvent(for item: AgendaItem) -> LocalEvent? {
-        localEvents.first { "event:" + $0.key == item.id }
+        agendaCache.event(for: item.id)
     }
 
     func task(for item: AgendaItem) -> TaskItem? {
@@ -356,7 +358,7 @@ final class AppModel: ObservableObject {
         self.tab = tab
         showBriefing = false
         trayOpen = false
-        barDocked = false
+        cancelDrag()
     }
 
     func create(_ result: QuickCapture.Result) {

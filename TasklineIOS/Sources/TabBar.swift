@@ -1,13 +1,9 @@
 import SwiftUI
 import TasklineCore
 
-/// Pílula de vidro por cima do conteúdo. No fim da rolagem, encaixa na largura toda.
+/// As quatro abas e o "+". Fundo e borda são da peça de baixo (`BottomChrome`).
 struct TabBar: View {
     @EnvironmentObject private var model: AppModel
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-
-    private var docked: Bool { model.barDocked }
 
     var body: some View {
         HStack(spacing: 4) {
@@ -19,25 +15,6 @@ struct TabBar: View {
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 8)
-        .background { glass }
-        .padding(.horizontal, docked ? 0 : 14)
-        .padding(.bottom, docked ? 0 : 4)
-        .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.85), value: docked)
-    }
-
-    private var fill: AnyShapeStyle {
-        reduceTransparency ? AnyShapeStyle(TLColor.dock) : AnyShapeStyle(.regularMaterial)
-    }
-
-    private var glass: some View {
-        let bottom: CGFloat = docked ? 0 : 30
-        let top: CGFloat = docked ? 0 : 30
-        let shape = UnevenRoundedRectangle(topLeadingRadius: top, bottomLeadingRadius: bottom,
-                                           bottomTrailingRadius: bottom, topTrailingRadius: top, style: .continuous)
-        return shape
-            .fill(fill)
-            .overlay(shape.stroke(TLColor.line))
-            .ignoresSafeArea(edges: docked ? .bottom : [])
     }
 
     private func item(_ tab: AppTab, _ label: String, _ icon: String, badge: Int = 0) -> some View {

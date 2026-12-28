@@ -27,7 +27,7 @@ struct Toast: Identifiable {
 
 @MainActor
 final class AppModel: ObservableObject {
-    @Published var snapshot = Snapshot()
+    @Published var snapshot = Snapshot() { didSet { rebuildDisplay() } }
     @Published var screen: Screen = .today
     @Published var listTab: ListTab = .open
     @Published var showBriefing = false
@@ -42,7 +42,13 @@ final class AppModel: ObservableObject {
     @Published var emptyAccount = false
     @Published var status = ""
     @Published var now = Date()
-    @Published var localEvents: [LocalEvent] = []
+    @Published var localEvents: [LocalEvent] = [] {
+        didSet {
+            agendaCache = LocalAgenda(localEvents)
+            rebuildDisplay()
+        }
+    }
+    private var agendaCache = LocalAgenda()
     @Published var calendars: [CalendarInfo] = []
     @Published var calendarDenied = false
     /// Linha de diagnóstico: tipos de conta e quantidades.
@@ -86,18 +92,15 @@ final class AppModel: ObservableObject {
     var today: Day { Day(date: now) }
 
     /// Com acesso ao Calendário, as reuniões vêm do próprio Mac (nada de detalhe vai à nuvem).
-    var display: Snapshot {
-        var copy = snapshot
-        if !localEvents.isEmpty {
-            copy.events = localEvents.map {
-                CalendarEvent(eventKey: $0.key, title: $0.title, startsAt: $0.start, endsAt: $0.end, allDay: $0.allDay)
-            }
-        }
-        return copy
+    /// Guardado pronto: as telas leem isto muitas vezes por desenho.
+    private(set) var display = Snapshot()
+
+    private func rebuildDisplay() {
+        display = agendaCache.display(snapshot, useLocal: !localEvents.isEmpty)
     }
 
     func localEvent(for item: AgendaItem) -> LocalEvent? {
-        localEvents.first { "event:" + $0.key == item.id }
+        agendaCache.event(for: item.id)
     }
 
     // MARK: início

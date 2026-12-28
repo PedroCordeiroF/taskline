@@ -31,7 +31,7 @@ struct ListsView: View {
             .pickerStyle(.segmented)
             .padding(.horizontal, 16)
             if model.listTab != .proposals { filters }
-            TrackedScroll {
+            ScreenScroll {
                 LazyVStack(spacing: 10) {
                     if model.listTab == .proposals {
                         proposals

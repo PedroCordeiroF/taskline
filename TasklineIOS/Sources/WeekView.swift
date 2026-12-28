@@ -12,18 +12,22 @@ struct WeekView: View {
     }
 
     var body: some View {
-        ScrollViewReader { proxy in
+        // uma conta por dia e por desenho; a tira e a lista usam o mesmo resultado
+        let agendas = Dictionary(uniqueKeysWithValues: days.map { ($0, model.display.agenda(on: $0)) })
+        let nextID = AgendaItem.nextMeetingID(model.display.agenda(on: model.today), after: model.now)
+        let done = Set(model.snapshot.tasks.filter { $0.status == .done }.map { "task:" + $0.id.uuidString })
+        return ScrollViewReader { proxy in
             VStack(spacing: 8) {
                 Text("Semana")
                     .font(.title3.weight(.heavy))
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 16)
                     .padding(.top, 8)
-                strip(proxy)
-                TrackedScroll {
-                    VStack(alignment: .leading, spacing: 10) {
+                strip(proxy, agendas: agendas)
+                ScreenScroll {
+                    LazyVStack(alignment: .leading, spacing: 10) {
                         ForEach(days, id: \.self) { day in
-                            DaySection(day: day).id(day)
+                            DaySection(day: day, agenda: agendas[day] ?? [], done: done, nextID: nextID).id(day)
                         }
                     }
                     .padding(.horizontal, 16)
@@ -34,18 +38,16 @@ struct WeekView: View {
         }
     }
 
-    private func strip(_ proxy: ScrollViewProxy) -> some View {
+    private func strip(_ proxy: ScrollViewProxy, agendas: [Day: [AgendaItem]]) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
-                ForEach(days, id: \.self) { day in chip(day, proxy: proxy) }
+                ForEach(days, id: \.self) { day in chip(day, busy: !(agendas[day] ?? []).isEmpty, proxy: proxy) }
             }
             .padding(.horizontal, 16)
         }
     }
-
-    private func chip(_ day: Day, proxy: ScrollViewProxy) -> some View {
+    private func chip(_ day: Day, busy: Bool, proxy: ScrollViewProxy) -> some View {
         let selected = day == model.weekDay
-        let busy = !model.display.agenda(on: day).isEmpty
         return Button {
             model.weekDay = day
             withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) { proxy.scrollTo(day, anchor: .top) }
@@ -67,10 +69,12 @@ struct WeekView: View {
 private struct DaySection: View {
     @EnvironmentObject private var model: AppModel
     let day: Day
+    let agenda: [AgendaItem]
+    let done: Set<String>
+    let nextID: String?
 
     private var rows: [DayTimeline.Row] {
-        let done = Set(model.snapshot.tasks.filter { $0.status == .done }.map { "task:" + $0.id.uuidString })
-        return DayTimeline.rows(model.display.agenda(on: day), window: Planner.workday(day), done: done)
+        DayTimeline.rows(agenda, window: Planner.workday(day), done: done)
             .filter { if case .free = $0 { return false } else { return true } }
     }
 
@@ -98,8 +102,8 @@ private struct DaySection: View {
             ForEach(list) { row in
                 switch row {
                 case .free: EmptyView()
-                case .single(let item): AgendaItemView(item: item)
-                case .conflict(let overlap, let items): ConflictGroup(overlap: overlap, items: items)
+                case .single(let item): AgendaItemView(item: item, nextID: nextID)
+                case .conflict(let overlap, let items): ConflictGroup(overlap: overlap, items: items, nextID: nextID)
                 }
             }
         }

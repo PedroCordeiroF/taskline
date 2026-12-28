@@ -40,8 +40,10 @@ private struct TodayScreen: View {
         .sheet(isPresented: $closing) { CloseDaySheet() }
     }
 
+    private var nextID: String? { AgendaItem.nextMeetingID(agenda, after: model.now) }
+
     private func scroll(_ proxy: ScrollViewProxy) -> some View {
-        TrackedScroll {
+        ScreenScroll {
             VStack(alignment: .leading, spacing: 14) {
                 header
                 if model.isDemo {
@@ -120,10 +122,10 @@ private struct TodayScreen: View {
         let next = agenda.filter { $0.start > model.now }.min { $0.start < $1.start }
         if let current {
             SectionTitle(text: "Agora · até " + Format.time(current.end))
-            AgendaItemView(item: current)
+            AgendaItemView(item: current, nextID: nextID)
         } else if let next {
             SectionTitle(text: "Próximo · livre até " + Format.time(next.start))
-            AgendaItemView(item: next)
+            AgendaItemView(item: next, nextID: nextID)
         } else {
             SectionTitle(text: "Agora · livre")
             if let first = Urgency.urgent(model.snapshot.tasks, today: today).visible.first {
@@ -137,12 +139,13 @@ private struct TodayScreen: View {
 
     @ViewBuilder private var timeline: some View {
         let list = rows
+        let nextID = self.nextID
         if list.isEmpty { EmptyNote(text: "Dia sem compromissos.") }
         ForEach(list) { row in
             switch row {
             case .free(let gap): FreeRow(gap: gap)
-            case .single(let item): AgendaItemView(item: item)
-            case .conflict(let overlap, let items): ConflictGroup(overlap: overlap, items: items)
+            case .single(let item): AgendaItemView(item: item, nextID: nextID)
+            case .conflict(let overlap, let items): ConflictGroup(overlap: overlap, items: items, nextID: nextID)
             }
         }
     }

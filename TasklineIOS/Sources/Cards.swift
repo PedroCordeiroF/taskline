@@ -187,19 +187,15 @@ struct MeetingCard: View {
 struct AgendaItemView: View {
     @EnvironmentObject private var model: AppModel
     let item: AgendaItem
+    /// Calculado uma vez pela tela.
+    let nextID: String?
 
     var body: some View {
         if let task = model.task(for: item) {
             TaskCard(task: task)
         } else {
-            MeetingCard(item: item, isNext: item.id == nextMeeting)
+            MeetingCard(item: item, isNext: item.id == nextID)
         }
-    }
-
-    private var nextMeeting: String? {
-        model.display.agenda(on: model.today)
-            .filter { $0.kind == .meeting && $0.end > model.now }
-            .min { $0.start < $1.start }?.id
     }
 }
 
@@ -207,13 +203,14 @@ struct AgendaItemView: View {
 struct ConflictGroup: View {
     let overlap: DateInterval
     let items: [AgendaItem]
+    let nextID: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Conflito · " + Format.range(overlap))
                 .font(.caption.weight(.bold))
                 .foregroundStyle(TLColor.text)
-            ForEach(items) { AgendaItemView(item: $0) }
+            ForEach(items) { AgendaItemView(item: $0, nextID: nextID) }
         }
         .padding(.leading, 12)
         .overlay(alignment: .leading) {

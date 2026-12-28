@@ -54,8 +54,12 @@ public enum CalendarMirror {
     /// Calendário não marcado não sobe. Convite em dois calendários: vale "Ocupado".
     public static func events(from local: [LocalEvent], modes: [String: CalendarMode]) -> [MirrorEvent] {
         var byKey: [String: MirrorEvent] = [:]
-        for event in local {
-            guard let mode = modes[event.calendarKey] else { continue }
+        // o mesmo compromisso em dois calendários sobe uma vez só; se um deles for "Ocupado", vale "Ocupado"
+        let marked = local.filter { modes[$0.calendarKey] != nil && !CalendarCleanup.isCanceled(title: $0.title) }
+        let busy = Set(marked.filter { modes[$0.calendarKey] == .busy }.map { CalendarCleanup.slot($0) })
+        for event in CalendarCleanup.clean(marked) {
+            guard let own = modes[event.calendarKey] else { continue }
+            let mode = busy.contains(CalendarCleanup.slot(event)) ? .busy : own
             let key = event.key
             if byKey[key]?.title == "Ocupado" { continue }
             let title = mode == .busy ? "Ocupado" : (event.title.isEmpty ? "Sem título" : event.title)

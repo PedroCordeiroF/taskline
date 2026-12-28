@@ -6,10 +6,10 @@ import UserNotifications
 enum TLMetrics {
     static let cardRadius: CGFloat = 22
     static let blockRadius: CGFloat = 16
-    static let tabBarHeight: CGFloat = 66
-    static let trayHeight: CGFloat = 54
-    /// Respiro no fim da rolagem para nada ficar atrás da barra e da bandeja.
-    static let bottomSpace: CGFloat = 150
+    /// Respiro no fim da rolagem.
+    static let bottomSpace: CGFloat = 24
+    /// Altura aproximada da bandeja fechada mais as abas, para o aviso ficar acima.
+    static let chromeHeight: CGFloat = 130
 }
 
 enum Format {
@@ -65,13 +65,20 @@ enum Links {
         UIPasteboard.general.string = text
     }
 
+    private static let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
+    /// Os cartões se redesenham muito: cada texto é analisado uma vez.
+    private static var found: [String: String?] = [:]
+
     /// Link https de uma reunião: no campo de link, no local ou nas notas.
     static func meetingLink(_ event: LocalEvent) -> String? {
         if let url = event.url, url.scheme == "https" { return url.absoluteString }
         let text = [event.location, event.notes].compactMap { $0 }.joined(separator: " ")
-        guard let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) else { return nil }
-        let matches = detector.matches(in: text, range: NSRange(text.startIndex..., in: text))
-        return matches.compactMap { $0.url }.first { $0.scheme == "https" }?.absoluteString
+        if text.isEmpty { return nil }
+        if let cached = found[text] { return cached }
+        let matches = detector?.matches(in: text, range: NSRange(text.startIndex..., in: text)) ?? []
+        let link = matches.compactMap { $0.url }.first { $0.scheme == "https" }?.absoluteString
+        found.updateValue(link, forKey: text)
+        return link
     }
 }
 
@@ -220,38 +227,16 @@ struct FlowLayout: Layout {
     }
 }
 
-private struct BottomEdgeKey: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
-}
-
-/// Rolagem que avisa quando chega ao fim (serve no iOS 17).
-struct TrackedScroll<Content: View>: View {
+/// Rolagem das telas. A barra fica fora dela, então nada passa por baixo.
+struct ScreenScroll<Content: View>: View {
     @EnvironmentObject private var model: AppModel
-    var bottomSpace: CGFloat = TLMetrics.bottomSpace
     @ViewBuilder var content: () -> Content
 
     var body: some View {
-        GeometryReader { outer in
-            ScrollView {
-                VStack(spacing: 0) {
-                    content()
-                    Color.clear
-                        .frame(height: bottomSpace)
-                        .background(GeometryReader { inner in
-                            Color.clear.preference(key: BottomEdgeKey.self,
-                                                   value: inner.frame(in: .named("tracked")).maxY)
-                        })
-                }
-            }
-            .coordinateSpace(name: "tracked")
-            .scrollDisabled(model.drag != nil)
-            .onPreferenceChange(BottomEdgeKey.self) { [model, height = outer.size.height] bottom in
-                Task { @MainActor in
-                    let docked = bottom <= height + 8
-                    if model.barDocked != docked { model.barDocked = docked }
-                }
-            }
+        ScrollView {
+            content()
+                .padding(.bottom, TLMetrics.bottomSpace)
         }
+        .scrollDisabled(model.drag != nil)
     }
 }

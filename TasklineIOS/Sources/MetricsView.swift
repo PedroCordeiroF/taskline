@@ -7,7 +7,7 @@ struct MetricsView: View {
 
     var body: some View {
         let metrics = Planner.metrics(tasks: model.snapshot.tasks, today: model.today, weeks: weeks)
-        return TrackedScroll(bottomSpace: 90) {
+        return ScreenScroll {
             VStack(alignment: .leading, spacing: 14) {
                 Text("Métricas").font(.title3.weight(.heavy))
                 Picker("Período", selection: $weeks) {
