@@ -57,6 +57,7 @@ final class AppModel: ObservableObject {
     @Published var calendarDenied = false
     /// Linha de diagnóstico: tipos de conta e quantidades.
     @Published var calendarSources: String?
+    @Published var calendarAccess = CalendarAccess.notDetermined
     @Published var drag: DragState?
     @Published var trayOpen = false
     @Published var barDocked = false
@@ -316,17 +317,22 @@ final class AppModel: ObservableObject {
         let granted = (try? await calendar.requestAccess()) ?? false
         calendarDenied = !granted
         calendar.onChange { [weak self] in self?.loadCalendars() }
-        calendar.reload()
+        calendar.refresh()
         loadCalendars()
     }
 
     /// Botão "Recarregar calendários".
     func reloadCalendars() {
-        calendar.reload()
+        calendar.refresh()
         loadCalendars()
     }
 
+    func allowCalendar() {
+        Task { await setUpCalendar() }
+    }
+
     private func loadCalendars() {
+        calendarAccess = calendar.access
         calendarDenied = calendar.isDenied
         calendars = calendar.calendars()
         calendarSources = calendar.sourcesSummary()

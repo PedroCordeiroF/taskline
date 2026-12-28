@@ -47,11 +47,15 @@ final class AppModel: ObservableObject {
     @Published var calendarDenied = false
     /// Linha de diagnóstico: tipos de conta e quantidades.
     @Published var calendarSources: String?
+    @Published var calendarAccess = CalendarAccess.notDetermined
     @Published var livingCards = UserDefaults.standard.object(forKey: "livingCards") as? Bool ?? true {
         didSet { UserDefaults.standard.set(livingCards, forKey: "livingCards") }
     }
     @Published var theme = ThemeChoice(rawValue: UserDefaults.standard.string(forKey: "theme") ?? "") ?? .system {
         didSet { UserDefaults.standard.set(theme.rawValue, forKey: "theme") }
+    }
+    @Published var detailPresentation = DetailPresentation(stored: UserDefaults.standard.string(forKey: "detailPresentation")) {
+        didSet { UserDefaults.standard.set(detailPresentation.rawValue, forKey: "detailPresentation") }
     }
     @Published var hotKey = HotKeyChoice(rawValue: UserDefaults.standard.string(forKey: "hotKey") ?? "") ?? .controlOptionSpace {
         didSet {
@@ -298,17 +302,22 @@ final class AppModel: ObservableObject {
         let granted = (try? await calendar.requestAccess()) ?? false
         calendarDenied = !granted
         calendar.onChange { [weak self] in self?.loadCalendars() }
-        calendar.reload()
+        calendar.refresh()
         loadCalendars()
     }
 
     /// Botão "Recarregar calendários".
     func reloadCalendars() {
-        calendar.reload()
+        calendar.refresh()
         loadCalendars()
     }
 
+    func allowCalendar() {
+        Task { await setUpCalendar() }
+    }
+
     private func loadCalendars() {
+        calendarAccess = calendar.access
         calendarDenied = calendar.isDenied
         calendars = calendar.calendars()
         calendarSources = calendar.sourcesSummary()
@@ -362,11 +371,18 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// N abre a captura, Esc fecha o inspetor, Espaço abre/fecha. Nunca enquanto se digita.
+    /// N abre a captura, Esc fecha os Detalhes (no popup, mesmo digitando), Espaço abre/fecha.
     private func installKeyMonitor() {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard let self, !self.showLogin, !(NSApp.keyWindow?.firstResponder is NSText), !(NSApp.keyWindow is NSPanel),
+            guard let self, !self.showLogin, !(NSApp.keyWindow is NSPanel),
                   event.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return event }
+            let popupOpen = self.inspected != nil && self.detailPresentation == .popup
+            let editor = NSApp.keyWindow?.firstResponder as? NSTextView
+            if event.keyCode == 53, popupOpen, editor?.hasMarkedText() != true {
+                self.inspected = nil
+                return nil
+            }
+            guard !(NSApp.keyWindow?.firstResponder is NSText), !popupOpen else { return event }
             if event.charactersIgnoringModifiers?.lowercased() == "n" {
                 self.openCapture(.center)
                 return nil

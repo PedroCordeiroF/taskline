@@ -53,8 +53,14 @@ struct SettingsView: View {
 
     private var calendarList: some View {
         Section {
-            if model.calendarDenied {
-                Text("Sem acesso ao Calendário. Libere em Ajustes do iPhone.").font(.footnote)
+            LabeledContent("Permissão", value: model.calendarAccess.title)
+            if model.calendarAccess == .notDetermined {
+                Button("Permitir acesso") { model.allowCalendar() }
+            } else if !model.calendarAccess.canRead {
+                Text("Libere o Acesso Completo ao Calendário nos Ajustes do iPhone.").font(.footnote)
+                Button("Abrir Ajustes") {
+                    if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                }
             }
             ForEach(model.calendars) { item in
                 Toggle(isOn: Binding(get: { !model.hiddenCalendars.contains(item.id) },
@@ -77,6 +83,7 @@ struct SettingsView: View {
             if let sources = model.calendarSources {
                 Text(sources).font(.caption).foregroundStyle(TLColor.muted).textSelection(.enabled)
             }
+            Text(CalendarAccess.missingAccountHint).font(.caption).foregroundStyle(TLColor.muted)
         } header: {
             Text("Calendários deste iPhone")
         } footer: {

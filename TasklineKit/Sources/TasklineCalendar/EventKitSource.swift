@@ -7,6 +7,8 @@ public struct CalendarInfo: Identifiable, Hashable, Sendable {
     public let name: String
     public let account: String
     public let kind: CalendarSourceKind
+    public let isSubscribed: Bool
+    public let allowsContentModifications: Bool
 }
 
 /// Só leitura: este tipo nunca grava no calendário.
@@ -19,22 +21,30 @@ public final class EventKitSource {
         if let observer { NotificationCenter.default.removeObserver(observer) }
     }
 
-    public var hasAccess: Bool { EKEventStore.authorizationStatus(for: .event) == .fullAccess }
-
-    /// Recusado ou restrito (quem ainda não respondeu ao pedido não conta).
-    public var isDenied: Bool {
-        !hasAccess && EKEventStore.authorizationStatus(for: .event) != .notDetermined
+    public var access: CalendarAccess {
+        switch EKEventStore.authorizationStatus(for: .event) {
+        case .fullAccess: return .full
+        case .writeOnly: return .writeOnly
+        case .notDetermined: return .notDetermined
+        default: return .denied
+        }
     }
+
+    public var hasAccess: Bool { access.canRead }
+
+    /// Recusado, restrito ou só escrita (quem ainda não respondeu ao pedido não conta).
+    public var isDenied: Bool { access == .denied || access == .writeOnly }
 
     /// Avisa quando o sistema muda contas ou calendários.
     public func onChange(_ handler: @escaping @MainActor () -> Void) {
+        if let observer { NotificationCenter.default.removeObserver(observer) }
         observer = NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: store, queue: .main) { _ in
             MainActor.assumeIsolated { handler() }
         }
     }
 
     /// Descarta o que está em memória e pede ao sistema para buscar as contas de novo.
-    public func reload() {
+    public func refresh() {
         store.reset()
         store.refreshSourcesIfNecessary()
     }
@@ -59,7 +69,9 @@ public final class EventKitSource {
     public func calendars() -> [CalendarInfo] {
         guard hasAccess else { return [] }
         return store.calendars(for: .event)
-            .map { CalendarInfo(id: $0.calendarIdentifier, name: $0.title, account: $0.source?.title ?? "", kind: Self.kind($0.source)) }
+            .map { CalendarInfo(id: $0.calendarIdentifier, name: $0.title, account: Self.kind($0.source).accountName($0.source?.title),
+                                kind: Self.kind($0.source), isSubscribed: $0.isSubscribed,
+                                allowsContentModifications: $0.allowsContentModifications) }
             .sorted { ($0.account, $0.name) < ($1.account, $1.name) }
     }
 
@@ -76,7 +88,9 @@ public final class EventKitSource {
         let predicate = store.predicateForEvents(withStart: from, end: to, calendars: calendars)
         return store.events(matching: predicate).compactMap { (event: EKEvent) -> LocalEvent? in
             let declined = event.attendees?.contains { $0.isCurrentUser && $0.participantStatus == .declined } ?? false
-            guard !declined, let externalID = event.calendarItemExternalIdentifier else { return nil }
+            guard !declined,
+                  let externalID = CalendarSourceKind.stableEventID(external: event.calendarItemExternalIdentifier,
+                                                                    local: event.eventIdentifier) else { return nil }
             return LocalEvent(externalID: externalID,
                               occurrenceDate: event.hasRecurrenceRules || event.isDetached ? event.occurrenceDate : nil,
                               calendarKey: event.calendar.calendarIdentifier, title: event.title ?? "",

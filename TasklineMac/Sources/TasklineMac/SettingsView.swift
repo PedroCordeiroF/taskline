@@ -61,8 +61,17 @@ struct CalendarSettings: View {
         Form {
             Text("Só horário e título (ou \"Ocupado\") sobem para a nuvem. Local, link e notas nunca saem do Mac.")
                 .font(.system(size: 12))
-            if model.calendarDenied {
-                Text("Sem acesso. Libere em Ajustes do Sistema > Privacidade e Segurança > Calendários.")
+            LabeledContent("Permissão", value: model.calendarAccess.title)
+            if model.calendarAccess == .notDetermined {
+                Button("Permitir acesso") { model.allowCalendar() }
+            } else if !model.calendarAccess.canRead {
+                Text("Libere o Acesso Completo em Ajustes do Sistema > Privacidade e Segurança > Calendários.")
+                    .font(.system(size: 12))
+                Button("Abrir Ajustes") {
+                    if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars") {
+                        NSWorkspace.shared.open(url)
+                    }
+                }
             }
             ForEach(model.calendars) { info in
                 Picker(selection: binding(info)) {
@@ -78,6 +87,7 @@ struct CalendarSettings: View {
             if let sources = model.calendarSources {
                 Text(sources).font(.system(size: 11)).foregroundStyle(TLColor.muted).textSelection(.enabled)
             }
+            Text(CalendarAccess.missingAccountHint).font(.system(size: 11)).foregroundStyle(TLColor.muted)
         }
         .formStyle(.grouped)
         .onAppear { model.reloadCalendars() }
@@ -96,6 +106,9 @@ struct GeneralSettings: View {
         Form {
             Picker("Atalho global da captura", selection: $model.hotKey) {
                 ForEach(HotKeyChoice.allCases) { Text($0.rawValue).tag($0) }
+            }
+            Picker("Detalhes da tarefa", selection: $model.detailPresentation) {
+                ForEach(DetailPresentation.allCases) { Text($0.title).tag($0) }
             }
             Picker("Tema", selection: $model.theme) {
                 ForEach(ThemeChoice.allCases) { Text($0.rawValue).tag($0) }

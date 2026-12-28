@@ -3,6 +3,7 @@ import TasklineCore
 
 struct RootView: View {
     @EnvironmentObject private var model: AppModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         if model.showLogin {
@@ -30,14 +31,42 @@ struct RootView: View {
                 banner
                 screen.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
-            if let id = model.inspected {
-                Divider()
-                InspectorView(taskID: id).id(id)
+            // reserva o lugar do painel lateral
+            if model.inspected != nil, model.detailPresentation == .sidebar {
+                Color.clear.frame(width: TLLayout.inspectorWidth)
             }
         }
         .background(TLColor.bg)
+        .overlay { detailOverlay }
         .overlay { captureOverlay }
         .overlay(alignment: .bottom) { toast }
+    }
+
+    /// Uma só InspectorView para os dois modos: trocar muda o desenho, não perde o que foi digitado.
+    private var detailOverlay: some View {
+        let popup = model.detailPresentation == .popup
+        return GeometryReader { geo in
+            ZStack(alignment: popup ? .center : .trailing) {
+                if popup, model.inspected != nil {
+                    Color.black.opacity(0.45)
+                        .onTapGesture { model.inspected = nil }
+                        .transition(.opacity)
+                }
+                if let id = model.inspected {
+                    InspectorView(taskID: id)
+                        .id(id)
+                        .frame(width: popup ? max(min(560, geo.size.width - 48), 320) : TLLayout.inspectorWidth,
+                               height: popup ? max(min(760, geo.size.height - 48), 320) : geo.size.height)
+                        .clipShape(RoundedRectangle(cornerRadius: popup ? 22 : 0, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: popup ? 22 : 0, style: .continuous).strokeBorder(TLColor.line))
+                        .shadow(color: Color.black.opacity(popup ? 0.3 : 0), radius: 24, y: 10)
+                        .transition(popup ? AnyTransition.scale(scale: 0.96).combined(with: .opacity) : AnyTransition.move(edge: .trailing))
+                        .onExitCommand { model.inspected = nil }
+                }
+            }
+            .frame(width: geo.size.width, height: geo.size.height, alignment: popup ? .center : .trailing)
+        }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: model.inspected)
     }
 
     @ViewBuilder private var screen: some View {
