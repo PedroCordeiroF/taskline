@@ -7,10 +7,12 @@ private enum PillMetrics {
     static let font = Font.footnote.weight(.semibold)
     static let height: CGFloat = 36
     static let row: CGFloat = 44
+    static let inset: CGFloat = 10
     #else
     static let font = Font.system(size: 12, weight: .semibold)
     static let height: CGFloat = 24
     static let row: CGFloat = 28
+    static let inset: CGFloat = 12
     #endif
 }
 
@@ -78,7 +80,7 @@ public struct PillToggle: View {
                 Text(title).lineLimit(1)
             }
             .font(PillMetrics.font)
-            .padding(.horizontal, 12)
+            .padding(.horizontal, PillMetrics.inset)
             .frame(minHeight: PillMetrics.height + 6)
             .foregroundStyle(isOn ? TLColor.bg : TLColor.text)
             .background(isOn ? TLColor.text : Color.clear, in: Capsule())
@@ -113,7 +115,7 @@ public struct ProjectPill: View {
                 Image(systemName: "chevron.down").imageScale(.small)
             }
             .font(PillMetrics.font)
-            .padding(.horizontal, 12)
+            .padding(.horizontal, PillMetrics.inset)
             .frame(minHeight: PillMetrics.height + 6)
             .foregroundStyle(TLColor.text)
             .overlay(Capsule().strokeBorder(TLColor.edge))
@@ -123,20 +125,43 @@ public struct ProjectPill: View {
         .fixedSize()
         .accessibilityLabel("Projeto")
         .accessibilityValue(current?.name ?? "Todos os projetos")
-        .popover(isPresented: $open, arrowEdge: .bottom) { list.presentationCompactAdaptation(.popover) }
+        #if os(iOS)
+        // o filtro fica no topo da tela: um balão ali é espremido pela área segura
+        .sheet(isPresented: $open) { sheet }
+        #else
+        // sem fixar a seta: o macOS escolhe o lado onde a lista cabe inteira
+        .popover(isPresented: $open) { list }
+        #endif
     }
 
-    private var list: some View {
-        ScrollView {
-            VStack(spacing: 2) {
-                row(nil)
-                ForEach(projects) { row($0) }
-            }
-            .padding(6)
+    private var rows: some View {
+        VStack(spacing: 2) {
+            row(nil)
+            ForEach(projects) { row($0) }
         }
-        .frame(width: 240, height: min(CGFloat(projects.count + 1) * (PillMetrics.row + 2) + 12, 320))
-        .background(TLColor.card)
     }
+
+    #if os(iOS)
+    private var sheet: some View {
+        VStack(spacing: 8) {
+            Text("Projeto")
+                .font(.headline)
+                .foregroundStyle(TLColor.text)
+                .padding(.top, 22)
+                .accessibilityAddTraits(.isHeader)
+            ScrollView { rows.padding(.horizontal, 12).padding(.bottom, 12) }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+        .presentationBackground(TLColor.card)
+    }
+    #else
+    private var list: some View {
+        ScrollView { rows.padding(6) }
+            .frame(width: 240, height: min(CGFloat(projects.count + 1) * (PillMetrics.row + 2) + 12, 320))
+            .background(TLColor.card)
+    }
+    #endif
 
     private func row(_ project: Project?) -> some View {
         let selected = project?.id == current?.id

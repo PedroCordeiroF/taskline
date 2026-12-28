@@ -45,7 +45,7 @@ struct ListsView: View {
     private var filters: some View {
         VStack(spacing: 8) {
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
+                HStack(spacing: 6) {
                     ProjectPill(projects: model.snapshot.projects, selection: $project)
                     PillToggle("Urgentes", isOn: $onlyUrgent)
                     PillToggle("Com agente", isOn: $onlyAgent)
