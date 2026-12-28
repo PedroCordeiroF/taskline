@@ -6,7 +6,7 @@ struct TaskCard: View {
     @EnvironmentObject private var model: AppModel
     let task: TaskItem
     var forceSimple = false
-    /// Na bandeja o toque longo arrasta, então não há menu de contexto.
+    /// Na bandeja não há menu de contexto: o toque longo é da alça de arrastar.
     var inTray = false
 
     private var living: Bool { model.livingCards && !forceSimple }

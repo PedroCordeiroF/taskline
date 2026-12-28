@@ -89,15 +89,17 @@ struct TrayView: View {
     }
 }
 
-/// Segurar 0,28 s e arrastar. O botão + faz o mesmo sem arrastar.
+/// Só a alça arrasta (segurar 0,28 s), para o resto do cartão rolar a lista. O botão + faz o mesmo sem arrastar.
 private struct TrayRow: View {
     @EnvironmentObject private var model: AppModel
     let task: TaskItem
     @GestureState private var holding = false
 
     var body: some View {
-        TaskCard(task: task, inTray: true)
-            .simultaneousGesture(drag)
+        HStack(spacing: 4) {
+            grip
+            TaskCard(task: task, inTray: true)
+        }
             .onChange(of: holding) { _, value in
                 if value { return }
                 // o sistema cancelou o gesto sem chamar onEnded
@@ -108,6 +110,16 @@ private struct TrayRow: View {
             .accessibilityAction(named: "Agendar no próximo horário") {
                 model.scheduleNext(task, on: model.today)
             }
+    }
+
+    private var grip: some View {
+        Image(systemName: "line.3.horizontal")
+            .font(.body.weight(.bold))
+            .foregroundStyle(TLColor.muted)
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+            .gesture(drag)
+            .accessibilityLabel("Arrastar " + task.title + " para a agenda")
     }
 
     private var drag: some Gesture {
