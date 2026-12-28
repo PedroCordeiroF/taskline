@@ -16,6 +16,7 @@ struct TabBar: View {
         .padding(.horizontal, 8)
         .padding(.top, 8)
         .padding(.bottom, 2)
+        .sensoryFeedback(.selection, trigger: model.tab)
     }
 
     private func item(_ tab: AppTab, _ label: String, _ icon: String, badge: Int = 0) -> some View {
@@ -36,7 +37,7 @@ struct TabBar: View {
                     }
                 Text(label).font(.caption2.weight(.semibold))
             }
-            .frame(maxWidth: .infinity, minHeight: 46)
+            .frame(maxWidth: .infinity, minHeight: 48)
             .foregroundStyle(active ? TLColor.text : TLColor.muted)
             .background(active ? TLColor.card2 : Color.clear, in: Capsule())
             .contentShape(Rectangle())
@@ -52,9 +53,10 @@ struct TabBar: View {
                 .foregroundStyle(TLColor.ink)
                 .frame(width: 50, height: 50)
                 .background(TLColor.butter, in: Circle())
+                .frame(maxWidth: .infinity, minHeight: 50)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .frame(maxWidth: .infinity)
         .accessibilityLabel("Captura rápida")
     }
 }

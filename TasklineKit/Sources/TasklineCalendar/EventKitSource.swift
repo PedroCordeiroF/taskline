@@ -12,10 +12,21 @@ public struct CalendarInfo: Identifiable, Hashable, Sendable {
 }
 
 /// Só leitura: este tipo nunca grava no calendário.
-public final class EventKitSource {
+/// O `EKEventStore` pode demorar em contas grandes (Exchange, iCloud), então toda busca roda
+/// numa fila própria, fora da thread da tela.
+public final class EventKitSource: @unchecked Sendable {
     private let store = EKEventStore()
+    private let queue = DispatchQueue(label: "taskline.eventkit", qos: .userInitiated)
     private var observer: NSObjectProtocol?
+    /// Só mexido na thread principal.
+    private var pendingChange: Task<Void, Never>?
     public init() {}
+
+    private func onQueue<T: Sendable>(_ work: @escaping @Sendable (EventKitSource) -> T) async -> T {
+        await withCheckedContinuation { continuation in
+            queue.async { continuation.resume(returning: work(self)) }
+        }
+    }
 
     deinit {
         if let observer { NotificationCenter.default.removeObserver(observer) }
@@ -35,22 +46,48 @@ public final class EventKitSource {
     /// Recusado, restrito ou só escrita (quem ainda não respondeu ao pedido não conta).
     public var isDenied: Bool { access == .denied || access == .writeOnly }
 
-    /// Avisa quando o sistema muda contas ou calendários.
+    /// Avisa quando o sistema muda contas ou calendários. Avisos em rajada viram um só.
     public func onChange(_ handler: @escaping @MainActor () -> Void) {
         if let observer { NotificationCenter.default.removeObserver(observer) }
-        observer = NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: store, queue: .main) { _ in
-            MainActor.assumeIsolated { handler() }
+        observer = NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: store, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.debounce(handler) }
         }
     }
 
-    /// Descarta o que está em memória e pede ao sistema para buscar as contas de novo.
-    public func refresh() {
-        store.reset()
-        store.refreshSourcesIfNecessary()
+    @MainActor private func debounce(_ handler: @escaping @MainActor () -> Void) {
+        pendingChange?.cancel()
+        pendingChange = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            if !Task.isCancelled { handler() }
+        }
+    }
+
+    /// Pede ao sistema para buscar as contas, sem descartar o que já está carregado.
+    public func refreshSources() {
+        queue.async { self.store.refreshSourcesIfNecessary() }
+    }
+
+    /// Descarta o que está em memória e busca tudo de novo. Só para o botão "Recarregar calendários".
+    public func reload() {
+        queue.async {
+            self.store.reset()
+            self.store.refreshSourcesIfNecessary()
+        }
+    }
+
+    /// Calendários do aparelho e a linha de diagnóstico das contas.
+    public func inventory() async -> (calendars: [CalendarInfo], sources: String?) {
+        await onQueue { ($0.readCalendars(), $0.readSourcesSummary()) }
+    }
+
+    /// Devolve `nil` quando não é seguro sincronizar (sem permissão ou calendário marcado sumido),
+    /// para o espelho nunca ser apagado por engano.
+    public func events(calendarIDs: Set<String>, from: Date, to: Date) async -> [LocalEvent]? {
+        await onQueue { $0.readEvents(calendarIDs: calendarIDs, from: from, to: to) }
     }
 
     /// Tipos de conta que o sistema entregou e quantos calendários cada um tem. `nil` sem acesso.
-    public func sourcesSummary() -> String? {
+    private func readSourcesSummary() -> String? {
         guard hasAccess else { return nil }
         return CalendarSourceKind.summary(store.sources.map { (Self.kind($0), $0.calendars(for: .event).count) })
     }
@@ -66,7 +103,7 @@ public final class EventKitSource {
         }
     }
 
-    public func calendars() -> [CalendarInfo] {
+    private func readCalendars() -> [CalendarInfo] {
         guard hasAccess else { return [] }
         return store.calendars(for: .event)
             .map { CalendarInfo(id: $0.calendarIdentifier, name: $0.title, account: Self.kind($0.source).accountName($0.source?.title),
@@ -79,9 +116,7 @@ public final class EventKitSource {
         try await store.requestFullAccessToEvents()
     }
 
-    /// Devolve `nil` quando não é seguro sincronizar (sem permissão ou calendário marcado sumido),
-    /// para o espelho nunca ser apagado por engano.
-    public func events(calendarIDs: Set<String>, from: Date, to: Date) -> [LocalEvent]? {
+    private func readEvents(calendarIDs: Set<String>, from: Date, to: Date) -> [LocalEvent]? {
         guard EKEventStore.authorizationStatus(for: .event) == .fullAccess else { return nil }
         let calendars = store.calendars(for: .event).filter { calendarIDs.contains($0.calendarIdentifier) }
         guard !calendars.isEmpty else { return nil }

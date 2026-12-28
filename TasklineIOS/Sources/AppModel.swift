@@ -87,6 +87,8 @@ final class AppModel: ObservableObject {
     private lazy var engine = SyncEngine(file: folder.appendingPathComponent("queue.json"))
     private var client: SupabaseClient?
     private let calendar = EventKitSource()
+    /// Só a leitura de eventos mais recente vale.
+    private var eventsRead = 0
     private var chain: Task<Void, Never>?
     private var reloadTask: Task<Void, Never>?
     private var timer: Timer?
@@ -320,33 +322,41 @@ final class AppModel: ObservableObject {
     private func setUpCalendar() async {
         let granted = (try? await calendar.requestAccess()) ?? false
         calendarDenied = !granted
-        calendar.onChange { [weak self] in self?.loadCalendars() }
-        calendar.refresh()
-        loadCalendars()
+        calendar.onChange { [weak self] in Task { await self?.loadCalendars() } }
+        calendar.refreshSources()
+        await loadCalendars()
     }
 
     /// Botão "Recarregar calendários".
     func reloadCalendars() {
-        calendar.refresh()
-        loadCalendars()
+        calendar.reload()
+        Task { await loadCalendars() }
     }
 
     func allowCalendar() {
         Task { await setUpCalendar() }
     }
 
-    private func loadCalendars() {
+    private func loadCalendars() async {
         calendarAccess = calendar.access
         calendarDenied = calendar.isDenied
-        calendars = calendar.calendars()
-        calendarSources = calendar.sourcesSummary()
-        readCalendar()
+        let inventory = await calendar.inventory()
+        calendars = inventory.calendars
+        calendarSources = inventory.sources
+        await loadEvents()
     }
 
     func readCalendar() {
+        Task { await loadEvents() }
+    }
+
+    private func loadEvents() async {
+        eventsRead += 1
+        let current = eventsRead
         let ids = Set(calendars.map(\.id)).subtracting(hiddenCalendars)
         let from = today.adding(days: -7).date(), to = today.adding(days: 28).date()
-        localEvents = calendar.events(calendarIDs: ids, from: from, to: to) ?? []
+        let events = await calendar.events(calendarIDs: ids, from: from, to: to) ?? []
+        if current == eventsRead { localEvents = events }
     }
 
     func setCalendar(_ id: String, visible: Bool) {
@@ -360,6 +370,7 @@ final class AppModel: ObservableObject {
         self.tab = tab
         showBriefing = false
         trayOpen = false
+        captureOpen = false
         cancelDrag()
     }
 

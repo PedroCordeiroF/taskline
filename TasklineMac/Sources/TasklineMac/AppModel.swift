@@ -75,6 +75,8 @@ final class AppModel: ObservableObject {
     private lazy var engine = SyncEngine(file: folder.appendingPathComponent("queue.json"))
     private var client: SupabaseClient?
     private let calendar = EventKitSource()
+    /// Só a leitura de eventos mais recente vale.
+    private var eventsRead = 0
     private let hotKeyCenter = HotKey()
     private let capturePanel = CapturePanelController()
     private var chain: Task<Void, Never>?
@@ -306,33 +308,41 @@ final class AppModel: ObservableObject {
     private func setUpCalendar() async {
         let granted = (try? await calendar.requestAccess()) ?? false
         calendarDenied = !granted
-        calendar.onChange { [weak self] in self?.loadCalendars() }
-        calendar.refresh()
-        loadCalendars()
+        calendar.onChange { [weak self] in Task { await self?.loadCalendars() } }
+        calendar.refreshSources()
+        await loadCalendars()
     }
 
     /// Botão "Recarregar calendários".
     func reloadCalendars() {
-        calendar.refresh()
-        loadCalendars()
+        calendar.reload()
+        Task { await loadCalendars() }
     }
 
     func allowCalendar() {
         Task { await setUpCalendar() }
     }
 
-    private func loadCalendars() {
+    private func loadCalendars() async {
         calendarAccess = calendar.access
         calendarDenied = calendar.isDenied
-        calendars = calendar.calendars()
-        calendarSources = calendar.sourcesSummary()
-        readCalendar()
+        let inventory = await calendar.inventory()
+        calendars = inventory.calendars
+        calendarSources = inventory.sources
+        await loadEvents()
     }
 
     func readCalendar() {
+        Task { await loadEvents() }
+    }
+
+    private func loadEvents() async {
+        eventsRead += 1
+        let current = eventsRead
         let ids = Set(snapshot.calendarPrefs.map(\.calendarKey))
         let from = today.adding(days: -7).date(), to = today.adding(days: 21).date()
-        localEvents = calendar.events(calendarIDs: ids, from: from, to: to) ?? []
+        let events = await calendar.events(calendarIDs: ids, from: from, to: to) ?? []
+        if current == eventsRead { localEvents = events }
     }
 
     func setCalendar(_ info: CalendarInfo, mode: CalendarMode?) {
@@ -351,7 +361,7 @@ final class AppModel: ObservableObject {
         let modes = Dictionary(uniqueKeysWithValues: snapshot.calendarPrefs.map { ($0.calendarKey, $0.mode) })
         let from = today.adding(days: -1).date(), to = today.adding(days: 14).date()
         // nil = sem permissão ou calendário sumido: não mexe no espelho
-        guard let events = calendar.events(calendarIDs: Set(modes.keys), from: from, to: to) else { return }
+        guard let events = await calendar.events(calendarIDs: Set(modes.keys), from: from, to: to) else { return }
         try? await client.replaceCalendarWindow(from: from, to: to, events: CalendarMirror.events(from: events, modes: modes))
     }
 
