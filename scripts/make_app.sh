@@ -55,4 +55,13 @@ PLIST
 codesign --force --sign - "$app"
 codesign --verify --strict "$app"
 ditto -c -k --keepParent "$app" dist/taskline-macos.zip
-echo "Pronto: dist/taskline-macos.zip"
+
+# Gera dist/taskline-macos.dmg (com atalho para Aplicativos, para arrastar e instalar).
+dmg_stage=dist/dmg
+mkdir -p "$dmg_stage"
+cp -R "$app" "$dmg_stage/taskline.app"
+ln -s /Applications "$dmg_stage/Applications"
+hdiutil create -volname "taskline" -srcfolder "$dmg_stage" -ov -format UDZO dist/taskline-macos.dmg
+rm -rf "$dmg_stage"
+
+echo "Pronto: dist/taskline-macos.zip e dist/taskline-macos.dmg"

@@ -25,3 +25,8 @@ jobs:
           name: taskline-macos
           path: dist/taskline-macos.zip
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: taskline-macos-dmg
+          path: dist/taskline-macos.dmg
+          if-no-files-found: error

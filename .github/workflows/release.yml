@@ -37,13 +37,14 @@ jobs:
       - name: Conferência SHA-256
         working-directory: dist
         run: |
-          shasum -a 256 taskline-macos.zip > SHA256SUMS.txt
+          shasum -a 256 taskline-macos.zip taskline-macos.dmg > SHA256SUMS.txt
           shasum -a 256 -c SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
           name: taskline-release
           path: |
             dist/taskline-macos.zip
+            dist/taskline-macos.dmg
             dist/SHA256SUMS.txt
           if-no-files-found: error
       - name: Publicar a Release
@@ -52,6 +53,7 @@ jobs:
         with:
           files: |
             dist/taskline-macos.zip
+            dist/taskline-macos.dmg
             dist/SHA256SUMS.txt
           generate_release_notes: true
           fail_on_unmatched_files: true
