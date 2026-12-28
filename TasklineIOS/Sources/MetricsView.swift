@@ -10,12 +10,7 @@ struct MetricsView: View {
         return ScreenScroll {
             VStack(alignment: .leading, spacing: 14) {
                 Text("Métricas").font(.title3.weight(.heavy))
-                Picker("Período", selection: $weeks) {
-                    Text("4 semanas").tag(4)
-                    Text("8 semanas").tag(8)
-                    Text("12 semanas").tag(12)
-                }
-                .pickerStyle(.segmented)
+                PillSegments("Período", selection: $weeks, options: [4, 8, 12], expands: true) { "\($0) semanas" }
                 rate(metrics)
                 weekly(metrics)
                 hours(metrics)

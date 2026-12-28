@@ -25,11 +25,8 @@ struct ListsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Lista").font(.title3.weight(.heavy)).padding(.horizontal, 16).padding(.top, 8)
-            Picker("Lista", selection: $model.listTab) {
-                ForEach(ListTab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .padding(.horizontal, 16)
+            PillSegments("Lista", selection: $model.listTab, options: ListTab.allCases, expands: true) { $0.rawValue }
+                .padding(.horizontal, 16)
             if model.listTab != .proposals { filters }
             ScreenScroll {
                 LazyVStack(spacing: 10) {
@@ -49,28 +46,14 @@ struct ListsView: View {
         VStack(spacing: 8) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
-                    Menu {
-                        Button("Todos os projetos") { project = nil }
-                        ForEach(model.snapshot.projects) { item in
-                            Button(item.name) { project = item.id }
-                        }
-                    } label: {
-                        Text(model.snapshot.project(project)?.name ?? "Todos os projetos")
-                            .font(.footnote.weight(.semibold))
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 8)
-                            .overlay(Capsule().strokeBorder(TLColor.edge))
-                    }
-                    Button("Urgentes") { onlyUrgent.toggle() }.buttonStyle(PillStyle(filled: onlyUrgent))
-                    Button("Com agente") { onlyAgent.toggle() }.buttonStyle(PillStyle(filled: onlyAgent))
+                    ProjectPill(projects: model.snapshot.projects, selection: $project)
+                    PillToggle("Urgentes", isOn: $onlyUrgent)
+                    PillToggle("Com agente", isOn: $onlyAgent)
                 }
                 .padding(.horizontal, 16)
             }
-            Picker("Modo", selection: $mode) {
-                ForEach(Mode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .padding(.horizontal, 16)
+            PillSegments("Modo", selection: $mode, options: Mode.allCases, expands: true) { $0.rawValue }
+                .padding(.horizontal, 16)
         }
     }
 

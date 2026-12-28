@@ -31,12 +31,7 @@ struct WeekView: View {
             Button { move(-1) } label: { Image(systemName: "chevron.left") }.buttonStyle(PillStyle())
             Button("Hoje") { move(-offset) }.buttonStyle(PillStyle())
             Button { move(1) } label: { Image(systemName: "chevron.right") }.buttonStyle(PillStyle())
-            Picker("", selection: $fullWeek) {
-                Text("5 dias").tag(false)
-                Text("7 dias").tag(true)
-            }
-            .pickerStyle(.segmented)
-            .fixedSize()
+            PillSegments("Dias da semana", selection: $fullWeek, options: [false, true]) { $0 ? "7 dias" : "5 dias" }
             Button("Sugerir encaixe") { suggest() }.buttonStyle(PillStyle(filled: true))
         }
         .foregroundStyle(TLColor.text)

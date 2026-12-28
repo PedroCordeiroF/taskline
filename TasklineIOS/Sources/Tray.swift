@@ -65,10 +65,7 @@ struct TrayView: View {
 
     private var expanded: some View {
         VStack(spacing: 8) {
-            Picker("Filtro", selection: $filter) {
-                ForEach(Filter.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-            }
-            .pickerStyle(.segmented)
+            PillSegments("Filtro", selection: $filter, options: Filter.allCases, expands: true) { $0.rawValue }
             .padding(.horizontal, 12)
             ScrollView {
                 LazyVStack(spacing: 8) {

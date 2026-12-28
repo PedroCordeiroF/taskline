@@ -36,28 +36,16 @@ struct ListsView: View {
     }
 
     private var tabs: some View {
-        Picker("", selection: $model.listTab) {
-            ForEach(ListTab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-        }
-        .pickerStyle(.segmented)
-        .fixedSize()
+        PillSegments("Lista", selection: $model.listTab, options: ListTab.allCases) { $0.rawValue }
     }
 
     private var filters: some View {
         HStack(spacing: 10) {
-            Picker("Projeto", selection: $project) {
-                Text("Todos").tag(UUID?.none)
-                ForEach(model.snapshot.projects) { Text($0.name).tag(UUID?.some($0.id)) }
-            }
-            .fixedSize()
-            Toggle("Urgentes", isOn: $onlyUrgent)
-            Toggle("Com agente", isOn: $onlyAgent)
+            ProjectPill(projects: model.snapshot.projects, selection: $project)
+            PillToggle("Urgentes", isOn: $onlyUrgent)
+            PillToggle("Com agente", isOn: $onlyAgent)
             Spacer()
-            Picker("", selection: $mode) {
-                ForEach(Mode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .fixedSize()
+            PillSegments("Modo", selection: $mode, options: Mode.allCases) { $0.rawValue }
         }
     }
 

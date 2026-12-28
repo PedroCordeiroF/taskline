@@ -49,7 +49,7 @@ struct TodayView: View {
                 Text(summary).font(.system(size: 11)).foregroundStyle(TLColor.muted).lineLimit(1)
             }
             Spacer()
-            Toggle("Card vivo", isOn: $model.livingCards).toggleStyle(.switch).controlSize(.small)
+            PillToggle("Card vivo", isOn: $model.livingCards)
             let pending = model.snapshot.pendingProposals.count
             if pending > 0 {
                 Button("\(pending) propostas") {

@@ -12,13 +12,7 @@ struct MetricsView: View {
                 HStack {
                     Text("Métricas").font(.system(size: 22, weight: .heavy))
                     Spacer()
-                    Picker("", selection: $weeks) {
-                        Text("4 semanas").tag(4)
-                        Text("8 semanas").tag(8)
-                        Text("12 semanas").tag(12)
-                    }
-                    .pickerStyle(.segmented)
-                    .fixedSize()
+                    PillSegments("Período", selection: $weeks, options: [4, 8, 12]) { "\($0) semanas" }
                 }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), alignment: .top)], spacing: 16) {
                     rate(metrics)
