@@ -1,83 +1,38 @@
 import SwiftUI
 import TasklineCore
 
-/// Captura rápida: uma camada no topo (não é `sheet`). A gota sai do "+" e se desdobra.
+/// Captura rápida: uma camada no topo (não é `sheet`).
+/// Só existe aberta ou fechada, conforme `model.captureOpen`: não há estado intermediário para travar.
 struct CaptureLayer: View {
-    private enum Stage { case hidden, drop, pill, open }
-
     @EnvironmentObject private var model: AppModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var stage: Stage = .hidden
 
     var body: some View {
-        ZStack {
-            // fechada, não existe nada por cima da tela; este ponto só mantém a tarefa viva
-            Color.clear.frame(width: 0, height: 0).accessibilityHidden(true)
-            if stage != .hidden { layer }
-        }
-        .ignoresSafeArea(.keyboard)
-        .task(id: model.captureOpen) { await animate(model.captureOpen) }
-    }
-
-    private var layer: some View {
-        GeometryReader { geo in
-            ZStack(alignment: .top) {
-                Color.black.opacity(stage == .drop ? 0 : 0.35)
+        ZStack(alignment: .top) {
+            // fechada, não existe nada por cima da tela
+            if model.captureOpen {
+                Color.black.opacity(0.35)
                     .ignoresSafeArea()
                     .onTapGesture { model.captureOpen = false }
                     .accessibilityLabel("Fechar captura")
-                if stage == .open {
-                    CaptureCard()
-                        .padding(.horizontal, 11)
-                        .padding(.top, 10)
-                        .transition(unfold)
-                } else if !reduceMotion {
-                    proxy(in: geo.size)
-                }
+                    .transition(.opacity)
+                    .zIndex(1)
+                CaptureCard()
+                    .padding(.horizontal, 11)
+                    .padding(.top, 10)
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .accessibilityAddTraits(.isModal)
+                    .transition(unfold)
+                    .zIndex(2)
             }
-            .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
         }
-        .accessibilityAddTraits(.isModal)
+        .animation(reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.32, dampingFraction: 0.8),
+                   value: model.captureOpen)
+        .ignoresSafeArea(.keyboard)
     }
 
     private var unfold: AnyTransition {
-        reduceMotion ? .opacity : .scale(scale: 0.9, anchor: .top).combined(with: .opacity)
-    }
-
-    private func proxy(in size: CGSize) -> some View {
-        let pill = stage == .pill
-        return Capsule()
-            .fill(pill ? TLColor.card : TLColor.butter)
-            .frame(width: pill ? size.width * 0.62 : 44, height: pill ? 30 : 52)
-            .position(x: size.width / 2, y: pill ? 28 : size.height - 40)
-    }
-
-    private func animate(_ open: Bool) async {
-        if open {
-            if reduceMotion {
-                withAnimation(.easeOut(duration: 0.2)) { stage = .open }
-                return
-            }
-            stage = .drop
-            try? await Task.sleep(nanoseconds: 16_000_000)
-            if Task.isCancelled { return }
-            withAnimation(.easeOut(duration: 0.18)) { stage = .pill }
-            try? await Task.sleep(nanoseconds: 170_000_000)
-            if Task.isCancelled { return }
-            withAnimation(.spring(response: 0.34, dampingFraction: 0.78)) { stage = .open }
-        } else {
-            if stage == .hidden { return }
-            if reduceMotion {
-                withAnimation(.easeIn(duration: 0.2)) { stage = .hidden }
-                return
-            }
-            withAnimation(.easeIn(duration: 0.12)) { stage = .pill }
-            try? await Task.sleep(nanoseconds: 120_000_000)
-            if Task.isCancelled { return }
-            withAnimation(.easeIn(duration: 0.18)) { stage = .drop }
-            try? await Task.sleep(nanoseconds: 180_000_000)
-            if !Task.isCancelled { stage = .hidden }
-        }
+        reduceMotion ? .opacity : .scale(scale: 0.7, anchor: .top).combined(with: .opacity)
     }
 }
 
@@ -126,7 +81,8 @@ private struct CaptureCard: View {
             if value.translation.height < -30 { model.captureOpen = false }
         })
         .onAppear { focused = true }
-        .onExitFocus(model.captureOpen) { focused = false }
+        // reabrir durante a animação de saída reaproveita o cartão: o foco segue o estado
+        .onChange(of: model.captureOpen) { _, open in focused = open }
     }
 
     private var chips: some View {
@@ -196,14 +152,5 @@ private struct CaptureCard: View {
         if reduceMotion { return }
         shake = 10
         withAnimation(.spring(response: 0.25, dampingFraction: 0.25)) { shake = 0 }
-    }
-}
-
-private extension View {
-    /// Recolhe o teclado assim que a captura começa a fechar.
-    func onExitFocus(_ open: Bool, perform action: @escaping () -> Void) -> some View {
-        onChange(of: open) { _, value in
-            if !value { action() }
-        }
     }
 }
