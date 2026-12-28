@@ -112,6 +112,8 @@ final class AppModel: ObservableObject {
         agendaCache.event(for: item.id)
     }
 
+    func localEvent(forID itemID: String) -> LocalEvent? { agendaCache.event(for: itemID) }
+
     func task(for item: AgendaItem) -> TaskItem? {
         item.kind == .task ? snapshot.task(UUID(uuidString: String(item.id.dropFirst(5)))) : nil
     }

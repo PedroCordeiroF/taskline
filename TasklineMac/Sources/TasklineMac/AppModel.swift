@@ -103,6 +103,8 @@ final class AppModel: ObservableObject {
         agendaCache.event(for: item.id)
     }
 
+    func localEvent(forID itemID: String) -> LocalEvent? { agendaCache.event(for: itemID) }
+
     // MARK: início
 
     func start() {

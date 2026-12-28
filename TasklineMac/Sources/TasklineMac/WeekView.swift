@@ -3,6 +3,7 @@ import TasklineCore
 
 struct WeekView: View {
     @EnvironmentObject private var model: AppModel
+    @AppStorage("weekShowsMonth") private var showsMonth = false
     @State private var offset = 0
     @State private var fullWeek = false
     @State private var suggestions: [Planner.Suggestion] = []
@@ -14,18 +15,39 @@ struct WeekView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            toolbar
-            if !suggestions.isEmpty { confirmBar }
-            HStack(alignment: .top, spacing: 14) {
-                inbox.frame(width: 220)
-                grid
+            if showsMonth {
+                period
+                MonthView(snapshot: model.display, today: model.today, actions: monthActions)
+            } else {
+                toolbar
+                if !suggestions.isEmpty { confirmBar }
+                HStack(alignment: .top, spacing: 14) {
+                    inbox.frame(width: 220)
+                    grid
+                }
             }
         }
         .padding(20)
     }
 
+    private var period: some View {
+        PillSegments("Período", selection: $showsMonth, options: [false, true]) { $0 ? "Mês" : "Semana" }
+    }
+
+    private var monthActions: MonthActions {
+        MonthActions(
+            open: { model.inspected = $0 },
+            toggle: { id in if let task = model.snapshot.task(id) { model.toggleDone(task) } },
+            join: { Open.web($0) },
+            meeting: { id in
+                let event = model.localEvent(forID: id)
+                return (event?.location, event.flatMap { Open.meetingLink($0) })
+            })
+    }
+
     private var toolbar: some View {
         HStack(spacing: 8) {
+            period
             Text("Semana de " + Format.short(monday)).font(.system(size: 22, weight: .heavy))
             Spacer()
             Button { move(-1) } label: { Image(systemName: "chevron.left") }.buttonStyle(PillStyle())

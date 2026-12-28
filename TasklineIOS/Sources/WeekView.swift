@@ -5,6 +5,7 @@ import TasklineCore
 struct WeekView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage("weekShowsMonth") private var showsMonth = false
 
     private var days: [Day] {
         let monday = Planner.weekStart(model.today)
@@ -12,17 +13,43 @@ struct WeekView: View {
     }
 
     var body: some View {
+        if showsMonth {
+            VStack(spacing: 8) {
+                period
+                MonthView(snapshot: model.display, today: model.today, actions: monthActions)
+            }
+            .padding(.bottom, 8)
+        } else {
+            week
+        }
+    }
+
+    private var period: some View {
+        PillSegments("Período", selection: $showsMonth, options: [false, true], expands: true) { $0 ? "Mês" : "Semana" }
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+    }
+
+    private var monthActions: MonthActions {
+        MonthActions(
+            open: { model.inspected = $0 },
+            toggle: { id in if let task = model.snapshot.task(id) { model.toggleDone(task) } },
+            join: { Links.web($0) },
+            meeting: { id in
+                let event = model.localEvent(forID: id)
+                return (event?.location, event.flatMap { Links.meetingLink($0) })
+            },
+            select: { model.weekDay = $0 })
+    }
+
+    private var week: some View {
         // uma conta por dia e por desenho; a tira e a lista usam o mesmo resultado
         let agendas = Dictionary(uniqueKeysWithValues: days.map { ($0, model.display.agenda(on: $0)) })
         let nextID = AgendaItem.nextMeetingID(model.display.agenda(on: model.today), after: model.now)
         let done = Set(model.snapshot.tasks.filter { $0.status == .done }.map { "task:" + $0.id.uuidString })
         return ScrollViewReader { proxy in
             VStack(spacing: 8) {
-                Text("Semana")
-                    .font(.title3.weight(.heavy))
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 16)
-                    .padding(.top, 8)
+                period
                 strip(proxy, agendas: agendas)
                 ScreenScroll {
                     LazyVStack(alignment: .leading, spacing: 10) {
