@@ -13,16 +13,25 @@ public struct SupabaseConfig: Codable, Equatable, Sendable {
 
     /// Recusa endereço sem https e qualquer chave secreta.
     public init?(url: String, key: String) {
-        let trimmedKey = key.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let parsed = URL(string: url.trimmingCharacters(in: .whitespacesAndNewlines)),
+        // chaves não têm espaços: uma quebra de linha vinda do "colar" sai aqui
+        let cleanKey = key.components(separatedBy: .whitespacesAndNewlines).joined()
+        guard let parsed = URL(string: SupabaseConfig.normalize(url)),
               parsed.scheme == "https", parsed.host != nil,
-              !trimmedKey.isEmpty, !SupabaseConfig.isSecret(trimmedKey) else { return nil }
+              !cleanKey.isEmpty, !SupabaseConfig.isSecret(cleanKey) else { return nil }
         self.url = parsed
-        self.publishableKey = trimmedKey
+        self.publishableKey = cleanKey
+    }
+
+    /// Tira espaços, barras finais e o `/rest/v1` ou `/auth/v1` copiado junto.
+    static func normalize(_ url: String) -> String {
+        var text = url.trimmingCharacters(in: .whitespacesAndNewlines)
+        while text.hasSuffix("/") { text.removeLast() }
+        for suffix in ["/rest/v1", "/auth/v1"] where text.hasSuffix(suffix) { text.removeLast(suffix.count) }
+        return text
     }
 
     static func isSecret(_ key: String) -> Bool {
-        if key.hasPrefix("sb_secret_") { return true }
+        if key.lowercased().hasPrefix("sb_secret_") { return true }
         let parts = key.split(separator: ".")
         guard parts.count == 3 else { return false }
         var body = String(parts[1]).replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
@@ -114,19 +123,32 @@ public actor SupabaseClient: MutationSender {
     public var isSignedIn: Bool { storage.load() != nil }
     public func signOut() { storage.save(nil) }
 
+    /// Lança `AuthError` com o motivo real. O e-mail perde espaços nas pontas; a senha vai como foi digitada.
     public func signIn(email: String, password: String) async throws {
-        try await token(grant: "password", body: ["email": .string(email), "password": .string(password)])
+        let body: JSONObject = ["email": .string(email.trimmingCharacters(in: .whitespacesAndNewlines)),
+                                "password": .string(password)]
+        let data: Data, status: Int
+        do { (data, status) = try await token(grant: "password", body: body) } catch { throw AuthError.unreachable }
+        guard (200..<300).contains(status) else { throw AuthError.from(status: status, body: data) }
+        // resposta 200 que não é uma sessão: o endereço não é o de um projeto Supabase
+        guard let session = try? TLJSON.decoder.decode(Session.self, from: data) else { throw AuthError.unreachable }
+        storage.save(session)
     }
 
-    private func token(grant: String, body: JSONObject) async throws {
-        let request = makeRequest("POST", "auth/v1/token", query: [("grant_type", grant)],
-                                  body: try TLJSON.encoder.encode(body), bearer: nil)
-        let (data, status) = try await perform(request)
+    private func refresh(_ session: Session) async throws {
+        let (data, status) = try await token(grant: "refresh_token",
+                                             body: ["refresh_token": .string(session.refreshToken)])
         guard (200..<300).contains(status) else {
             if status >= 500 || status == 429 { throw SendError.unavailable }
             throw SendError.unauthorized
         }
         storage.save(try TLJSON.decoder.decode(Session.self, from: data))
+    }
+
+    private func token(grant: String, body: JSONObject) async throws -> (Data, Int) {
+        let request = makeRequest("POST", "auth/v1/token", query: [("grant_type", grant)],
+                                  body: try TLJSON.encoder.encode(body), bearer: nil)
+        return try await perform(request)
     }
 
     private func makeRequest(_ method: String, _ path: String, query: [(String, String)] = [], body: Data? = nil,
@@ -159,7 +181,7 @@ public actor SupabaseClient: MutationSender {
         if (200..<300).contains(status) { return response }
         if status == 401 {
             guard retry else { throw SendError.unauthorized }
-            try await token(grant: "refresh_token", body: ["refresh_token": .string(session.refreshToken)])
+            try await refresh(session)
             return try await call(method, path, query: query, body: body, prefer: prefer, retry: false)
         }
         if status == 408 || status == 429 || status >= 500 || status == 0 { throw SendError.unavailable }

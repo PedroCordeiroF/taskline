@@ -5,6 +5,28 @@ struct RootView: View {
     @EnvironmentObject private var model: AppModel
 
     var body: some View {
+        Group {
+            if model.showLogin {
+                login
+            } else {
+                main
+            }
+        }
+        .tint(TLColor.text)
+    }
+
+    private var login: some View {
+        let expired = model.needsLogin
+        return LoginScreen(
+            notice: expired ? "Sua sessão expirou. Entre de novo para sincronizar." : nil,
+            form: LoginForm(draft: model.loginDraft,
+                            secondaryTitle: expired ? "Agora não" : "Explorar em modo Demo",
+                            secondary: { expired ? model.dismissLogin() : model.useDemo() },
+                            submit: { await model.connect(url: $0, key: $1, email: $2, password: $3) })
+        )
+    }
+
+    private var main: some View {
         ZStack(alignment: .bottom) {
             TLColor.bg.ignoresSafeArea()
             content
@@ -24,7 +46,6 @@ struct RootView: View {
         }
         .sensoryFeedback(.selection, trigger: model.drag?.start)
         .sensoryFeedback(.success, trigger: model.createdCount)
-        .tint(TLColor.text)
     }
 
     private var screenReader: some View {

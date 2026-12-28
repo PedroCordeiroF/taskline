@@ -22,43 +22,34 @@ struct SettingsView: View {
     }
 }
 
-/// Caixa única de conexão. Endereço e chave ficam só neste Mac (config.json, 0600).
+/// Conexão: o mesmo formulário da tela de login. Endereço e chave ficam só neste Mac (config.json, 0600).
 struct ConnectionForm: View {
     @EnvironmentObject private var model: AppModel
-    @State private var url = ""
-    @State private var key = ""
-    @State private var email = ""
-    @State private var password = ""
-    @State private var error: String?
-    @State private var busy = false
+    @State private var changing = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Conectar ao seu Supabase").font(.headline)
-            TextField("Endereço do projeto (https://…)", text: $url)
-            TextField("Chave publicável (nunca a secreta)", text: $key)
-            TextField("E-mail", text: $email)
-            SecureField("Senha", text: $password)
-            if let error { Text(error).font(.system(size: 12)).foregroundStyle(TLColor.red) }
-            HStack {
-                if !model.isDemo { Button("Sair e usar o modo Demo") { model.useDemo() } }
-                Spacer()
-                if model.needsLogin { Button("Depois") { model.needsLogin = false } }
-                Button(busy ? "Conectando…" : "Conectar") { connect() }
-                    .disabled(busy || url.isEmpty || key.isEmpty || email.isEmpty || password.isEmpty)
-                    .keyboardShortcut(.defaultAction)
+        ScrollView {
+            VStack(spacing: 12) {
+                if model.isDemo || model.needsLogin || changing {
+                    Text(model.needsLogin ? "Entre de novo para sincronizar." : "Entrar no seu Supabase")
+                        .font(.headline)
+                    LoginForm(draft: model.loginDraft) { url, key, email, password in
+                        let error = await model.connect(url: url, key: key, email: email, password: password)
+                        if error == nil { changing = false }
+                        return error
+                    }
+                } else {
+                    Text("Conectado ao seu Supabase.").font(.headline)
+                    if model.emptyAccount {
+                        Text(AccountNotice.empty).font(.footnote).foregroundStyle(TLColor.muted)
+                    }
+                    Button("Trocar conta ou servidor") { changing = true }
+                }
+                if !model.isDemo {
+                    Button("Sair e usar o modo Demo") { model.useDemo() }
+                }
             }
-            Spacer(minLength: 0)
-        }
-        .textFieldStyle(.roundedBorder)
-    }
-
-    private func connect() {
-        busy = true
-        Task {
-            error = await model.connect(url: url, key: key, email: email, password: password)
-            if error == nil { password = "" }
-            busy = false
+            .frame(maxWidth: .infinity)
         }
     }
 }

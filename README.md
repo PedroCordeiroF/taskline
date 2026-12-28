@@ -77,7 +77,10 @@ Sem configuração, o app abre com dados fictícios guardados só no Mac. Dá pa
    insert into public.app_owner (user_id) values ('<id do usuário>');
    ```
 
-4. No app, abra **Ajustes > Conexão** e informe o endereço do projeto, a chave **publicável**, o e-mail e a senha.
+4. Na tela de login do app, informe o endereço do projeto, a chave **publicável** (ou use **Colar**), o e-mail e a senha.
+
+Opcional: os secrets `TASKLINE_SUPABASE_URL` e `TASKLINE_SUPABASE_PUBLISHABLE_KEY` do GitHub Actions deixam o app compilado já configurado (o login pede só e-mail e senha).
+Use só valores públicos, **nunca** `sb_secret_`/`service_role`: eles ficam legíveis dentro do app publicado.
 
 Endereço e chave ficam em `~/Library/Application Support/taskline/config.json` (permissão `0600`). A sessão fica nas Chaves do macOS. A chave secreta nunca vai no app.
 

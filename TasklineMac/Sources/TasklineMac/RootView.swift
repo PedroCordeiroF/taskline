@@ -5,6 +5,25 @@ struct RootView: View {
     @EnvironmentObject private var model: AppModel
 
     var body: some View {
+        if model.showLogin {
+            login
+        } else {
+            main
+        }
+    }
+
+    private var login: some View {
+        let expired = model.needsLogin
+        return LoginScreen(
+            notice: expired ? "Sua sessão expirou. Entre de novo para sincronizar." : nil,
+            form: LoginForm(draft: model.loginDraft,
+                            secondaryTitle: expired ? "Agora não" : "Explorar em modo Demo",
+                            secondary: { expired ? model.dismissLogin() : model.useDemo() },
+                            submit: { await model.connect(url: $0, key: $1, email: $2, password: $3) })
+        )
+    }
+
+    private var main: some View {
         HStack(spacing: 0) {
             Dock()
             VStack(spacing: 0) {
@@ -19,9 +38,6 @@ struct RootView: View {
         .background(TLColor.bg)
         .overlay { captureOverlay }
         .overlay(alignment: .bottom) { toast }
-        .sheet(isPresented: $model.needsLogin) {
-            ConnectionForm().environmentObject(model).padding(20).frame(width: 420)
-        }
     }
 
     @ViewBuilder private var screen: some View {
@@ -39,15 +55,16 @@ struct RootView: View {
 
     @ViewBuilder private var banner: some View {
         if model.isDemo {
-            HStack {
-                Text("Modo Demo: dados de exemplo, guardados só neste Mac.")
-                SettingsLink { Text("Conectar") }
-            }
-            .font(.system(size: 11))
-            .foregroundStyle(TLColor.muted)
-            .padding(.top, 6)
+            AccountNotice(AccountNotice.demo, actionTitle: "Entrar") { model.openLogin() }
+                .padding(.top, 8)
+        } else if model.needsLogin {
+            AccountNotice(AccountNotice.expired, actionTitle: "Entrar") { model.openLogin() }
+                .padding(.top, 8)
         } else if !model.status.isEmpty {
             Text(model.status).font(.system(size: 11)).foregroundStyle(TLColor.red).padding(.top, 6)
+        } else if model.emptyAccount {
+            AccountNotice(AccountNotice.empty, actionTitle: "Ok") { model.emptyAccount = false }
+                .padding(.top, 8)
         }
     }
 

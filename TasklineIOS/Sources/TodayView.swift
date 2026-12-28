@@ -36,6 +36,13 @@ private struct TodayScreen: View {
         TrackedScroll {
             VStack(alignment: .leading, spacing: 14) {
                 header
+                if model.isDemo {
+                    AccountNotice(AccountNotice.demo, actionTitle: "Entrar") { model.openLogin() }
+                } else if model.needsLogin {
+                    AccountNotice(AccountNotice.expired, actionTitle: "Entrar") { model.openLogin() }
+                } else if model.emptyAccount {
+                    AccountNotice(AccountNotice.empty, actionTitle: "Ok") { model.emptyAccount = false }
+                }
                 if !model.status.isEmpty {
                     Text(model.status).font(.caption).foregroundStyle(TLColor.muted)
                 }

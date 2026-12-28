@@ -46,6 +46,10 @@ final class AppModel: ObservableObject {
     @Published var toast: Toast?
     @Published var isDemo = true
     @Published var needsLogin = false
+    /// Tela de login aberta.
+    @Published var showLogin = false
+    /// Entrou, mas a conta não tem projeto nem tarefa.
+    @Published var emptyAccount = false
     @Published var status = ""
     @Published var now = Date()
     @Published var localEvents: [LocalEvent] = []
@@ -79,6 +83,9 @@ final class AppModel: ObservableObject {
     private var reloadTask: Task<Void, Never>?
     private var timer: Timer?
     private var started = false
+    /// "Agora não": não reabrir o login sozinho.
+    private var loginDismissed = false
+    private var checkEmpty = false
 
     private var configFile: URL { folder.appendingPathComponent("config.json") }
     private var cacheFile: URL { folder.appendingPathComponent(isDemo ? "demo.json" : "cache.json") }
@@ -109,10 +116,7 @@ final class AppModel: ObservableObject {
     func start() {
         if started { return }
         started = true
-        if let config = SupabaseConfig.load(from: configFile) {
-            client = SupabaseClient(config: config, storage: KeychainSessionStorage())
-            isDemo = false
-        }
+        restoreConnection()
         loadCache()
         timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.tick() }
@@ -173,11 +177,6 @@ final class AppModel: ObservableObject {
         }
     }
 
-    private func askLogin() {
-        needsLogin = true
-        showSettings = true
-    }
-
     private func scheduleReload() {
         reloadTask?.cancel()
         reloadTask = Task {
@@ -207,6 +206,9 @@ final class AppModel: ObservableObject {
             saveCache()
             needsLogin = false
             status = ""
+            let empty = fresh.projects.isEmpty && fresh.tasks.isEmpty
+            if checkEmpty { emptyAccount = empty } else if !empty { emptyAccount = false }
+            checkEmpty = false
             Notifications.schedule(snapshot)
         } catch SendError.unauthorized {
             askLogin()
@@ -219,28 +221,73 @@ final class AppModel: ObservableObject {
 
     // MARK: conexão
 
+    private func restoreConnection() {
+        let saved = SupabaseConfig.load(from: configFile)
+        let bundled = SupabaseConfig.bundled()
+        let route = LaunchRoute.decide(hasSavedConfig: saved != nil, hasBundledConfig: bundled != nil,
+                                       hasSession: KeychainSessionStorage().load() != nil,
+                                       prefersDemo: UserDefaults.standard.bool(forKey: "prefersDemo"))
+        if route == .welcome { showLogin = true }
+        guard route == .connected || route == .sessionExpired, let config = saved ?? bundled else { return }
+        client = SupabaseClient(config: config, storage: KeychainSessionStorage())
+        isDemo = false
+        if route == .sessionExpired {
+            needsLogin = true
+            showLogin = true
+        }
+    }
+
+    var loginDraft: LoginDraft {
+        LoginDraft(config: SupabaseConfig.load(from: configFile) ?? SupabaseConfig.bundled(),
+                   email: UserDefaults.standard.string(forKey: LoginDraft.lastEmailKey) ?? "")
+    }
+
+    func openLogin() {
+        showSettings = false
+        showLogin = true
+    }
+
+    func dismissLogin() {
+        loginDismissed = true
+        showLogin = false
+    }
+
+    private func askLogin() {
+        needsLogin = true
+        if !loginDismissed { openLogin() }
+    }
+
     /// Devolve a mensagem de erro, ou nil quando conectou.
     func connect(url: String, key: String, email: String, password: String) async -> String? {
         guard let config = SupabaseConfig(url: url, key: key) else {
-            return "Confira o endereço (https) e use a chave publicável, nunca a secreta."
+            return ConfigPaste.containsSecret(key)
+                ? AuthError.invalidAPIKey.localizedDescription
+                : "Confira o endereço (precisa começar com https://) e a chave publicável."
         }
         let candidate = SupabaseClient(config: config, storage: KeychainSessionStorage())
         do {
             try await candidate.signIn(email: email, password: password)
-        } catch SendError.unauthorized {
-            return "E-mail ou senha não aceitos."
         } catch {
-            return "Não consegui falar com o servidor."
+            return error.localizedDescription
         }
         config.save(to: configFile)
+        UserDefaults.standard.set(email.trimmingCharacters(in: .whitespacesAndNewlines), forKey: LoginDraft.lastEmailKey)
+        UserDefaults.standard.set(false, forKey: "prefersDemo")
         client = candidate
         isDemo = false
         needsLogin = false
+        showLogin = false
+        loginDismissed = false
+        emptyAccount = false
+        checkEmpty = true
+        status = ""
+        inspected = nil
         loadCache()
         refresh()
         return nil
     }
 
+    /// Guarda endereço e chave (são públicos) para voltar ao login sem digitar de novo.
     func useDemo() {
         let old = client
         client = nil
@@ -248,10 +295,14 @@ final class AppModel: ObservableObject {
             await old?.signOut()
             await engine.clear()
         }
-        try? FileManager.default.removeItem(at: configFile)
         try? FileManager.default.removeItem(at: folder.appendingPathComponent("cache.json"))
+        UserDefaults.standard.set(true, forKey: "prefersDemo")
         isDemo = true
         needsLogin = false
+        showLogin = false
+        loginDismissed = false
+        emptyAccount = false
+        checkEmpty = false
         status = ""
         inspected = nil
         loadCache()
