@@ -102,7 +102,10 @@ private enum LiveStyle {
                 let editing = active.map { range.location >= $0.location && range.location < NSMaxRange($0) } ?? false
                 if !editing {
                     // fora da linha do cursor: some o "- " e a caixa é desenhada por cima do "[ ]"
-                    if range.location >= 2 { hide(NSRange(location: range.location - 2, length: 2)) }
+                    if range.location >= 2 {
+                        let bullet = NSRange(location: range.location - 2, length: 2)
+                        if ["- ", "* ", "+ "].contains((storage.string as NSString).substring(with: bullet)) { hide(bullet) }
+                    }
                     storage.addAttributes([.foregroundColor: PlatformColor.clear, .aeliraDrawn: done], range: range)
                 }
             case .marker:

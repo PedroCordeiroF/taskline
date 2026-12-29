@@ -132,10 +132,17 @@ public struct ScreenTitleOffset: PreferenceKey {
 extension View {
     public func screenTitle() -> some View {
         font(.largeTitle.weight(.bold)).tracking(-0.5)
+            .reportsTitleOffset()
+    }
+
+    /// No iPhone, avisa a barra do topo onde o título grande termina.
+    public func reportsTitleOffset() -> some View {
         #if os(iOS)
-            .background(GeometryReader { geo in
-                Color.clear.preference(key: ScreenTitleOffset.self, value: geo.frame(in: .global).maxY)
-            })
+        return background(GeometryReader { geo in
+            Color.clear.preference(key: ScreenTitleOffset.self, value: geo.frame(in: .global).maxY)
+        })
+        #else
+        return self
         #endif
     }
 

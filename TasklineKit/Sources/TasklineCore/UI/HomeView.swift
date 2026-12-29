@@ -93,7 +93,7 @@ public struct HomeView<Host: StudioHost>: View {
     private var header: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(longDate).serifTitle().lineLimit(2).minimumScaleFactor(0.7)
+                Text(longDate).serifTitle().lineLimit(2).minimumScaleFactor(0.7).reportsTitleOffset()
                 Text("\(attention == 1 ? "1 item pede" : "\(attention) itens pedem") você · \(freeText) · \(tasks.count) tarefas abertas")
                     .font(.callout).foregroundStyle(TLColor.muted)
             }
