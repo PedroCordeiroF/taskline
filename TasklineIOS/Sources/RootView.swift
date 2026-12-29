@@ -38,7 +38,7 @@ struct RootView: View {
         }
         // redesenha quando o tema ou o vidro mudam
         .id(studio.stamp)
-        .background(AmbientBackground().ignoresSafeArea().id(studio.stamp))
+        .background(TLColor.bg.ignoresSafeArea().id(studio.stamp))
         .background {
             Color.clear.sheet(isPresented: themeShown) {
                 ThemeHud(studio: studio, host: model)
@@ -213,7 +213,7 @@ private struct StudioScreen: View {
                 .padding(16)
                 .padding(.bottom, 16)
             }
-            .background(ScreenBackdrop())
+            .background(TLColor.bg.ignoresSafeArea())
             .navigationTitle("Estúdio")
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: String.self) { id in
@@ -225,24 +225,10 @@ private struct StudioScreen: View {
                     }
                 }
                     .id(id)
-                    .background(ScreenBackdrop())
+                    .background(TLColor.bg.ignoresSafeArea())
                     .navigationBarTitleDisplayMode(.inline)
             }
         }
-    }
-}
-
-/// O fundo do tema dentro da navegação, alinhado com o da tela inteira para não aparecer emenda.
-private struct ScreenBackdrop: View {
-    var body: some View {
-        GeometryReader { geo in
-            let frame = geo.frame(in: .global), screen = UIScreen.main.bounds
-            AmbientBackground()
-                .frame(width: screen.width, height: screen.height)
-                .offset(x: -frame.minX, y: -frame.minY)
-        }
-        .clipped()
-        .ignoresSafeArea()
     }
 }
 

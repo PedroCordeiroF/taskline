@@ -6,6 +6,7 @@ struct RootView: View {
     @EnvironmentObject private var model: AppModel
     @ObservedObject var studio: StudioModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @AppStorage("sidebarCollapsed") private var collapsed = false
 
     var body: some View { main }
@@ -22,14 +23,15 @@ struct RootView: View {
                         banner
                     }
                 }
+                // fundo liso só no conteúdo: a barra lateral fica livre para o vidro
+                .background(TLColor.bg.ignoresSafeArea())
             // reserva o lugar do painel lateral
             if model.inspected != nil, model.detailPresentation == .sidebar {
-                Color.clear.frame(width: TLLayout.inspectorWidth)
+                TLColor.bg.frame(width: TLLayout.inspectorWidth)
             }
         }
         // redesenha quando o tema ou o vidro mudam
         .id(studio.stamp)
-        .background(AmbientBackground().id(studio.stamp))
         .overlay { detailOverlay }
         .overlay { paletteOverlay }
         .overlay { themeOverlay }
@@ -38,7 +40,7 @@ struct RootView: View {
         .overlay(alignment: .bottom) { toast }
         // a janela não tem faixa de título: o conteúdo sobe até o topo
         .ignoresSafeArea(.container, edges: .top)
-        .background(MergedTitlebar())
+        .background(MergedTitlebar(clear: Appearance.surface == .glass && !reduceTransparency))
         .onAppear {
             if !UserDefaults.standard.bool(forKey: OnboardingView<AppModel>.doneKey) { studio.onboardingOpen = true }
         }
@@ -312,7 +314,7 @@ struct Sidebar: View {
             if Appearance.surface == .glass, !reduce {
                 ZStack {
                     BehindWindowGlass()
-                    TLColor.dock.opacity(0.3)
+                    TLColor.dock.opacity(0.08)
                 }
             } else {
                 TLColor.dock
@@ -408,15 +410,26 @@ private struct BehindWindowGlass: NSViewRepresentable {
 }
 
 /// Funde a barra de título com o conteúdo, sem a faixa cinza no topo.
+/// `clear`: no modo Vidro a janela fica transparente, para a barra lateral mostrar o que está atrás.
 private struct MergedTitlebar: NSViewRepresentable {
+    let clear: Bool
+
     final class Probe: NSView {
+        var clear = false { didSet { apply() } }
+
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
+            apply()
+        }
+
+        private func apply() {
             guard let window else { return }
             window.titlebarAppearsTransparent = true
             window.titleVisibility = .hidden
             window.titlebarSeparatorStyle = .none
             window.styleMask.insert(.fullSizeContentView)
+            window.isOpaque = !clear
+            window.backgroundColor = clear ? .clear : .windowBackgroundColor
             if UserDefaults.standard.bool(forKey: "smokeWindow") {
                 for delay in [1.0, 4.0] {
                     DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
@@ -430,5 +443,5 @@ private struct MergedTitlebar: NSViewRepresentable {
     }
 
     func makeNSView(context: Context) -> Probe { Probe() }
-    func updateNSView(_ view: Probe, context: Context) {}
+    func updateNSView(_ view: Probe, context: Context) { view.clear = clear }
 }
