@@ -42,7 +42,8 @@ struct RootView: View {
         .background {
             Color.clear.sheet(isPresented: themeShown) {
                 ThemeHud(studio: studio, host: model)
-                    .presentationDetents([.medium, .large])
+                    // na meia altura o leque ficava cortado
+                    .presentationDetents([.height(600), .large])
                     .presentationDragIndicator(.visible)
             }
         }

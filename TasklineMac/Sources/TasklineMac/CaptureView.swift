@@ -149,6 +149,7 @@ final class CapturePanelController {
                                 })
             .environmentObject(model)
             .preferredColorScheme(model.theme.scheme)
+            .kuroeFocus()
         // a janelinha não herda a aparência da janela principal: segue o tema escolhido no app
         panel.appearance = model.theme.scheme.flatMap { NSAppearance(named: $0 == .dark ? .darkAqua : .aqua) }
         let host = NSHostingView(rootView: view)

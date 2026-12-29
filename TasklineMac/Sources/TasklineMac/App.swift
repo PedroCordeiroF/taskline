@@ -14,6 +14,7 @@ struct TasklineApp: App {
                 .environmentObject(model)
                 .environmentObject(updater)
                 .frame(minWidth: 900, minHeight: 600)
+                .kuroeFocus()
                 .preferredColorScheme(model.theme.scheme)
                 .onAppear {
                     model.start()

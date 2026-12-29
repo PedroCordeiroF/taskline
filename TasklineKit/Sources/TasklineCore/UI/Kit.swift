@@ -33,6 +33,7 @@ private struct KButtonBody: View {
             .scaleEffect(configuration.isPressed ? 0.98 : 1)
             .opacity(enabled ? 1 : 0.45)
             .contentShape(Capsule())
+            .kFocusRing(Capsule())
             .onHover { hover = $0 }
     }
 
@@ -313,6 +314,7 @@ public struct KMenu<Label: View>: View {
     private let items: () -> [KItem]
     private let label: Label
     @State private var open = false
+    @FocusState private var focused: Bool
 
     public init(_ title: String, items: @escaping () -> [KItem], @ViewBuilder label: () -> Label) {
         self.title = title
@@ -323,6 +325,8 @@ public struct KMenu<Label: View>: View {
     public var body: some View {
         Button { open.toggle() } label: { label.contentShape(Rectangle()) }
             .buttonStyle(.plain)
+            .focused($focused)
+            .kFocusRing(Capsule(), focused: focused)
             .accessibilityLabel(title)
             #if os(iOS)
             .sheet(isPresented: $open) {

@@ -59,6 +59,7 @@ struct PillStyle: ButtonStyle {
             .foregroundStyle(ink)
             .background(fill, in: Capsule())
             .overlay(Capsule().strokeBorder(filled || onPastel ? Color.clear : TLColor.edge))
+            .kFocusRing(Capsule())
             .opacity(configuration.isPressed ? 0.7 : 1)
             .contentShape(Capsule())
     }
