@@ -240,6 +240,9 @@ final class SlashController: ObservableObject {
         var query: String
         /// Retângulo da barra, nas coordenadas do editor.
         var caret: CGRect
+        /// Espaço livre na janela abaixo e acima do cursor.
+        var below: CGFloat
+        var above: CGFloat
     }
 
     @Published var state: State?
@@ -252,14 +255,16 @@ final class SlashController: ObservableObject {
     var items: [SlashMenu.Command] { state.map { SlashMenu.filter($0.query) } ?? [] }
     var open: Bool { !items.isEmpty }
 
-    func update(text: String, cursor: Int?, caret: (Int) -> CGRect) {
+    func update(text: String, cursor: Int?, caret: (Int) -> (rect: CGRect, below: CGFloat, above: CGFloat)) {
         guard let cursor, let found = SlashMenu.query(in: text, cursor: cursor) else {
             dismissed = nil
             if state != nil { state = nil }
             return
         }
         if found.start == dismissed { return }
-        let next = State(start: found.start, length: cursor - found.start, query: found.query, caret: caret(found.start))
+        let place = caret(found.start)
+        let next = State(start: found.start, length: cursor - found.start, query: found.query,
+                         caret: place.rect, below: place.below, above: place.above)
         if next.query != state?.query { selected = 0 }
         if next != state { state = next }
     }
@@ -282,7 +287,36 @@ final class SlashController: ObservableObject {
     }
 }
 
-/// Lista do `/`, desenhada logo abaixo do cursor, sem barra de rolagem.
+#if os(iOS)
+/// No iPhone o `/` é uma fileira de atalhos presa ao teclado: nunca fica atrás dele.
+struct SlashBar: View {
+    @ObservedObject var controller: SlashController
+
+    var body: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 8) {
+                ForEach(Array(controller.items.enumerated()), id: \.element.id) { index, command in
+                    Button { controller.choose(index) } label: {
+                        Label(command.title, systemImage: command.symbol)
+                            .font(.callout)
+                            .padding(.horizontal, 12)
+                            .frame(height: 36)
+                            .background(TLColor.card, in: Capsule())
+                            .overlay(Capsule().strokeBorder(TLColor.edge))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 10)
+        }
+        .scrollIndicators(.never)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .foregroundStyle(TLColor.text)
+    }
+}
+#endif
+
+/// Lista do `/`, desenhada junto do cursor, sem barra de rolagem.
 struct SlashList: View {
     @ObservedObject var controller: SlashController
 
@@ -330,20 +364,33 @@ struct NoteEditor: View {
     @StateObject private var slash = SlashController()
 
     var body: some View {
-        let caret = slash.open ? slash.state?.caret : nil
-        LiveEditor(text: $text, minHeight: minHeight, actions: actions, slash: slash)
-            .frame(maxWidth: .infinity, alignment: .leading)
+        #if os(iOS)
+        // o menu fica na barra do teclado (ver `SlashBar`)
+        editor
+        #else
+        let state = slash.open ? slash.state : nil
+        let height = min(280, CGFloat(slash.items.count) * KMetrics.row + 12)
+        // sem lugar embaixo, abre para cima
+        let up = state.map { $0.below < height + 8 && $0.above > $0.below } ?? false
+        editor
             // abre espaço quando o menu passa do fim do texto
-            .frame(minHeight: caret.map { $0.maxY + 292 }, alignment: .top)
+            .frame(minHeight: up ? nil : state.map { $0.caret.maxY + 292 }, alignment: .top)
             .overlay(alignment: .topLeading) {
-                if let caret {
+                if let caret = state?.caret {
                     GeometryReader { geo in
                         SlashList(controller: slash)
-                            .offset(x: min(max(0, caret.minX), max(0, geo.size.width - 260)), y: caret.maxY + 4)
+                            .offset(x: min(max(0, caret.minX), max(0, geo.size.width - 260)),
+                                    y: up ? caret.minY - height - 4 : caret.maxY + 4)
                     }
                 }
             }
             .zIndex(1)
+        #endif
+    }
+
+    private var editor: some View {
+        LiveEditor(text: $text, minHeight: minHeight, actions: actions, slash: slash)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -523,10 +570,13 @@ extension LiveEditor: NSViewRepresentable {
             let range = view.selectedRange()
             let cursor = view.window?.firstResponder === view && range.length == 0 ? range.location : nil
             parent.slash.update(text: view.string, cursor: cursor) { start in
-                guard let layout = view.layoutManager, let container = view.textContainer else { return .zero }
+                guard let layout = view.layoutManager, let container = view.textContainer else { return (.zero, 0, 0) }
                 let glyphs = layout.glyphRange(forCharacterRange: NSRange(location: start, length: 1), actualCharacterRange: nil)
-                return layout.boundingRect(forGlyphRange: glyphs, in: container)
+                let rect = layout.boundingRect(forGlyphRange: glyphs, in: container)
                     .offsetBy(dx: view.textContainerOrigin.x, dy: view.textContainerOrigin.y)
+                let inWindow = view.convert(rect, to: nil)
+                let height = view.window?.contentView?.bounds.height ?? 0
+                return (rect, inWindow.minY, height - inWindow.maxY)
             }
         }
 
@@ -662,9 +712,28 @@ extension LiveEditor: UIViewRepresentable {
             let range = view.selectedRange
             let cursor = view.isFirstResponder && range.length == 0 ? range.location : nil
             parent.slash.update(text: view.text, cursor: cursor) { start in
-                guard let position = view.position(from: view.beginningOfDocument, offset: start) else { return .zero }
-                return view.caretRect(for: position)
+                guard let position = view.position(from: view.beginningOfDocument, offset: start) else { return (.zero, 0, 0) }
+                return (view.caretRect(for: position), 0, 0)
             }
+            showBar(parent.slash.open, on: view)
+        }
+
+        private lazy var slashBar: UIInputView = {
+            let bar = UIInputView(frame: CGRect(x: 0, y: 0, width: 0, height: 52), inputViewStyle: .keyboard)
+            let host = UIHostingController(rootView: SlashBar(controller: parent.slash))
+            host.view.backgroundColor = .clear
+            host.view.frame = bar.bounds
+            host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            bar.addSubview(host.view)
+            barHost = host
+            return bar
+        }()
+        private var barHost: UIViewController?
+
+        private func showBar(_ show: Bool, on view: UITextView) {
+            guard show != (view.inputAccessoryView != nil) else { return }
+            view.inputAccessoryView = show ? slashBar : nil
+            view.reloadInputViews()
         }
 
         func run(_ command: SlashMenu.Command, in view: UITextView) {
