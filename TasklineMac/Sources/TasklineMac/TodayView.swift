@@ -182,7 +182,7 @@ struct TodayView: View {
                     SectionTitle(text: "Onde cabe · hoje")
                     Spacer()
                     let conflicts = OverlapLayout.conflictCount(agenda)
-                    if conflicts > 0 { Text("\(conflicts) conflitos").font(.system(size: 12, weight: .bold)).foregroundStyle(TLColor.red) }
+                    if conflicts > 0 { Text(conflicts == 1 ? "1 conflito" : "\(conflicts) conflitos").font(.system(size: 12, weight: .bold)).foregroundStyle(TLColor.red) }
                     if outside > 0 { Text("\(outside) fora de 08–19h").font(.system(size: 11)).foregroundStyle(TLColor.muted) }
                     Button("Agora") {
                         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) {
