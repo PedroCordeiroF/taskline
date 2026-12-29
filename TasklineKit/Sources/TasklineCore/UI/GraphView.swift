@@ -319,9 +319,12 @@ public struct MapView<Host: StudioHost>: View {
     }
 
     private var canvas: some View {
-        GraphCanvas(studio: studio, host: host, project: project, kinds: hidden, layered: layered,
-                    reorganize: reorganize, movable: true)
-            .overlay(alignment: .bottom) { legend }
+        // a legenda tem faixa própria, para nunca cobrir um nó
+        VStack(spacing: 0) {
+            GraphCanvas(studio: studio, host: host, project: project, kinds: hidden, layered: layered,
+                        reorganize: reorganize, movable: true)
+            legend.padding(.top, 4)
+        }
     }
 
     /// Lentes, escopo e filtros numa linha só.
@@ -443,7 +446,7 @@ public struct MapView<Host: StudioHost>: View {
                             Text(p.mood).font(.caption.weight(.semibold))
                                 .foregroundStyle(p.waiting > 0 ? TLColor.warn : p.blocked > 0 ? TLColor.bad : TLColor.ok)
                         }
-                        Text("\(p.open) abertas · \(p.done) feitas · \(p.blocked) travadas · \(p.documents) notas")
+                        Text("\(p.open) \(p.open == 1 ? "aberta" : "abertas") · \(p.done) \(p.done == 1 ? "feita" : "feitas") · \(p.blocked) \(p.blocked == 1 ? "travada" : "travadas") · \(p.documents) \(p.documents == 1 ? "nota" : "notas")")
                             .font(.caption).foregroundStyle(TLColor.muted)
                     }
                     .padding(8)

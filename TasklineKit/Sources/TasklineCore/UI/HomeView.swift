@@ -86,7 +86,7 @@ public struct HomeView<Host: StudioHost>: View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(longDate).serifTitle().lineLimit(2).minimumScaleFactor(0.7).reportsTitleOffset()
-                Text("\(attention == 1 ? "1 item pede" : "\(attention) itens pedem") você · \(freeText) · \(tasks.count) tarefas abertas")
+                Text("\(attention == 1 ? "1 item pede" : "\(attention) itens pedem") você · \(freeText) · \(tasks.count) \(tasks.count == 1 ? "tarefa aberta" : "tarefas abertas")")
                     .font(.callout).foregroundStyle(TLColor.muted)
             }
             Spacer(minLength: 0)
@@ -240,7 +240,7 @@ public struct HomeView<Host: StudioHost>: View {
                     Button { studio.run(.project(pulse.name), host: host) } label: {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(pulse.name).font(.callout.weight(.bold)).lineLimit(1)
-                            Text("\(pulse.open) abertas · \(pulse.documents) notas").font(.caption).foregroundStyle(TLColor.muted)
+                            Text("\(pulse.open) \(pulse.open == 1 ? "aberta" : "abertas") · \(pulse.documents) \(pulse.documents == 1 ? "nota" : "notas")").font(.caption).foregroundStyle(TLColor.muted)
                             progress(done: pulse.done, open: pulse.open)
                             Text(pulse.mood).font(.caption.weight(.semibold))
                                 .foregroundStyle(pulse.waiting > 0 ? TLColor.warn : pulse.blocked > 0 ? TLColor.bad : TLColor.ok)

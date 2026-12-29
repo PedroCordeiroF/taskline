@@ -72,7 +72,7 @@ final class StudioTests: XCTestCase {
         try StudioDemo.seed(v, today: today)
         try StudioDemo.seed(v, today: today)
         let docs = v.docs()
-        XCTAssertEqual(docs.count, 9)
+        XCTAssertEqual(docs.count, 10)
         XCTAssertEqual(v.proposals().count, 1)
         let graph = StudioGraph(docs: docs, projects: [Project(name: "Aelira")])
         let skill = "skills/deploy-swift/SKILL.md", note = "projects/aelira/atualizacao-mac-e-iphone.md"

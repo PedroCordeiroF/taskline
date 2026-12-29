@@ -95,7 +95,11 @@ struct TodayView: View {
     }
 
     /// A tarefa já destacada em "Agora · livre" não se repete logo abaixo.
-    private var featured: TaskItem? { current == nil ? urgent.visible.first : nil }
+    private var featured: TaskItem? {
+        guard let current else { return urgent.visible.first }
+        guard current.kind == .task else { return nil }
+        return (urgent.visible + urgent.hidden).first { "task:" + $0.id.uuidString == current.id }
+    }
 
     private var noTime: [TaskItem] {
         let shown = Set(urgent.visible.map(\.id) + urgent.hidden.map(\.id))
@@ -210,7 +214,8 @@ struct TodayView: View {
                 .task {
                     // espera o primeiro layout, senão o macOS ignora o scrollTo
                     try? await Task.sleep(nanoseconds: 50_000_000)
-                    proxy.scrollTo(NowAnchor.id, anchor: NowAnchor.unit)
+                    // abre numa hora cheia, sem cortar o primeiro bloco
+                    proxy.scrollTo(NowAnchor.startID, anchor: .top)
                 }
             }
         }

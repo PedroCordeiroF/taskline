@@ -136,7 +136,7 @@ struct RootView: View {
             return studio.docs.first { $0.id == id }?.title ?? AeliraSection.studio.title
         }
         if studio.section == .studio, let folder = studio.openFolder {
-            return StudioFolder(rawValue: folder)?.title ?? String(folder.split(separator: "/").last ?? "")
+            return StudioFolder(rawValue: folder)?.title ?? studio.folderTitle(folder)
         }
         return studio.section.title
     }
@@ -317,10 +317,16 @@ struct Sidebar: View {
                 Spacer()
             } else {
                 ScrollView {
-                    FolderTree(studio: studio, host: model).padding(.top, 10)
+                    FolderTree(studio: studio, host: model).padding(.top, 10).padding(.bottom, 24)
+                }
+                .mask {
+                    VStack(spacing: 0) {
+                        Color.black
+                        LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 24)
+                    }
                 }
             }
-            UpdateBadge(studio: studio)
+            if !model.isDemo { UpdateBadge(studio: studio) }
             footer
         }
         .foregroundStyle(TLColor.text)

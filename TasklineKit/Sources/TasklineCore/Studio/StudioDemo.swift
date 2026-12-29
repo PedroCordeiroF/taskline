@@ -38,6 +38,20 @@ public enum StudioDemo {
             - [ ] Escrever o passo a passo de instalação
             - [x] Desenhar o ícone Vela
 
+            | Aparelho | Como instala | Custo |
+            |---|---|---|
+            | Mac | arquivo .dmg | zero |
+            | iPhone | Xcode | zero, expira em 7 dias |
+            """),
+            ("projects/aelira/diagrama-de-release.md", """
+            ---
+            type: note
+            title: Diagrama do release
+            tags: [release]
+            ---
+
+            # Diagrama do release
+
             ![[assets/fluxo-de-release.svg]]
 
             ```mermaid
@@ -46,11 +60,6 @@ public enum StudioDemo {
               CI --> Mac
               CI --> iPhone
             ```
-
-            | Aparelho | Como instala | Custo |
-            |---|---|---|
-            | Mac | arquivo .dmg | zero |
-            | iPhone | Xcode | zero, expira em 7 dias |
             """),
             ("projects/aelira/notas-de-versao.md", """
             ---

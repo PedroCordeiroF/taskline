@@ -118,13 +118,14 @@ public struct LoginForm: View {
             Button(action: send) {
                 Text(busy ? "Entrando…" : "Entrar")
                     .font(.body.weight(.bold))
-                    .foregroundStyle(TLColor.bg)
+                    .foregroundStyle(canSubmit || busy ? TLColor.bg : TLColor.muted)
                     .frame(maxWidth: .infinity, minHeight: 44)
-                    .background(TLColor.text, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .background(canSubmit || busy ? TLColor.text : TLColor.card2,
+                                in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(TLColor.line))
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .opacity(canSubmit || busy ? 1 : 0.4)
             .disabled(!canSubmit)
             .keyboardShortcut(.defaultAction)
             if let secondaryTitle {
