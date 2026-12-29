@@ -26,27 +26,15 @@ public struct HomeView<Host: StudioHost>: View {
     public var body: some View {
         let attention = attentionItems
         ScrollView {
-            VStack(alignment: .leading, spacing: wide ? 32 : 16) {
-                header(attention: attention.count)
-                if !attention.isEmpty { attentionCard(attention) }
-                habits
-                if wide {
-                    // mesma altura nas duas colunas
-                    HStack(alignment: .top, spacing: 24) {
-                        day
-                        recent
-                    }
-                    .fixedSize(horizontal: false, vertical: true)
-                    projects
-                    favorites
-                    briefing
-                } else {
-                    day
-                    projects
-                    favorites
-                    recent
-                    briefing
-                }
+            VStack(alignment: .leading, spacing: gap) {
+                title(attention.count).padding(.bottom, wide ? 16 : 4)
+                actions
+                // Bento: blocos lado a lado no Mac, empilhados no iPhone
+                row { attentionCard(attention); habits }
+                row { day; recent }
+                projects
+                favorites
+                briefing
             }
             .frame(maxWidth: 960)
             .background(GeometryReader { geo in
@@ -62,28 +50,52 @@ public struct HomeView<Host: StudioHost>: View {
         }
     }
 
-    // MARK: cabeçalho
+    private var gap: CGFloat { wide ? 16 : 12 }
 
-    @ViewBuilder private func header(attention: Int) -> some View {
+    /// Dois blocos da mesma altura no Mac; um embaixo do outro no iPhone.
+    @ViewBuilder private func row<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         if wide {
-            HStack(alignment: .center, spacing: 16) {
-                title(attention)
-                Spacer(minLength: 0)
-                Button("Nova tarefa") { host.startNewTask() }.buttonStyle(AeliraButtonStyle())
-                Button("Nova nota") { studio.newNote(today: host.today) }.buttonStyle(AeliraButtonStyle(.primary))
+            HStack(alignment: .top, spacing: gap) { content() }
+                .fixedSize(horizontal: false, vertical: true)
+        } else {
+            content()
+        }
+    }
+
+    // MARK: ações rápidas
+
+    @ViewBuilder private var actions: some View {
+        if wide {
+            HStack(spacing: 8) {
+                newNote
+                newTask
+                diary
+                map
+                search
             }
         } else {
-            VStack(alignment: .leading, spacing: 16) {
-                title(attention)
-                HStack(spacing: 8) {
-                    Button { host.startNewTask() } label: { Text("Nova tarefa").frame(maxWidth: .infinity) }
-                        .buttonStyle(AeliraButtonStyle())
-                    Button { studio.newNote(today: host.today) } label: { Text("Nova nota").frame(maxWidth: .infinity) }
-                        .buttonStyle(AeliraButtonStyle(.primary))
-                }
+            VStack(spacing: 8) {
+                HStack(spacing: 8) { newNote; newTask }
+                HStack(spacing: 8) { diary; map; search }
             }
         }
     }
+
+    private var newNote: some View { action("Nova nota", "doc.text", .primary) { studio.newNote(today: host.today) } }
+    private var newTask: some View { action("Nova tarefa", "plus") { host.startNewTask() } }
+    private var diary: some View { action("Diário", "sun.max") { studio.daily(host: host) } }
+    private var map: some View { action("Mapa", "point.3.connected.trianglepath.dotted") { studio.section = .map } }
+    private var search: some View { action("Buscar", "magnifyingglass") { studio.paletteOpen = true } }
+
+    private func action(_ title: String, _ symbol: String, _ kind: KButtonKind = .secondary,
+                        perform: @escaping () -> Void) -> some View {
+        Button(action: perform) {
+            Label(title, systemImage: symbol).lineLimit(1).frame(maxWidth: .infinity)
+        }
+        .buttonStyle(AeliraButtonStyle(kind))
+    }
+
+    // MARK: cabeçalho
 
     private func title(_ attention: Int) -> some View {
         let today = todayTasks.count
@@ -108,9 +120,23 @@ public struct HomeView<Host: StudioHost>: View {
         return f.string(from: date)
     }
 
+    /// O bloco aparece sempre, mesmo sem hábito marcado para hoje.
     @ViewBuilder private var habits: some View {
-        if host.habitData != nil {
-            HabitStrip(host: host) { studio.section = .agenda; studio.agendaTab = .habits }
+        let seeAll = { studio.section = .agenda; studio.agendaTab = .habits }
+        if let data = host.habitData, !data.todays(host.today).isEmpty {
+            HabitStrip(host: host, seeAll: seeAll)
+                .padding(16)
+                .frame(maxWidth: .infinity, maxHeight: wide ? .infinity : nil, alignment: .topLeading)
+                .glass()
+        } else {
+            Card("Hábitos de hoje", spacing: 0, fill: wide) {
+                HStack(spacing: 8) {
+                    Text("Nenhum hábito para hoje.").font(.callout).foregroundStyle(TLColor.muted)
+                    Spacer(minLength: 8)
+                    Button("Ver todos", action: seeAll).buttonStyle(AeliraButtonStyle(.quiet))
+                }
+                .frame(minHeight: 40)
+            }
         }
     }
 
@@ -149,13 +175,9 @@ public struct HomeView<Host: StudioHost>: View {
                 Text(text).font(.callout).foregroundStyle(TLColor.muted).padding(.vertical, 8)
                 Hairline()
             }
-            HStack(spacing: 8) {
-                Image(systemName: "sun.max").foregroundStyle(TLColor.accentText).frame(width: 24)
-                Text("Diário de hoje").font(.callout)
-                Spacer(minLength: 8)
-                Button("Agenda") { studio.section = .agenda }.buttonStyle(AeliraButtonStyle(.quiet))
-                Button("Abrir") { studio.daily(host: host) }.buttonStyle(AeliraButtonStyle(.quiet))
-                    .accessibilityLabel("Abrir o diário de hoje")
+            HStack {
+                Spacer(minLength: 0)
+                Button("Ver agenda") { studio.section = .agenda }.buttonStyle(AeliraButtonStyle(.quiet))
             }
             .frame(minHeight: 40)
         }
@@ -222,7 +244,10 @@ public struct HomeView<Host: StudioHost>: View {
     }
 
     private func attentionCard(_ items: [AttentionItem]) -> some View {
-        Card("Atenção", count: items.count, spacing: 0) {
+        Card("Atenção agora", count: items.isEmpty ? nil : items.count, spacing: 0, fill: wide) {
+            if items.isEmpty {
+                Text("Nada esperando você.").font(.callout).foregroundStyle(TLColor.muted).frame(minHeight: 40)
+            }
             ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                 if index > 0 { Hairline() }
                 AttentionRow(item: item, decide: decide)

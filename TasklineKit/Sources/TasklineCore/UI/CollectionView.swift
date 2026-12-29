@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Visões de uma coleção (pasta ou projeto).
 public enum CollectionLens: String, CaseIterable, Sendable {
-    case list = "Lista", table = "Tabela", board = "Board", graph = "Grafo"
+    case list = "Lista", board = "Tarefas", table = "Tabela", graph = "Grafo"
 }
 
 public struct CollectionView<Host: StudioHost>: View {
@@ -21,9 +21,13 @@ public struct CollectionView<Host: StudioHost>: View {
 
     private var docs: [StudioDoc] { StudioCollection.docs(in: folder, studio.docs) }
 
+    private var project: Project? {
+        studio.project(folder: folder.split(separator: "/").prefix(2).joined(separator: "/"))?.project
+    }
+
     private var tasks: [TaskItem] {
         StudioCollection.tasks(of: docs, folder: folder, projects: studio.projects, tasks: host.snapshot.liveTasks,
-                               folderProject: studio.project(folder: folder.split(separator: "/").prefix(2).joined(separator: "/"))?.project)
+                               folderProject: project)
     }
 
     private var title: String {
@@ -65,7 +69,7 @@ public struct CollectionView<Host: StudioHost>: View {
         case .table:
             if docs.isEmpty { empty("Nenhum arquivo aqui ainda.") } else { DocTable(studio: studio, docs: docs) }
         case .board:
-            if tasks.isEmpty { empty("Nenhuma tarefa ligada a esta pasta.") } else { TaskBoard(host: host, tasks: tasks) }
+            ProjectTasks(studio: studio, host: host, tasks: tasks, project: project, notes: docs)
         case .graph:
             GraphCanvas(studio: studio, host: host, only: Set(docs.map(\.id) + tasks.map { StudioGraph.taskID($0.id) }))
                 .frame(height: 460)
@@ -86,6 +90,72 @@ public struct CollectionView<Host: StudioHost>: View {
 
     private func empty(_ text: String) -> some View {
         Text(text).font(.callout).foregroundStyle(TLColor.muted).padding(.vertical, 12)
+    }
+}
+/// Aba Tarefas do projeto: quadro ou lista, criação na hora e as notas ao lado do trabalho.
+struct ProjectTasks<Host: StudioHost>: View {
+    @ObservedObject var studio: StudioModel
+    @ObservedObject var host: Host
+    let tasks: [TaskItem]
+    let project: Project?
+    let notes: [StudioDoc]
+    @AppStorage("aelira.projectTasksAsList") private var asList = false
+    @State private var title = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                PillSegments("Formato", selection: $asList, options: [false, true]) { $0 ? "Lista" : "Board" }
+                Spacer(minLength: 0)
+            }
+            if let project {
+                HStack(spacing: 8) {
+                    TextField("Nova tarefa em \(project.name)", text: $title)
+                        .textFieldStyle(.plain)
+                        .padding(.horizontal, 12)
+                        .frame(height: KMetrics.control)
+                        .background(TLColor.card2, in: Capsule())
+                        .onSubmit { add(to: project) }
+                    Button("Adicionar") { add(to: project) }
+                        .buttonStyle(AeliraButtonStyle())
+                        .disabled(title.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            }
+            if tasks.isEmpty {
+                Text("Nenhuma tarefa aqui ainda.").font(.callout).foregroundStyle(TLColor.muted).padding(.vertical, 12)
+            } else if asList {
+                TaskTable(host: host, tasks: tasks)
+            } else {
+                TaskBoard(host: host, tasks: tasks)
+            }
+            if !notes.isEmpty {
+                Text("Notas do projeto").font(.headline).padding(.top, 8).accessibilityAddTraits(.isHeader)
+                VStack(spacing: 0) {
+                    ForEach(notes) { doc in
+                        Button { studio.open(doc.id) } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: doc.kind.symbol).foregroundStyle(TLColor.accentText).frame(width: 20)
+                                Text(doc.title).font(.callout).lineLimit(1)
+                                Spacer(minLength: 0)
+                            }
+                            .frame(minHeight: 36)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        if doc.id != notes.last?.id { Divider() }
+                    }
+                }
+                .padding(.horizontal, 12)
+                .glass()
+            }
+        }
+    }
+
+    private func add(to project: Project) {
+        let text = title.trimmingCharacters(in: .whitespaces)
+        guard !text.isEmpty, let mutation = Mutation.add(.tasks, TaskItem(title: text, projectID: project.id)) else { return }
+        host.perform([mutation])
+        title = ""
     }
 }
 #endif
