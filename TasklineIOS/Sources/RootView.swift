@@ -92,8 +92,8 @@ struct RootView: View {
                 .opacity(collapsed ? 1 : 0)
                 .accessibilityHidden(!collapsed)
             Spacer()
-            Button { model.captureOpen = true } label: { barIcon("plus") }
-                .accessibilityLabel("Nova tarefa")
+            Button { studio.paletteOpen = true } label: { barIcon("magnifyingglass") }
+                .accessibilityLabel("Buscar ou agir")
             Button { studio.settingsOpen = true } label: { barIcon("gearshape") }
                 .accessibilityLabel("Configurações")
         }
@@ -247,7 +247,50 @@ private struct FloatingBar: View {
     @EnvironmentObject private var model: AppModel
     @ObservedObject var studio: StudioModel
 
+    @State private var creating = false
+
     private var badge: Int { model.snapshot.pendingProposals.count + studio.proposals.count }
+
+    /// Toque: menu de criar. Toque longo: captura rápida.
+    private var createButton: some View {
+        Image(systemName: "plus")
+            .font(.title2.weight(.semibold))
+            .foregroundStyle(TLColor.onAccent)
+            .frame(width: 58, height: 58)
+            .background(TLColor.accent, in: Circle())
+            .contentShape(Circle())
+            .onTapGesture { creating = true }
+            .onLongPressGesture { model.captureOpen = true }
+            .popover(isPresented: $creating) {
+                VStack(alignment: .leading, spacing: 0) {
+                    create("Nova tarefa", "checkmark.circle") { model.captureOpen = true }
+                    create("Nova nota", "doc.text") { studio.newNote(today: model.today) }
+                    create("Diário de hoje", "sun.max") { studio.daily(host: model) }
+                }
+                .padding(8)
+                .frame(minWidth: 220)
+                .presentationCompactAdaptation(.popover)
+            }
+            .accessibilityElement()
+            .accessibilityLabel("Criar")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { creating = true }
+            .accessibilityAction(named: "Captura rápida") { model.captureOpen = true }
+    }
+
+    private func create(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
+        Button {
+            creating = false
+            action()
+        } label: {
+            Label(title, systemImage: symbol)
+                .foregroundStyle(TLColor.text)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .padding(.horizontal, 8)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
 
     var body: some View {
         HStack(spacing: 8) {
@@ -259,16 +302,7 @@ private struct FloatingBar: View {
             }
             .padding(6)
             .glass(30, floating: true)
-            Button { studio.paletteOpen = true } label: {
-                Image(systemName: "magnifyingglass")
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(TLColor.accentText)
-                    .frame(width: 56, height: 56)
-                    .glass(28, floating: true)
-                    .contentShape(Circle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Buscar ou agir")
+            createButton
         }
         .shadow(color: .black.opacity(0.18), radius: 10, y: 3)
         .padding(.horizontal, 12)
