@@ -10,7 +10,8 @@ public enum Demo {
         let sales = Project(name: "Vendas", color: "peach")
         let support = Project(name: "Atendimento", color: "coral")
         let study = Project(name: "Estudos", color: "slate")
-        s.projects = [site, product, home, sales, support, study]
+        let app = Project(name: "Aelira", color: "aqua")
+        s.projects = [app, site, product, home, sales, support, study]
 
         func task(_ title: String, _ project: Project?, priority: Priority = .medium, due: Int? = nil,
                   at: Int? = nil, minutes: Int? = nil, pinned: Bool = false) -> TaskItem {
@@ -35,9 +36,21 @@ public enum Demo {
         var finished = task("Organizar a mesa", home, minutes: 15)
         finished.status = .done
         finished.completedAt = today.date(minute: 480)
+        // as duas tarefas citadas na nota "Atualização de versão" do Estúdio
+        var account = task("Confirmar conta Apple Developer", app, priority: .high, due: 3)
+        account.source = "note"
+        account.externalRef = "apple-developer"
+        account.description = "Bloqueio: decisão sobre a assinatura anual de exemplo"
+        var build = task("Script de build assinado para o Mac", app, due: 5)
+        build.source = "note"
+        build.externalRef = "build-mac"
+        var onboarding = task("Revisar textos de boas-vindas", app)
+        onboarding.agentName = "assistente"
+        onboarding.agentState = .awaitingOK
         s.tasks = [backlog, terms, tickets, supplier, certificate, send, finished,
                    task("Retornar contato", sales, minutes: 15),
-                   task("Ler um capítulo", study, due: 2)]
+                   task("Ler um capítulo", study, due: 2),
+                   account, build, onboarding]
 
         s.checklist = [
             ChecklistItem(taskID: backlog.id, title: "Juntar pedidos", done: true, position: 1),
