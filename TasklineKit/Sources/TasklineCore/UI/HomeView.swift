@@ -20,31 +20,45 @@ public struct HomeView<Host: StudioHost>: View {
 
     @State private var width: CGFloat = 0
     @State private var showIdle = false
+    @State private var allAttention = false
+    @State private var allProjects = false
 
     private var wide: Bool { width >= 720 }
+
+    /// O iPhone não é o bento do Mac empilhado: lista editorial, um cartão só.
+    private var phone: Bool {
+        #if os(iOS)
+        return !wide
+        #else
+        return false
+        #endif
+    }
 
     public var body: some View {
         let attention = attentionItems
         ScrollView {
-            VStack(alignment: .leading, spacing: gap) {
-                title(attention.count).padding(.bottom, wide ? 16 : 4)
-                actions
-                // Bento: blocos lado a lado no Mac, empilhados no iPhone
-                row { attentionCard(attention); habits }
-                row { day; recent }
-                projects
-                favorites
-                briefing
+            VStack(alignment: .leading, spacing: phone ? 20 : gap) {
+                if phone {
+                    phoneHome(attention)
+                } else {
+                    title(attention.count)
+                    actions.padding(.bottom, wide ? 8 : 0)
+                    row { attentionCard(attention) } right: { day }
+                    row { habits } right: { recent }
+                    projects
+                    favorites
+                    briefing
+                }
             }
-            .frame(maxWidth: 960)
+            .frame(maxWidth: 1040)
             .background(GeometryReader { geo in
                 Color.clear
                     .onAppear { width = geo.size.width }
                     .onChange(of: geo.size.width) { _, new in width = new }
             })
-            .padding(.horizontal, wide ? 24 : 16)
+            .padding(.horizontal, wide ? 24 : phone ? 20 : 16)
             .padding(.top, wide ? 40 : 16)
-            .padding(.bottom, 24)
+            .padding(.bottom, phone ? 96 : 24)
             .padding(.trailing, trailing)
             .frame(maxWidth: .infinity)
         }
@@ -52,14 +66,132 @@ public struct HomeView<Host: StudioHost>: View {
 
     private var gap: CGFloat { wide ? 16 : 12 }
 
-    /// Dois blocos da mesma altura no Mac; um embaixo do outro no iPhone.
-    @ViewBuilder private func row<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+    /// Janela larga: 7 + 5 colunas, mesma altura. Estreita: um embaixo do outro.
+    @ViewBuilder private func row<L: View, R: View>(@ViewBuilder _ left: () -> L, @ViewBuilder right: () -> R) -> some View {
         if wide {
-            HStack(alignment: .top, spacing: gap) { content() }
-                .fixedSize(horizontal: false, vertical: true)
+            HStack(alignment: .top, spacing: gap) {
+                left().frame(width: (width - gap) * 7 / 12)
+                right().frame(maxWidth: .infinity)
+            }
+            .fixedSize(horizontal: false, vertical: true)
         } else {
+            left()
+            right()
+        }
+    }
+
+    // MARK: iPhone
+
+    @ViewBuilder private func phoneHome(_ attention: [AttentionItem]) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(longDate).font(.footnote).foregroundStyle(TLColor.muted)
+            Text(headline(attention.count)).serifTitle().foregroundStyle(TLColor.text)
+                .fixedSize(horizontal: false, vertical: true).reportsTitleOffset()
+        }
+        HabitPillRow(host: host) { studio.section = .agenda; studio.agendaTab = .habits }
+        if !attention.isEmpty {
+            VStack(spacing: 0) {
+                ForEach(Array(attention.prefix(allAttention ? attention.count : 3).enumerated()), id: \.element.id) { index, item in
+                    if index > 0 { Hairline() }
+                    AttentionRow(item: item, compact: true, decide: decide)
+                        .frame(minHeight: 52)
+                }
+                if attention.count > 3 { moreAttention(attention.count) }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 4)
+            .glass()
+        }
+        section("Hoje", link: "Diário", action: { studio.daily(host: host) }) {
+            let entries = dayEntries
+            if entries.isEmpty {
+                Text("Nada marcado para hoje.").font(.callout).foregroundStyle(TLColor.muted).frame(minHeight: 40)
+            }
+            ForEach(entries.prefix(3)) { entry in
+                dayRow(entry.task, title: entry.title, time: entry.time, past: entry.past)
+                Hairline()
+            }
+            if entries.count > 3 {
+                Button("Ver agenda (\(entries.count))") { studio.section = .agenda }
+                    .buttonStyle(AeliraButtonStyle(.quiet))
+            }
+        }
+        phoneProjects
+        section("Notas recentes") {
+            noteList(recentNotes, empty: "Nenhuma nota ainda.")
+        }
+        favorites
+        briefing
+    }
+
+    private func headline(_ count: Int) -> String {
+        switch count {
+        case 0: return "Nada esperando você."
+        case 1: return "1 coisa pede você hoje."
+        default: return "\(count) coisas pedem você hoje."
+        }
+    }
+
+    private func section<Content: View>(_ title: String, link: String? = nil, action: (() -> Void)? = nil,
+                                        @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text(title).font(.headline).foregroundStyle(TLColor.text)
+                Spacer()
+                if let link, let action {
+                    Button(action: action) {
+                        Text(link + " ›").font(.footnote).foregroundStyle(TLColor.muted)
+                            .frame(minHeight: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .frame(minHeight: 32)
             content()
         }
+    }
+
+    private var phoneProjects: some View {
+        let list = studio.projects.filter { $0.status != .done }
+        let pulses = ProjectPulse.all(projects: list, tasks: host.snapshot.tasks, docs: studio.docs, proposals: studio.proposals)
+        let active = pulses.filter { !$0.isIdle }
+        let shown = allProjects ? pulses : Array(active.prefix(3))
+        let colors = Dictionary(list.map { ($0.name, $0.color) }, uniquingKeysWith: { a, _ in a })
+        return section("Projetos ativos",
+                       link: pulses.count > 3 || active.count < pulses.count
+                           ? (allProjects ? "Ver menos" : "Ver todos (\(pulses.count))") : nil,
+                       action: { allProjects.toggle() }) {
+            ForEach(shown) { pulse in
+                Button { studio.run(.project(pulse.name), host: host) } label: {
+                    HStack(spacing: 10) {
+                        Circle().fill(TLColor.project(colors[pulse.name] ?? "slate")).frame(width: 9, height: 9)
+                        Text(pulse.name).font(.callout).foregroundStyle(TLColor.text).lineLimit(1)
+                        Spacer(minLength: 8)
+                        if pulse.done + pulse.open > 0 {
+                            Text("\(pulse.done) de \(pulse.done + pulse.open)")
+                                .font(.caption.monospacedDigit()).foregroundStyle(TLColor.muted)
+                        }
+                        moodText(pulse)
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                Hairline()
+            }
+        }
+    }
+
+    private func moodText(_ pulse: ProjectPulse) -> some View {
+        Text(pulse.mood).font(.caption.weight(.semibold))
+            .foregroundStyle(pulse.waiting > 0 ? TLColor.warn : pulse.blocked > 0 ? TLColor.bad
+                             : pulse.open > 0 ? TLColor.muted : pulse.done > 0 ? TLColor.ok : TLColor.faint)
+    }
+
+    private func moreAttention(_ count: Int) -> some View {
+        Button(allAttention ? "Ver menos" : "Ver todas (\(count))") { allAttention.toggle() }
+            .buttonStyle(AeliraButtonStyle(.quiet))
+            .frame(maxWidth: .infinity, minHeight: 40)
     }
 
     // MARK: ações rápidas
@@ -121,23 +253,8 @@ public struct HomeView<Host: StudioHost>: View {
     }
 
     /// O bloco aparece sempre, mesmo sem hábito marcado para hoje.
-    @ViewBuilder private var habits: some View {
-        let seeAll = { studio.section = .agenda; studio.agendaTab = .habits }
-        if let data = host.habitData, !data.todays(host.today).isEmpty {
-            HabitStrip(host: host, seeAll: seeAll)
-                .padding(16)
-                .frame(maxWidth: .infinity, maxHeight: wide ? .infinity : nil, alignment: .topLeading)
-                .glass()
-        } else {
-            Card("Hábitos de hoje", spacing: 0, fill: wide) {
-                HStack(spacing: 8) {
-                    Text("Nenhum hábito para hoje.").font(.callout).foregroundStyle(TLColor.muted)
-                    Spacer(minLength: 8)
-                    Button("Ver todos", action: seeAll).buttonStyle(AeliraButtonStyle(.quiet))
-                }
-                .frame(minHeight: 40)
-            }
-        }
+    private var habits: some View {
+        HabitWeek(host: host, fill: wide) { studio.section = .agenda; studio.agendaTab = .habits }
     }
 
     // MARK: hoje
@@ -154,21 +271,28 @@ public struct HomeView<Host: StudioHost>: View {
         }
     }
 
-    private var day: some View {
+    private var dayEntries: [DayEntry] {
         let items = agenda.sorted { $0.start < $1.start }
         let timed = Set(items.map(\.id))
         let loose = todayTasks.filter { !timed.contains("task:" + $0.id.uuidString) }
         let byID = Dictionary(host.snapshot.liveTasks.map { ("task:" + $0.id.uuidString, $0) }, uniquingKeysWith: { a, _ in a })
+        return items.map { item in
+            DayEntry(id: item.id, task: byID[item.id], title: item.title,
+                     time: host.habitTime(item.start), past: item.end <= host.now)
+        } + loose.map { task in
+            DayEntry(id: "loose:" + task.id.uuidString, task: task, title: task.title,
+                     time: task.dueDate.map { $0 < host.today ? "atrasada" : "" } ?? "", past: false)
+        }
+    }
+
+    private var day: some View {
+        let entries = dayEntries
         return Card("Hoje", spacing: 0, fill: wide) {
-            if items.isEmpty, loose.isEmpty {
+            if entries.isEmpty {
                 Text("Nada marcado para hoje.").font(.callout).foregroundStyle(TLColor.muted).frame(minHeight: 40)
             }
-            ForEach(items) { item in
-                dayRow(byID[item.id], title: item.title, time: host.habitTime(item.start), past: item.end <= host.now)
-                Hairline()
-            }
-            ForEach(loose) { task in
-                dayRow(task, title: task.title, time: task.dueDate.map { $0 < host.today ? "atrasada" : "" } ?? "", past: false)
+            ForEach(entries) { entry in
+                dayRow(entry.task, title: entry.title, time: entry.time, past: entry.past)
                 Hairline()
             }
             if let text = host.snapshot.briefing(host.today)?.payload.summary {
@@ -220,7 +344,8 @@ public struct HomeView<Host: StudioHost>: View {
         var out: [AttentionItem] = []
         for proposal in studio.proposals {
             out.append(AttentionItem(id: "change:" + proposal.id.uuidString, title: "Revisar mudança de \(proposal.author)", detail: proposal.reason,
-                                     symbol: "plus.forwardslash.minus", color: TLColor.ai, chip: "Mudança") { studio.open(proposal.target) })
+                                     symbol: "plus.forwardslash.minus", color: TLColor.ai, chip: "Mudança",
+                                     action: "Ver diff") { studio.open(proposal.target) })
         }
         for doc in drafts {
             out.append(AttentionItem(id: "draft:" + doc.id, title: doc.title, detail: "Rascunho de \(doc.author)",
@@ -234,11 +359,13 @@ public struct HomeView<Host: StudioHost>: View {
         }
         for task in waiting {
             out.append(AttentionItem(id: "waiting:" + task.id.uuidString, title: task.title, detail: task.agentName ?? "Agente",
-                                     symbol: "hand.raised", color: TLColor.warn, chip: "Aguardando OK") { host.showTask(task.id) })
+                                     symbol: "hand.raised", color: TLColor.warn, chip: "Aguardando OK",
+                                     action: "Concluir", task: task, complete: { host.toggleDone(task) }) { host.showTask(task.id) })
         }
         for task in blocked {
             out.append(AttentionItem(id: "blocked:" + task.id.uuidString, title: task.title, detail: task.blocker ?? "",
-                                     symbol: "exclamationmark.octagon", color: TLColor.bad, chip: "Bloqueado") { host.showTask(task.id) })
+                                     symbol: "exclamationmark.octagon", color: TLColor.bad, chip: "Bloqueado",
+                                     action: "Concluir", task: task, complete: { host.toggleDone(task) }) { host.showTask(task.id) })
         }
         return out
     }
@@ -248,10 +375,11 @@ public struct HomeView<Host: StudioHost>: View {
             if items.isEmpty {
                 Text("Nada esperando você.").font(.callout).foregroundStyle(TLColor.muted).frame(minHeight: 40)
             }
-            ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+            ForEach(Array(items.prefix(allAttention ? items.count : 3).enumerated()), id: \.element.id) { index, item in
                 if index > 0 { Hairline() }
-                AttentionRow(item: item, decide: decide)
+                AttentionRow(item: item, compact: false, decide: decide)
             }
+            if items.count > 3 { moreAttention(items.count) }
         }
     }
 
@@ -301,9 +429,7 @@ public struct HomeView<Host: StudioHost>: View {
 
     private func projectRow(_ pulse: ProjectPulse, color: String?) -> some View {
         let notes = "\(pulse.documents) \(pulse.documents == 1 ? "nota" : "notas")"
-        let state = Text(pulse.mood).font(.caption.weight(.semibold))
-            .foregroundStyle(pulse.waiting > 0 ? TLColor.warn : pulse.blocked > 0 ? TLColor.bad
-                             : pulse.open > 0 ? TLColor.muted : pulse.done > 0 ? TLColor.ok : TLColor.faint)
+        let state = moodText(pulse)
         let dot = Circle().fill(TLColor.project(color ?? "slate")).frame(width: 9, height: 9)
         return Button { studio.run(.project(pulse.name), host: host) } label: {
             Group {
@@ -375,18 +501,25 @@ public struct HomeView<Host: StudioHost>: View {
         }
     }
 
-    private var recent: some View {
-        let notes = studio.docs.filter { $0.folder == .mine || $0.folder == .projects }
+    private var recentNotes: [StudioDoc] {
+        Array(studio.docs.filter { $0.folder == .mine || $0.folder == .projects }
             .sorted { stamp($0) > stamp($1) }
-            .prefix(5)
-        return Card("Notas recentes", spacing: 0, fill: wide) {
-            if notes.isEmpty {
-                Text("Nenhuma nota ainda.").font(.callout).foregroundStyle(TLColor.muted).frame(minHeight: 40)
-            }
-            ForEach(Array(notes.enumerated()), id: \.element.id) { index, doc in
-                if index > 0 { Hairline() }
-                noteRow(doc, symbol: doc.kind.symbol)
-            }
+            .prefix(5))
+    }
+
+    private var recent: some View {
+        Card("Notas recentes", spacing: 0, fill: wide) {
+            noteList(recentNotes, empty: "Nenhuma nota ainda.")
+        }
+    }
+
+    @ViewBuilder private func noteList(_ notes: [StudioDoc], empty: String) -> some View {
+        if notes.isEmpty {
+            Text(empty).font(.callout).foregroundStyle(TLColor.muted).frame(minHeight: 40)
+        }
+        ForEach(Array(notes.enumerated()), id: \.element.id) { index, doc in
+            if index > 0 { Hairline() }
+            noteRow(doc, symbol: doc.kind.symbol)
         }
     }
 
@@ -460,6 +593,14 @@ public struct HomeView<Host: StudioHost>: View {
     }
 }
 
+private struct DayEntry: Identifiable {
+    var id: String
+    var task: TaskItem?
+    var title: String
+    var time: String
+    var past: Bool
+}
+
 /// Uma pendência do Início.
 private struct AttentionItem: Identifiable {
     var id: String
@@ -469,10 +610,14 @@ private struct AttentionItem: Identifiable {
     var color: Color
     var chip: String
     var proposal: AgentProposal?
+    var action: String?
+    var task: TaskItem?
+    var complete: (() -> Void)?
     var open: () -> Void
 
     init(id: String, title: String, detail: String, symbol: String, color: Color, chip: String,
-         proposal: AgentProposal? = nil, open: @escaping () -> Void) {
+         proposal: AgentProposal? = nil, action: String? = nil, task: TaskItem? = nil,
+         complete: (() -> Void)? = nil, open: @escaping () -> Void) {
         self.id = id
         self.title = title
         self.detail = detail
@@ -480,25 +625,43 @@ private struct AttentionItem: Identifiable {
         self.color = color
         self.chip = chip
         self.proposal = proposal
+        self.action = action
+        self.task = task
+        self.complete = complete
         self.open = open
     }
 }
 
-/// Uma linha por item, com selo de estado. Sugestões se aceitam ou descartam ali mesmo.
+/// Uma linha por item. No Mac a ação fica na linha; no iPhone o círculo conclui e a linha abre.
 private struct AttentionRow: View {
     let item: AttentionItem
+    let compact: Bool
     let decide: (AgentProposal, Bool) -> Void
 
     var body: some View {
         HStack(spacing: 8) {
+            if compact, let complete = item.complete {
+                Button(action: complete) {
+                    Image(systemName: "circle").font(.title3).foregroundStyle(TLColor.muted)
+                        .frame(width: 28, height: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Concluir " + item.title)
+            }
             Button(action: item.open) {
                 HStack(spacing: 10) {
-                    Image(systemName: item.symbol).foregroundStyle(item.color).frame(width: 22)
+                    if !compact || item.complete == nil {
+                        Image(systemName: item.symbol).foregroundStyle(item.color).frame(width: compact ? 28 : 22)
+                    }
                     VStack(alignment: .leading, spacing: 1) {
                         Text(item.title).font(.callout.weight(.semibold)).foregroundStyle(TLColor.text).lineLimit(1)
                         if !item.detail.isEmpty { Text(item.detail).font(.caption).foregroundStyle(TLColor.muted).lineLimit(1) }
                     }
                     Spacer(minLength: 0)
+                    if compact, item.proposal == nil {
+                        Text(item.complete == nil ? (item.action ?? item.chip) + " ›" : item.chip)
+                            .font(.caption).foregroundStyle(item.color).fixedSize()
+                    }
                 }
                 .contentShape(Rectangle())
             }
@@ -506,8 +669,13 @@ private struct AttentionRow: View {
             if let proposal = item.proposal {
                 icon("checkmark", "Aceitar", TLColor.ok) { decide(proposal, true) }
                 icon("xmark", "Descartar", TLColor.muted) { decide(proposal, false) }
-            } else {
+            } else if !compact {
                 Chip(item.chip, color: item.color).fixedSize()
+                if let title = item.action {
+                    Button(title, action: item.complete ?? item.open)
+                        .buttonStyle(AeliraButtonStyle(.quiet))
+                        .fixedSize()
+                }
             }
         }
         .padding(.vertical, 4)
