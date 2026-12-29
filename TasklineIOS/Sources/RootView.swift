@@ -3,6 +3,8 @@ import TasklineCore
 
 struct RootView: View {
     @EnvironmentObject private var model: AppModel
+    @ObservedObject var studio: StudioModel
+    @State private var typing = false
 
     var body: some View {
         Group {
@@ -28,29 +30,33 @@ struct RootView: View {
 
     private var main: some View {
         ZStack(alignment: .bottom) {
-            TLColor.bg.ignoresSafeArea()
-            // conteúdo e barra empilhados: a rolagem termina onde a barra começa
             VStack(spacing: 0) {
+                if !(studio.section == .studio && studio.openDoc != nil) { topBar }
                 content
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .contentShape(Rectangle())
                     .clipped()
-                bottomChrome
-                    .zIndex(10) // os toques nas abas nunca passam para o conteúdo
+                // com o teclado aberto a barra sai, para sobrar espaço de escrita
+                if !typing { FloatingBar(studio: studio).zIndex(10) }
             }
-            .ignoresSafeArea(.keyboard, edges: .bottom)
-            DragOverlay()
+            if studio.paletteOpen {
+                PaletteView(studio: studio, host: model)
+                    .background(TLColor.bg.ignoresSafeArea())
+                    .transition(.opacity)
+            }
             ToastView()
             CaptureLayer()
         }
-        .background(screenReader)
+        // redesenha quando o tema ou o vidro mudam
+        .id(studio.stamp)
+        .background(AmbientBackground().ignoresSafeArea().id(studio.stamp))
         .sheet(isPresented: detailShown) {
             if let id = model.inspected {
                 DetailView(taskID: id).id(id)
             }
         }
         .background {
-            Color.clear.sheet(isPresented: $model.showSettings) { SettingsView() }
+            Color.clear.sheet(isPresented: $studio.settingsOpen) { SettingsView(studio: studio) }
         }
         .background {
             Color.clear.sheet(item: meetingShown) { detail in
@@ -59,17 +65,33 @@ struct RootView: View {
                     .presentationDetents([.medium, .large])
             }
         }
-        .sensoryFeedback(.selection, trigger: model.drag?.start)
         .sensoryFeedback(.success, trigger: model.createdCount)
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in typing = true }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in typing = false }
+        .onChange(of: studio.message) { _, text in
+            if !text.isEmpty {
+                model.toast = Toast(text: text)
+                studio.message = ""
+            }
+        }
     }
 
-    private var screenReader: some View {
-        GeometryReader { geo in
-            Color.clear
-                .onAppear { model.screen = geo.size }
-                .onChange(of: geo.size) { _, size in model.screen = size }
+    /// Só o nome e um atalho discreto para os Ajustes.
+    private var topBar: some View {
+        HStack {
+            Text("Aelira").font(.footnote.weight(.heavy)).foregroundStyle(TLColor.muted)
+            Spacer()
+            Button { studio.settingsOpen = true } label: {
+                Image(systemName: "gearshape")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(TLColor.muted)
+                    .frame(width: 44, height: 32)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel("Configurações")
         }
-        .ignoresSafeArea()
+        .padding(.leading, 20)
+        .padding(.trailing, 8)
     }
 
     private var detailShown: Binding<Bool> {
@@ -81,34 +103,135 @@ struct RootView: View {
     }
 
     @ViewBuilder private var content: some View {
-        switch model.tab {
-        case .today: TodayView()
-        case .week: WeekView()
-        case .list: ListsView()
-        case .metrics: MetricsView()
+        switch studio.section {
+        case .home: HomeView(studio: studio, host: model)
+        case .agenda: agenda
+        case .studio: StudioScreen(studio: studio)
+        case .tasks: TasksView(host: model)
+        case .map: MapView(studio: studio, host: model)
         }
     }
 
-    private var hasTray: Bool { model.tab == .today || model.tab == .week }
-
-    /// Bandeja e abas numa peça só, com um fundo e uma borda.
-    @ViewBuilder private var bottomChrome: some View {
-        if !(model.tab == .today && model.showBriefing) {
-            let shape = UnevenRoundedRectangle(topLeadingRadius: 24, topTrailingRadius: 24, style: .continuous)
-            VStack(spacing: 0) {
-                if hasTray {
-                    TrayView()
-                    Rectangle().fill(TLColor.line).frame(height: 1)
-                }
-                TabBar()
-            }
-            .background {
-                shape.fill(TLColor.dock)
-                    .overlay(shape.stroke(TLColor.line))
-                    .shadow(color: .black.opacity(0.18), radius: 10, y: -3)
-                    .ignoresSafeArea(edges: .bottom)
+    private var agenda: some View {
+        VStack(spacing: 0) {
+            PillSegments("Agenda", selection: $studio.agendaTab, options: AgendaTab.allCases, expands: true) { $0.rawValue }
+                .padding(.horizontal, 16)
+                .padding(.top, 4)
+            switch studio.agendaTab {
+            case .today: TodayView()
+            case .week: WeekView(showsMonth: false)
+            case .month: WeekView(showsMonth: true)
+            case .habits:
+                ScrollView { HabitsBoard(host: model).padding(16) }
             }
         }
+    }
+}
+
+/// Estúdio no iPhone: pastas recolhíveis e o documento com o "voltar" do sistema.
+private struct StudioScreen: View {
+    @EnvironmentObject private var model: AppModel
+    @ObservedObject var studio: StudioModel
+
+    private var path: Binding<[String]> {
+        Binding(get: { studio.openDoc.map { [$0] } ?? [] }, set: { studio.openDoc = $0.last })
+    }
+
+    var body: some View {
+        NavigationStack(path: path) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        Text("Estúdio").font(.largeTitle.weight(.heavy))
+                        Spacer()
+                        NewDocMenu(studio: studio, host: model)
+                    }
+                    Button { model.go(.tasks) } label: {
+                        Label("Todas as tarefas", systemImage: "checklist").frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .buttonStyle(AeliraButtonStyle())
+                    FolderTree(studio: studio)
+                }
+                .foregroundStyle(TLColor.text)
+                .padding(16)
+            }
+            .background(TLColor.bg)
+            .navigationTitle("Estúdio")
+            .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(for: String.self) { id in
+                NoteView(studio: studio, host: model, id: id)
+                    .id(id)
+                    .background(TLColor.bg)
+                    .navigationBarTitleDisplayMode(.inline)
+            }
+        }
+    }
+}
+
+/// Barra flutuante: Início, Agenda, Estúdio, Grafo e a busca (o ⌘K do iPhone).
+private struct FloatingBar: View {
+    @EnvironmentObject private var model: AppModel
+    @ObservedObject var studio: StudioModel
+
+    private var badge: Int { model.snapshot.pendingProposals.count + studio.proposals.count }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            HStack(spacing: 2) {
+                item(.home, "Início", "house", badge: badge)
+                item(.agenda, "Agenda", "calendar")
+                item(.studio, "Estúdio", "folder")
+                item(.map, "Grafo", "point.3.connected.trianglepath.dotted")
+            }
+            .padding(6)
+            .glass(30)
+            Button { studio.paletteOpen = true } label: {
+                Image(systemName: "magnifyingglass")
+                    .font(.title3.weight(.bold))
+                    .foregroundStyle(TLColor.ink)
+                    .frame(width: 56, height: 56)
+                    .background(TLColor.butter, in: Circle())
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Buscar ou agir")
+        }
+        .shadow(color: .black.opacity(0.18), radius: 10, y: 3)
+        .padding(.horizontal, 12)
+        .padding(.top, 6)
+        .padding(.bottom, 4)
+        .sensoryFeedback(.selection, trigger: studio.section)
+    }
+
+    private func item(_ section: AeliraSection, _ label: String, _ icon: String, badge: Int = 0) -> some View {
+        let active = studio.section == section
+        return Button {
+            // tocar de novo em Estúdio volta para as pastas
+            if section == .studio && active { studio.openDoc = nil }
+            model.go(section)
+        } label: {
+            VStack(spacing: 2) {
+                Image(systemName: icon)
+                    .font(.body.weight(.semibold))
+                    .overlay(alignment: .topTrailing) {
+                        if badge > 0 {
+                            Text("\(badge)")
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundStyle(TLColor.ink)
+                                .padding(.horizontal, 5)
+                                .background(TLColor.butter, in: Capsule())
+                                .offset(x: 12, y: -6)
+                        }
+                    }
+                Text(label).font(.caption2.weight(.semibold))
+            }
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .foregroundStyle(active ? TLColor.text : TLColor.muted)
+            .background(active ? TLColor.accentSoft : Color.clear, in: Capsule())
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(active ? .isSelected : [])
     }
 }
 

@@ -5,7 +5,7 @@ import TasklineCore
 struct WeekView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @AppStorage("weekShowsMonth") private var showsMonth = false
+    let showsMonth: Bool
 
     private var days: [Day] {
         let monday = Planner.weekStart(model.today)
@@ -14,20 +14,11 @@ struct WeekView: View {
 
     var body: some View {
         if showsMonth {
-            VStack(spacing: 8) {
-                period
-                MonthView(snapshot: model.display, today: model.today, actions: monthActions)
-            }
-            .padding(.bottom, 8)
+            MonthView(snapshot: model.display, today: model.today, actions: monthActions)
+                .padding(.vertical, 8)
         } else {
             week
         }
-    }
-
-    private var period: some View {
-        PillSegments("Período", selection: $showsMonth, options: [false, true], expands: true) { $0 ? "Mês" : "Semana" }
-            .padding(.horizontal, 16)
-            .padding(.top, 8)
     }
 
     private var monthActions: MonthActions {
@@ -47,7 +38,6 @@ struct WeekView: View {
         let done = Set(model.snapshot.tasks.filter { $0.status == .done }.map { "task:" + $0.id.uuidString })
         return ScrollViewReader { proxy in
             VStack(spacing: 8) {
-                period
                 strip(proxy, agendas: agendas)
                 ScreenScroll {
                     LazyVStack(alignment: .leading, spacing: 10) {

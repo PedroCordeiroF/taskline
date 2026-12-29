@@ -6,19 +6,13 @@ struct TaskCard: View {
     @EnvironmentObject private var model: AppModel
     let task: TaskItem
     var forceSimple = false
-    /// Na bandeja não há menu de contexto: o toque longo é da alça de arrastar.
-    var inTray = false
 
     private var living: Bool { model.livingCards && !forceSimple }
     private var color: Color { TLColor.project(model.snapshot.project(task.projectID)?.color) }
     private var items: [ChecklistItem] { model.snapshot.checklist(of: task.id) }
 
     var body: some View {
-        if inTray {
-            card
-        } else {
-            card.contextMenu { TaskActions(task: task) }
-        }
+        card.contextMenu { TaskActions(task: task) }
     }
 
     private var card: some View {
@@ -53,13 +47,6 @@ struct TaskCard: View {
         HStack(spacing: 8) {
             Text(when).font(.caption.weight(.semibold)).lineLimit(1)
             Spacer(minLength: 4)
-            if inTray {
-                Button { model.scheduleNext(task, on: model.tab == .week ? max(model.weekDay, model.today) : model.today) } label: {
-                    Image(systemName: "plus")
-                }
-                .buttonStyle(PillStyle(filled: true, onPastel: true))
-                .accessibilityLabel("Agendar no próximo horário livre")
-            }
             Menu { TaskActions(task: task) } label: {
                 Image(systemName: "ellipsis").frame(width: 32, height: 28).contentShape(Rectangle())
             }

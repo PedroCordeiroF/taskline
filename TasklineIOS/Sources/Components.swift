@@ -8,8 +8,8 @@ enum TLMetrics {
     static let blockRadius: CGFloat = 16
     /// Respiro no fim da rolagem.
     static let bottomSpace: CGFloat = 24
-    /// Altura aproximada da bandeja fechada mais as abas, para o aviso ficar acima.
-    static let chromeHeight: CGFloat = 130
+    /// Altura aproximada da barra flutuante, para o aviso ficar acima.
+    static let chromeHeight: CGFloat = 88
 }
 
 enum Format {
@@ -218,7 +218,6 @@ struct FlowLayout: Layout {
 
 /// Rolagem das telas. A barra fica fora dela, então nada passa por baixo.
 struct ScreenScroll<Content: View>: View {
-    @EnvironmentObject private var model: AppModel
     @ViewBuilder var content: () -> Content
 
     var body: some View {
@@ -226,6 +225,5 @@ struct ScreenScroll<Content: View>: View {
             content()
                 .padding(.bottom, TLMetrics.bottomSpace)
         }
-        .scrollDisabled(model.drag != nil)
     }
 }

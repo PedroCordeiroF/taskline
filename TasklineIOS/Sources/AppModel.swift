@@ -1,9 +1,7 @@
 import SwiftUI
 import TasklineCalendar
 import TasklineCore
-
-enum AppTab: String, CaseIterable { case today, week, list, metrics }
-enum ListTab: String, CaseIterable { case open = "Abertas", proposals = "Propostas", archive = "Arquivo" }
+import UIKit
 
 enum ThemeChoice: String, CaseIterable, Identifiable {
     case system = "Sistema", light = "Claro", dark = "Escuro"
@@ -23,28 +21,15 @@ struct Toast: Identifiable {
     var undo: [Mutation] = []
 }
 
-/// Tarefa sendo arrastada da bandeja.
-struct DragState {
-    var taskID: UUID
-    var title: String
-    var minutes: Int
-    var colorName: String?
-    var location: CGPoint
-    var day: Day
-    var start: Date?
-}
-
 @MainActor
-final class AppModel: ObservableObject, HabitHost {
+final class AppModel: ObservableObject, StudioHost {
+    /// Estúdio (.md) e navegação.
+    let studio = StudioModel()
     /// Sugestões de hábito recusadas neste aparelho.
     @Published var habitDismissed = HabitDismissals.load() {
         didSet { HabitDismissals.save(habitDismissed) }
     }
     @Published var snapshot = Snapshot() { didSet { rebuildDisplay() } }
-    @Published var tab: AppTab = .today
-    @Published var listTab: ListTab = .open
-    @Published var showBriefing = false
-    @Published var showSettings = false
     /// Tela Hábitos, aberta por "Ver todos".
     @Published var showHabits = false
     @Published var inspected: UUID?
@@ -72,8 +57,6 @@ final class AppModel: ObservableObject, HabitHost {
     /// Linha de diagnóstico: tipos de conta e quantidades.
     @Published var calendarSources: String?
     @Published var calendarAccess = CalendarAccess.notDetermined
-    @Published var drag: DragState?
-    @Published var trayOpen = false
     @Published var weekDay = Day(date: Date())
     @Published var createdCount = 0
     /// Calendários desligados neste iPhone. A escolha é local e não sobe.
@@ -86,9 +69,6 @@ final class AppModel: ObservableObject, HabitHost {
     @Published var theme = ThemeChoice(rawValue: UserDefaults.standard.string(forKey: "theme") ?? "") ?? .system {
         didSet { UserDefaults.standard.set(theme.rawValue, forKey: "theme") }
     }
-
-    /// Tamanho da tela, para a régua do arrasto.
-    var screen = CGSize(width: 390, height: 844)
 
     private let folder: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("taskline", isDirectory: true)
@@ -106,7 +86,7 @@ final class AppModel: ObservableObject, HabitHost {
     private var checkEmpty = false
 
     private var configFile: URL { folder.appendingPathComponent("config.json") }
-    private var cacheFile: URL { folder.appendingPathComponent(isDemo ? "demo.json" : "cache.json") }
+    private var cacheFile: URL { folder.appendingPathComponent(isDemo ? "demo-aelira.json" : "cache.json") }
 
     var today: Day { Day(date: now) }
 
@@ -143,6 +123,7 @@ final class AppModel: ObservableObject, HabitHost {
         started = true
         restoreConnection()
         loadCache()
+        studio.configure(demo: isDemo, today: today)
         timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.tick() }
         }
@@ -185,6 +166,7 @@ final class AppModel: ObservableObject, HabitHost {
     func perform(_ mutations: [Mutation]) {
         for mutation in mutations { snapshot.apply(mutation) }
         saveCache()
+        studio.mirror(snapshot.tasks)
         Notifications.schedule(snapshot)
         guard client != nil else { return }
         let previous = chain
@@ -236,6 +218,7 @@ final class AppModel: ObservableObject, HabitHost {
             snapshot = fresh
             runHabitAutoComplete()
             saveCache()
+            studio.mirror(snapshot.tasks)
             needsLogin = false
             status = ""
             let empty = fresh.projects.isEmpty && fresh.tasks.isEmpty
@@ -275,7 +258,8 @@ final class AppModel: ObservableObject, HabitHost {
     }
 
     func openLogin() {
-        showSettings = false
+        studio.settingsOpen = false
+        studio.paletteOpen = false
         showLogin = true
     }
 
@@ -315,6 +299,7 @@ final class AppModel: ObservableObject, HabitHost {
         status = ""
         inspected = nil
         loadCache()
+        studio.configure(demo: false, today: today)
         refresh()
         return nil
     }
@@ -338,6 +323,7 @@ final class AppModel: ObservableObject, HabitHost {
         status = ""
         inspected = nil
         loadCache()
+        studio.configure(demo: true, today: today)
     }
 
     // MARK: calendário (só leitura; o iPhone não envia eventos à nuvem)
@@ -391,13 +377,12 @@ final class AppModel: ObservableObject, HabitHost {
 
     // MARK: ações
 
-    func go(_ tab: AppTab) {
-        self.tab = tab
-        showBriefing = false
-        trayOpen = false
+    func go(_ section: AeliraSection, agenda: AgendaTab? = nil) {
+        studio.section = section
+        if let agenda { studio.agendaTab = agenda }
+        studio.paletteOpen = false
         captureOpen = false
         openedMeeting = nil
-        cancelDrag()
     }
 
     func create(_ result: QuickCapture.Result) {
@@ -477,60 +462,38 @@ final class AppModel: ObservableObject, HabitHost {
                         "status": .string("doing")])
     }
 
-    func turnIntoTask(_ ref: String) {
-        let local = UUID()
-        perform([.taskFromBriefing(date: today, ref: ref, projectID: nil, localTaskID: local),
-                 .patch(.tasks, id: key(local), ["pinned": .bool(true)])])
+    // MARK: Estúdio
+
+    var syncStatus: String { status.isEmpty ? "Sincronizado com o seu Supabase." : status }
+
+    var schemeName: String {
+        get { theme.rawValue }
+        set { theme = ThemeChoice(rawValue: newValue) ?? .system }
     }
 
-    // MARK: arrasto
-
-    var ruler: DayRuler {
-        DayRuler(top: 150, bottom: Double(screen.height) - 170)
+    /// Claro ↔ Escuro. Em "Sistema", parte do que está na tela.
+    func toggleScheme() {
+        let dark = theme.scheme.map { $0 == .dark }
+            ?? (UITraitCollection.current.userInterfaceStyle == .dark)
+        theme = dark ? .light : .dark
     }
 
-    /// Faixa de baixo: soltar ali cancela.
-    var dragCancels: Bool {
-        guard let drag else { return false }
-        return Double(drag.location.y) > ruler.bottom + 20
+    func showTask(_ id: UUID) {
+        studio.paletteOpen = false
+        inspected = id
     }
 
-    var dragDays: [Day] {
-        let first = tab == .week ? max(weekDay, today) : today
-        return (0..<5).map { first.adding(days: $0) }
+    func startNewTask() {
+        studio.paletteOpen = false
+        captureOpen = true
     }
 
-    func beginDrag(_ task: TaskItem, at point: CGPoint) {
-        let day = tab == .week ? max(weekDay, today) : today
-        drag = DragState(taskID: task.id, title: task.title,
-                         minutes: task.durationMin ?? AgendaItem.defaultTaskMinutes,
-                         colorName: snapshot.project(task.projectID)?.color, location: point, day: day)
-    }
-
-    func moveDrag(to point: CGPoint) {
-        guard var state = drag else { return }
-        state.location = point
-        // fileira de dias no topo: passar o dedo troca o dia
-        let days = dragDays
-        if point.y > 70, Double(point.y) < ruler.top - 8, screen.width > 0 {
-            let index = Int(point.x / (screen.width / CGFloat(days.count)))
-            state.day = days[min(max(index, 0), days.count - 1)]
+    func useVelaIcon(_ icon: VelaIcon) {
+        let app = UIApplication.shared
+        guard app.supportsAlternateIcons, app.alternateIconName != icon.asset else { return }
+        app.setAlternateIconName(icon.asset) { [weak self] error in
+            guard error != nil else { return }
+            Task { @MainActor in self?.toast = Toast(text: "O iPhone não deixou trocar o ícone.") }
         }
-        state.start = nil
-        if Double(point.y) >= ruler.top - 8, Double(point.y) <= ruler.bottom + 20 {
-            let free = ruler.free(display.agenda(on: state.day), dayStart: state.day.date())
-            if let minute = ruler.snap(minute: ruler.minute(y: Double(point.y)), duration: state.minutes, free: free) {
-                state.start = state.day.date(minute: minute)
-            }
-        }
-        drag = state
     }
-
-    func endDrag() {
-        guard let state = drag else { return }
-        drag = nil
-        if let start = state.start { schedule(state.taskID, at: start) }
-    }
-
-    func cancelDrag() { drag = nil }
 }

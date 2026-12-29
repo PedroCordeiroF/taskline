@@ -3,17 +3,42 @@ import TasklineCore
 
 struct SettingsView: View {
     @EnvironmentObject private var model: AppModel
+    @ObservedObject var studio: StudioModel
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
-            Form {
-                appearance
-                connection
-                calendarList
-                UpdateSection()
+            List {
+                NavigationLink {
+                    page("Aparência & Temas") {
+                        AppearanceSettings(studio: studio, host: model)
+                        Toggle("Card vivo", isOn: $model.livingCards)
+                    }
+                } label: { Label("Aparência & Temas", systemImage: "paintpalette") }
+                NavigationLink {
+                    Form {
+                        Section { SyncSettings(studio: studio, host: model) }
+                        connection
+                        UpdateSection()
+                    }
+                    .navigationTitle("Sync / GitHub")
+                } label: { Label("Sync / GitHub", systemImage: "arrow.triangle.2.circlepath") }
+                NavigationLink {
+                    page("Agentes & Webhooks") { AgentSettings() }
+                } label: { Label("Agentes & Webhooks", systemImage: "sparkles") }
+                NavigationLink {
+                    Form { calendarList }
+                        .navigationTitle("Calendário")
+                        .onAppear { model.reloadCalendars() }
+                } label: { Label("Calendário", systemImage: "calendar") }
+                NavigationLink {
+                    page("Atalhos") {
+                        Text("Valem no Mac e com teclado externo. No iPhone, a lupa da barra faz o papel do ⌘K.")
+                            .font(.footnote).foregroundStyle(TLColor.muted)
+                        ShortcutSettings()
+                    }
+                } label: { Label("Atalhos", systemImage: "keyboard") }
             }
-            .onAppear { model.reloadCalendars() }
             .navigationTitle("Configurações")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -22,15 +47,17 @@ struct SettingsView: View {
                 }
             }
         }
+        // tema novo redesenha as páginas sem fechar a folha
+        .preferredColorScheme(model.theme.scheme)
     }
 
-    private var appearance: some View {
-        Section("Aparência") {
-            Picker("Tema", selection: $model.theme) {
-                ForEach(ThemeChoice.allCases) { Text($0.rawValue).tag($0) }
-            }
-            Toggle("Card vivo", isOn: $model.livingCards)
+    private func page<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) { content() }
+                .padding(16)
         }
+        .background(TLColor.bg.id(studio.stamp))
+        .navigationTitle(title)
     }
 
     private var connection: some View {
