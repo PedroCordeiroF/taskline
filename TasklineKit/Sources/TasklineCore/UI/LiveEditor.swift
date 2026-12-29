@@ -68,7 +68,7 @@ private enum LiveStyle {
         let faint = PlatformColor(TLColor.faint)
 
         func font(at location: Int) -> PlatformFont {
-            storage.attribute(.font, at: location, effectiveRange: nil) as? PlatformFont ?? text(size)
+            storage.attribute(.font, at: location, effectiveRange: nil) as? PlatformFont ?? LiveStyle.text(size)
         }
         func hide(_ range: NSRange) {
             let editing = active.map { range.location >= $0.location && range.location < NSMaxRange($0) } ?? false
