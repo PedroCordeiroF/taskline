@@ -13,7 +13,10 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - run: bash ./scripts/make_app.sh
+      # o runner é Intel; o make_app.sh compila só arm64 (o app nem abria)
+      - run: |
+          sed -i '' 's/--arch arm64/--arch x86_64/' scripts/make_app.sh
+          bash ./scripts/make_app.sh
       - name: Tela 2x
         run: |
           clang -fobjc-arc -framework Foundation -framework CoreGraphics .github/smoke/hidpi.m -o /tmp/hidpi
@@ -37,7 +40,12 @@ jobs:
               told=1
               sips -c 1600 2480 --cropOffset 200 200 /tmp/full.png --out "/tmp/shots/mac-$name.png" >/dev/null
             fi
-            pgrep -x taskline >/dev/null || echo "::error::app fechou em $name"
+            if ! pgrep -x taskline >/dev/null; then
+              "$PWD/dist/Aelira.app/Contents/MacOS/taskline" -prefersDemo YES > /tmp/app.log 2>&1 &
+              sleep 8
+              echo "::error::app fechou em $name: $(tail -5 /tmp/app.log | tr '\n' ' ')"
+              exit 1
+            fi
           }
           for theme in Claro Escuro; do
             t=$(echo $theme | tr 'A-Z' 'a-z')
