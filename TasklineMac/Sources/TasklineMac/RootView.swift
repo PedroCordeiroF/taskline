@@ -131,7 +131,7 @@ struct RootView: View {
                     Color.black.opacity(0.4).onTapGesture { studio.settingsOpen = false }
                     SettingsView(studio: studio)
                         .frame(width: max(min(640, geo.size.width - 48), 320),
-                               height: max(min(520, geo.size.height - 48), 320))
+                               height: max(min(580, geo.size.height - 48), 320))
                         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(TLColor.edge))
                         .shadow(color: .black.opacity(0.3), radius: 24, y: 10)
@@ -339,7 +339,7 @@ struct Sidebar: View {
 
     @ViewBuilder private var footer: some View {
         if model.isDemo {
-            row("Demo · Usar meus arquivos", "testtube.2", active: false) { model.useMyFiles() }
+            row("Demo · Meus arquivos", "testtube.2", active: false) { model.useMyFiles() }
                 .accessibilityHint("Dados de exemplo, só neste Mac")
         }
         Rectangle().fill(TLColor.line).frame(height: 1).padding(.vertical, 4)

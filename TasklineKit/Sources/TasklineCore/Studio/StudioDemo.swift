@@ -116,7 +116,7 @@ public enum StudioDemo {
             ---
             type: note
             title: Rascunho das notas 1.1
-            author: cos
+            author: assistente
             project: Kuroe
             tags: [release]
             ---

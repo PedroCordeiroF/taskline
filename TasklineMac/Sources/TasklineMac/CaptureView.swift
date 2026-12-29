@@ -46,7 +46,7 @@ struct CaptureView: View {
                 Button("Abrir") { submit(open: true) }
                     .keyboardShortcut(.return, modifiers: .command)
                     .buttonStyle(PillStyle())
-                Button("Criar") { submit(open: false) }.buttonStyle(PillStyle(filled: true))
+                Button("Criar") { submit(open: false) }.buttonStyle(AeliraButtonStyle(.primary))
             }
         }
         .foregroundStyle(TLColor.text)
