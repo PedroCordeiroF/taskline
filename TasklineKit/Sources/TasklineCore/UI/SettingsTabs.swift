@@ -102,13 +102,24 @@ public struct SettingsShell<Page: View>: View {
         ScrollView {
             page(current)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(18)
+                .padding(.vertical, 18)
+                .padding(.horizontal, sideMargin)
                 // redesenha quando o tema muda, sem perder a rolagem
                 .id(studio.stamp)
         }
+        #if os(macOS)
+        // a barra do sistema é uma faixa clara no tema escuro
+        .scrollIndicators(.never)
+        #endif
         // volta ao topo ao trocar de aba
         .id(current)
     }
+
+    #if os(macOS)
+    private var sideMargin: CGFloat { 28 }
+    #else
+    private var sideMargin: CGFloat { 18 }
+    #endif
 
     private func tab(_ item: SettingsPage) -> some View {
         let on = current == item
