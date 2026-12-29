@@ -149,8 +149,12 @@ public struct Card<Content: View>: View {
     private let count: Int?
     private let spacing: CGFloat
     private let content: Content
+    private let fill: Bool
 
-    public init(_ title: String, count: Int? = nil, spacing: CGFloat = 8, @ViewBuilder content: () -> Content) {
+    /// `fill` estica o cartão até a altura do vizinho.
+    public init(_ title: String, count: Int? = nil, spacing: CGFloat = 8, fill: Bool = false,
+                @ViewBuilder content: () -> Content) {
+        self.fill = fill
         self.title = title
         self.count = count
         self.spacing = spacing
@@ -174,7 +178,7 @@ public struct Card<Content: View>: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .foregroundStyle(TLColor.text)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: fill ? .infinity : nil, alignment: .topLeading)
         .glass()
     }
 }

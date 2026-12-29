@@ -1,7 +1,7 @@
 #if canImport(SwiftUI)
 import SwiftUI
 
-/// Início: o dia, o que pede atenção, projetos vivos e notas recentes.
+/// Início: o que pede atenção, o dia, notas recentes e projetos.
 public struct HomeView<Host: StudioHost>: View {
     @ObservedObject private var studio: StudioModel
     @ObservedObject private var host: Host
@@ -17,56 +17,95 @@ public struct HomeView<Host: StudioHost>: View {
     private var waiting: [TaskItem] { tasks.filter { $0.agentState == .awaitingOK } }
     private var blocked: [TaskItem] { tasks.filter { $0.blocker != nil } }
     private var drafts: [StudioDoc] { studio.docs.filter { $0.folder == .outputs } }
-    private var attention: Int {
-        waiting.count + blocked.count + drafts.count + studio.proposals.count + host.snapshot.pendingProposals.count
-    }
 
     @State private var width: CGFloat = 0
-    @State private var deciding: AgentProposal?
+    @State private var showIdle = false
+
+    private var wide: Bool { width >= 720 }
 
     public var body: some View {
+        let attention = attentionItems
         ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                header
-                if width >= 720 {
-                    habits
-                    actions
-                    HStack(alignment: .top, spacing: 12) {
-                        VStack(spacing: 12) { attentionCard; projects; briefing }
-                            .frame(maxWidth: .infinity)
-                        VStack(spacing: 12) { day; favorites; recent }
-                            .frame(width: min(360, width * 0.4))
+            VStack(alignment: .leading, spacing: wide ? 32 : 16) {
+                header(attention: attention.count)
+                if !attention.isEmpty { attentionCard(attention) }
+                habits
+                if wide {
+                    // mesma altura nas duas colunas
+                    HStack(alignment: .top, spacing: 24) {
+                        day
+                        recent
                     }
-                } else {
-                    // no iPhone o que pede atenção vem antes do resto (I07)
-                    attentionCard
-                    habits
-                    actions
-                    day
-                    favorites
+                    .fixedSize(horizontal: false, vertical: true)
                     projects
+                    favorites
+                    briefing
+                } else {
+                    day
+                    projects
+                    favorites
                     recent
                     briefing
                 }
             }
-            .frame(maxWidth: 980)
+            .frame(maxWidth: 960)
             .background(GeometryReader { geo in
                 Color.clear
                     .onAppear { width = geo.size.width }
                     .onChange(of: geo.size.width) { _, new in width = new }
             })
-            .padding(20)
+            .padding(.horizontal, wide ? 24 : 16)
+            .padding(.top, wide ? 40 : 16)
+            .padding(.bottom, 24)
             .padding(.trailing, trailing)
             .frame(maxWidth: .infinity)
         }
-        .confirmationDialog(deciding.map(proposalTitle) ?? "", isPresented: Binding(get: { deciding != nil }, set: { if !$0 { deciding = nil } }),
-                            titleVisibility: .visible, presenting: deciding) { proposal in
-            Button("Aceitar") { decide(proposal, true) }
-            Button("Descartar", role: .destructive) { decide(proposal, false) }
-            Button("Cancelar", role: .cancel) {}
-        } message: { proposal in
-            Text(proposal.reason)
+    }
+
+    // MARK: cabeçalho
+
+    @ViewBuilder private func header(attention: Int) -> some View {
+        if wide {
+            HStack(alignment: .center, spacing: 16) {
+                title(attention)
+                Spacer(minLength: 0)
+                Button("Nova tarefa") { host.startNewTask() }.buttonStyle(AeliraButtonStyle())
+                Button("Nova nota") { studio.newNote(today: host.today) }.buttonStyle(AeliraButtonStyle(.primary))
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 16) {
+                title(attention)
+                HStack(spacing: 8) {
+                    Button { host.startNewTask() } label: { Text("Nova tarefa").frame(maxWidth: .infinity) }
+                        .buttonStyle(AeliraButtonStyle())
+                    Button { studio.newNote(today: host.today) } label: { Text("Nova nota").frame(maxWidth: .infinity) }
+                        .buttonStyle(AeliraButtonStyle(.primary))
+                }
+            }
         }
+    }
+
+    private func title(_ attention: Int) -> some View {
+        let today = todayTasks.count
+        let summary = "\(today) \(today == 1 ? "tarefa" : "tarefas") hoje · "
+            + (attention == 0 ? "nada esperando você" : "\(attention) esperando você")
+        return VStack(alignment: .leading, spacing: 4) {
+            Text(longDate).serifTitle().lineLimit(2).minimumScaleFactor(0.7).reportsTitleOffset()
+            Text(summary).font(.callout).foregroundStyle(TLColor.muted)
+        }
+        .foregroundStyle(TLColor.text)
+    }
+
+    private var longDate: String {
+        format(host.now, "EEEEdMMMM").capitalizedFirst
+    }
+
+    private func format(_ date: Date, _ template: String) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "pt_BR")
+        f.timeZone = .app
+        f.setLocalizedDateFormatFromTemplate(template)
+        return f.string(from: date)
     }
 
     @ViewBuilder private var habits: some View {
@@ -75,97 +114,85 @@ public struct HomeView<Host: StudioHost>: View {
         }
     }
 
+    // MARK: hoje
+
     private var agenda: [AgendaItem] { host.display.agenda(on: host.today) }
 
-    private var freeText: String {
-        let free = IntervalUnion.minutes(IntervalUnion.free(agenda, in: Planner.workday(host.today)))
-        return "\(free / 60)h\(String(format: "%02d", free % 60)) livres"
-    }
-
-    private var header: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(longDate).serifTitle().lineLimit(2).minimumScaleFactor(0.7).reportsTitleOffset()
-                Text("\(attention == 1 ? "1 item pede" : "\(attention) itens pedem") você · \(freeText) · \(tasks.count) \(tasks.count == 1 ? "tarefa aberta" : "tarefas abertas")")
-                    .font(.callout).foregroundStyle(TLColor.muted)
-            }
-            Spacer(minLength: 0)
-            // um só botão de destaque na tela (M09)
-            if width >= 720, let first = attentionItems.first {
-                Button("Revisar o primeiro") { first.open() }.buttonStyle(AeliraButtonStyle(filled: true))
-            }
-        }
-        .foregroundStyle(TLColor.text)
-    }
-
-    private var longDate: String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "pt_BR")
-        f.timeZone = .app
-        f.setLocalizedDateFormatFromTemplate("EEEEdMMMM")
-        let text = f.string(from: host.now)
-        return text.prefix(1).uppercased() + text.dropFirst()
-    }
-
-    private var actions: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 18) {
-                action("Nova nota", "doc.text") { studio.newNote(today: host.today) }
-                action("Nova tarefa", "plus") { host.startNewTask() }
-                action("Diário de hoje", "sun.max") { studio.daily(host: host) }
-                action("Mapa Geral", "point.3.connected.trianglepath.dotted") { studio.section = .map }
-                action("Buscar", "magnifyingglass") { studio.paletteOpen = true }
-            }
-            .padding(.vertical, 4)
-            .padding(.trailing, 36)
-        }
-        // o que passa da borda esmaece, em vez de parecer cortado
-        .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.9),
-                                     .init(color: .clear, location: 1)], startPoint: .leading, endPoint: .trailing))
-    }
-
-    private func action(_ title: String, _ symbol: String, perform: @escaping () -> Void) -> some View {
-        Button(action: perform) {
-            Label(title, systemImage: symbol).font(.callout.weight(.medium)).foregroundStyle(TLColor.text)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
-
-    /// Notas fixadas pelo menu "Fixar no Início".
-    @ViewBuilder private var favorites: some View {
-        let notes = studio.docs.filter { studio.favorites.contains($0.id) }
-        if !notes.isEmpty {
-            Card("Fixados", count: notes.count, spacing: 0) {
-                ForEach(Array(notes.enumerated()), id: \.element.id) { index, doc in
-                    if index > 0 { Hairline() }
-                    row(doc.title, doc.folder.title, symbol: "pin", color: TLColor.accentText) { studio.open(doc.id) }
-                        .contextMenu { Button("Tirar do Início") { studio.toggleFavorite(doc.id) } }
-                }
-            }
+    /// Abertas com prazo vencido ou de hoje, ou com hora marcada hoje.
+    private var todayTasks: [TaskItem] {
+        let start = host.today.date(), end = host.today.adding(days: 1).date()
+        return tasks.filter { task in
+            if let due = task.dueDate, due <= host.today { return true }
+            if let at = task.scheduledAt { return at >= start && at < end }
+            return false
         }
     }
 
     private var day: some View {
         let items = agenda.sorted { $0.start < $1.start }
-        return Card("Hoje") {
-            if items.isEmpty { Text("Nada marcado para hoje.").foregroundStyle(TLColor.muted) }
-            ForEach(items.indices, id: \.self) { i in
-                let past = items[i].end <= host.now
-                HStack(spacing: 10) {
-                    Text(host.habitTime(items[i].start)).font(.caption.monospacedDigit()).foregroundStyle(TLColor.muted)
-                    Capsule().fill(TLColor.accent).frame(width: 3, height: 18)
-                    Text(items[i].title).font(.callout.weight(.semibold)).lineLimit(1).strikethrough(past)
-                        .foregroundStyle(past ? TLColor.muted : TLColor.text)
-                    Spacer(minLength: 0)
-                }
+        let timed = Set(items.map(\.id))
+        let loose = todayTasks.filter { !timed.contains("task:" + $0.id.uuidString) }
+        let byID = Dictionary(host.snapshot.liveTasks.map { ("task:" + $0.id.uuidString, $0) }, uniquingKeysWith: { a, _ in a })
+        return Card("Hoje", spacing: 0, fill: wide) {
+            if items.isEmpty, loose.isEmpty {
+                Text("Nada marcado para hoje.").font(.callout).foregroundStyle(TLColor.muted).frame(minHeight: 40)
+            }
+            ForEach(items) { item in
+                dayRow(byID[item.id], title: item.title, time: host.habitTime(item.start), past: item.end <= host.now)
+                Hairline()
+            }
+            ForEach(loose) { task in
+                dayRow(task, title: task.title, time: task.dueDate.map { $0 < host.today ? "atrasada" : "" } ?? "", past: false)
+                Hairline()
             }
             if let text = host.snapshot.briefing(host.today)?.payload.summary {
-                Text(text).font(.callout).foregroundStyle(TLColor.muted)
+                Text(text).font(.callout).foregroundStyle(TLColor.muted).padding(.vertical, 8)
+                Hairline()
             }
-            Button("Abrir agenda") { studio.section = .agenda }.buttonStyle(AeliraButtonStyle())
+            HStack(spacing: 8) {
+                Image(systemName: "sun.max").foregroundStyle(TLColor.accentText).frame(width: 24)
+                Text("Diário de hoje").font(.callout)
+                Spacer(minLength: 8)
+                Button("Agenda") { studio.section = .agenda }.buttonStyle(AeliraButtonStyle(.quiet))
+                Button("Abrir") { studio.daily(host: host) }.buttonStyle(AeliraButtonStyle(.quiet))
+                    .accessibilityLabel("Abrir o diário de hoje")
+            }
+            .frame(minHeight: 40)
         }
     }
+
+    private func dayRow(_ task: TaskItem?, title: String, time: String, past: Bool) -> some View {
+        let done = task?.status == .done
+        return HStack(spacing: 8) {
+            if let task {
+                Button { host.toggleDone(task) } label: {
+                    Image(systemName: done ? "checkmark.circle.fill" : "circle")
+                        .foregroundStyle(done ? TLColor.ok : TLColor.muted)
+                        .frame(width: 24, height: 32)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel((done ? "Reabrir " : "Concluir ") + title)
+            } else {
+                Image(systemName: "calendar").foregroundStyle(TLColor.faint).frame(width: 24)
+            }
+            Button {
+                if let task { host.showTask(task.id) } else { studio.section = .agenda }
+            } label: {
+                HStack(spacing: 8) {
+                    Text(title).font(.callout.weight(.semibold)).lineLimit(1).strikethrough(done)
+                        .foregroundStyle(past || done ? TLColor.muted : TLColor.text)
+                    Spacer(minLength: 8)
+                    Text(time).font(.caption.monospacedDigit()).foregroundStyle(TLColor.muted)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+        .frame(minHeight: 40)
+    }
+
+    // MARK: atenção
 
     private var attentionItems: [AttentionItem] {
         var out: [AttentionItem] = []
@@ -179,7 +206,9 @@ public struct HomeView<Host: StudioHost>: View {
         }
         for proposal in host.snapshot.pendingProposals {
             out.append(AttentionItem(id: "proposal:" + proposal.id.uuidString, title: proposalTitle(proposal), detail: proposal.reason,
-                                     symbol: "lightbulb", color: TLColor.ai, chip: "Sugestão", proposal: proposal) { deciding = proposal })
+                                     symbol: "lightbulb", color: TLColor.ai, chip: "Sugestão", proposal: proposal) {
+                if let id = proposal.taskID, host.snapshot.task(id) != nil { host.showTask(id) }
+            })
         }
         for task in waiting {
             out.append(AttentionItem(id: "waiting:" + task.id.uuidString, title: task.title, detail: task.agentName ?? "Agente",
@@ -192,10 +221,8 @@ public struct HomeView<Host: StudioHost>: View {
         return out
     }
 
-    private var attentionCard: some View {
-        let items = attentionItems
-        return Card("Atenção agora", count: attention, spacing: 0) {
-            if items.isEmpty { Text("Nada esperando você.").foregroundStyle(TLColor.muted).frame(minHeight: TLShape.row) }
+    private func attentionCard(_ items: [AttentionItem]) -> some View {
+        Card("Atenção", count: items.count, spacing: 0) {
             ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                 if index > 0 { Hairline() }
                 AttentionRow(item: item, decide: decide)
@@ -213,44 +240,111 @@ public struct HomeView<Host: StudioHost>: View {
         host.habitToast(accept ? "Proposta aceita" : "Proposta descartada", undo: [.undoProposal(id: proposal.id)])
     }
 
-    private func row(_ title: String, _ detail: String, symbol: String, color: Color, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 10) {
-                Image(systemName: symbol).foregroundStyle(color).frame(width: 22)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.callout.weight(.semibold)).foregroundStyle(TLColor.text)
-                    Text(detail).font(.caption).foregroundStyle(TLColor.muted)
-                }
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.caption).foregroundStyle(TLColor.faint)
+    // MARK: projetos
+
+    private var projects: some View {
+        // os mesmos da pasta Projetos da barra lateral, menos os concluídos
+        let list = studio.projects.filter { $0.status != .done }
+        let pulses = ProjectPulse.all(projects: list, tasks: host.snapshot.tasks, docs: studio.docs, proposals: studio.proposals)
+        let active = pulses.filter { !$0.isIdle }
+        let idle = pulses.filter(\.isIdle)
+        let colors = Dictionary(list.map { ($0.name, $0.color) }, uniquingKeysWith: { a, _ in a })
+        return Card("Projetos ativos", count: active.count, spacing: 0) {
+            ForEach(Array(active.enumerated()), id: \.element.id) { index, pulse in
+                if index > 0 { Hairline() }
+                projectRow(pulse, color: colors[pulse.name])
             }
-            .frame(minHeight: TLShape.row)
+            if !idle.isEmpty {
+                if !active.isEmpty { Hairline() }
+                Button { showIdle.toggle() } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: showIdle ? "chevron.down" : "chevron.right").font(.caption).frame(width: 9)
+                        Text("Sem atividade (\(idle.count))").font(.callout)
+                        Spacer(minLength: 0)
+                    }
+                    .foregroundStyle(TLColor.muted)
+                    .frame(minHeight: 40)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                if showIdle {
+                    ForEach(idle) { pulse in projectRow(pulse, color: colors[pulse.name]) }
+                }
+            }
+        }
+    }
+
+    private func projectRow(_ pulse: ProjectPulse, color: String?) -> some View {
+        let notes = "\(pulse.documents) \(pulse.documents == 1 ? "nota" : "notas")"
+        let state = Text(pulse.mood).font(.caption.weight(.semibold))
+            .foregroundStyle(pulse.waiting > 0 ? TLColor.warn : pulse.blocked > 0 ? TLColor.bad
+                             : pulse.open > 0 ? TLColor.muted : pulse.done > 0 ? TLColor.ok : TLColor.faint)
+        let dot = Circle().fill(TLColor.project(color ?? "slate")).frame(width: 9, height: 9)
+        return Button { studio.run(.project(pulse.name), host: host) } label: {
+            Group {
+                if wide {
+                    HStack(spacing: 12) {
+                        dot
+                        Text(pulse.name).font(.callout.weight(.semibold)).lineLimit(1)
+                        Spacer(minLength: 8)
+                        progress(pulse).frame(width: 200, alignment: .leading)
+                        Text(notes).font(.caption).foregroundStyle(TLColor.muted).frame(width: 70, alignment: .trailing)
+                        state.frame(width: 120, alignment: .trailing)
+                    }
+                } else {
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(spacing: 8) {
+                            dot
+                            Text(pulse.name).font(.callout.weight(.semibold)).lineLimit(1)
+                            Spacer(minLength: 8)
+                            state
+                        }
+                        HStack(spacing: 8) {
+                            progress(pulse)
+                            Spacer(minLength: 8)
+                            Text(notes).font(.caption).foregroundStyle(TLColor.muted)
+                        }
+                    }
+                    .padding(.vertical, 8)
+                }
+            }
+            .foregroundStyle(TLColor.text)
+            .frame(minHeight: 40)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
 
-    private var projects: some View {
-        // os mesmos da pasta Projetos da barra lateral, menos os concluídos
-        let pulses = ProjectPulse.all(projects: studio.projects.filter { $0.status != .done }, tasks: host.snapshot.tasks,
-                                      docs: studio.docs, proposals: studio.proposals)
-        return Card("Projetos ativos", count: pulses.count) {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 180), alignment: .top)], spacing: 8) {
-                ForEach(pulses) { pulse in
-                    Button { studio.run(.project(pulse.name), host: host) } label: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(pulse.name).font(.callout.weight(.bold)).lineLimit(1)
-                            Text("\(pulse.open) \(pulse.open == 1 ? "aberta" : "abertas") · \(pulse.documents) \(pulse.documents == 1 ? "nota" : "notas")").font(.caption).foregroundStyle(TLColor.muted)
-                            progress(done: pulse.done, open: pulse.open)
-                            Text(pulse.mood).font(.caption.weight(.semibold))
-                                .foregroundStyle(pulse.waiting > 0 ? TLColor.warn : pulse.blocked > 0 ? TLColor.bad : TLColor.ok)
-                        }
-                        .foregroundStyle(TLColor.text)
-                        .padding(10)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(TLColor.card2, in: RoundedRectangle(cornerRadius: 10))
+    /// A barra nunca aparece sem o número; sem tarefas, não há barra.
+    @ViewBuilder private func progress(_ pulse: ProjectPulse) -> some View {
+        let total = pulse.done + pulse.open
+        if total == 0 {
+            Text(pulse.mood == "Sem tarefas" ? "" : "Sem tarefas").font(.caption).foregroundStyle(TLColor.faint)
+        } else {
+            HStack(spacing: 8) {
+                Capsule().fill(TLColor.line)
+                    .frame(width: 110, height: 4)
+                    .overlay(alignment: .leading) {
+                        Capsule().fill(TLColor.accent).frame(width: 110 * CGFloat(pulse.done) / CGFloat(total))
                     }
-                    .buttonStyle(.plain)
+                    .accessibilityHidden(true)
+                Text(wide ? "\(pulse.done) de \(total)" : "\(pulse.done) de \(total) feitas")
+                    .font(.caption.monospacedDigit()).foregroundStyle(TLColor.muted).lineLimit(1)
+            }
+        }
+    }
+
+    // MARK: notas
+
+    /// Notas fixadas pelo menu "Fixar no Início".
+    @ViewBuilder private var favorites: some View {
+        let notes = studio.docs.filter { studio.favorites.contains($0.id) }
+        if !notes.isEmpty {
+            Card("Fixados", count: notes.count, spacing: 0) {
+                ForEach(Array(notes.enumerated()), id: \.element.id) { index, doc in
+                    if index > 0 { Hairline() }
+                    noteRow(doc, symbol: "pin")
+                        .contextMenu { Button("Tirar do Início") { studio.toggleFavorite(doc.id) } }
                 }
             }
         }
@@ -258,28 +352,51 @@ public struct HomeView<Host: StudioHost>: View {
 
     private var recent: some View {
         let notes = studio.docs.filter { $0.folder == .mine || $0.folder == .projects }
-            .sorted { ($0.meta.text("updated") ?? $0.meta.text("created") ?? "") > ($1.meta.text("updated") ?? $1.meta.text("created") ?? "") }
+            .sorted { stamp($0) > stamp($1) }
             .prefix(5)
-        return Card("Notas recentes", spacing: 0) {
+        return Card("Notas recentes", spacing: 0, fill: wide) {
+            if notes.isEmpty {
+                Text("Nenhuma nota ainda.").font(.callout).foregroundStyle(TLColor.muted).frame(minHeight: 40)
+            }
             ForEach(Array(notes.enumerated()), id: \.element.id) { index, doc in
                 if index > 0 { Hairline() }
-                row(doc.title, doc.folder.title, symbol: doc.kind.symbol, color: TLColor.accentText) { studio.open(doc.id) }
+                noteRow(doc, symbol: doc.kind.symbol)
             }
         }
     }
 
-    /// Quanto do projeto já foi feito (M10).
-    private func progress(done: Int, open: Int) -> some View {
-        let total = done + open
-        let fraction = total == 0 ? 0 : CGFloat(done) / CGFloat(total)
-        return Capsule().fill(TLColor.line)
-            .frame(height: 4)
-            .overlay(alignment: .leading) {
-                GeometryReader { geo in Capsule().fill(TLColor.accent).frame(width: geo.size.width * fraction) }
-            }
-            .accessibilityElement()
-            .accessibilityLabel("\(done) de \(total) feitas")
+    private func stamp(_ doc: StudioDoc) -> String {
+        doc.meta.text("updated") ?? doc.meta.text("created") ?? ""
     }
+
+    private func noteRow(_ doc: StudioDoc, symbol: String) -> some View {
+        Button { studio.open(doc.id) } label: {
+            HStack(spacing: 8) {
+                Image(systemName: symbol).foregroundStyle(TLColor.accentText).frame(width: 24)
+                Text(doc.title).font(.callout.weight(.semibold)).foregroundStyle(TLColor.text).lineLimit(1)
+                Spacer(minLength: 8)
+                Text(ago(stamp(doc))).font(.caption).foregroundStyle(TLColor.muted)
+            }
+            .frame(minHeight: 40)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// "hoje", "ontem", "dom" ou "12 de dez.": as notas guardam só o dia.
+    private func ago(_ value: String) -> String {
+        let day = String(value.prefix(10))
+        if day.isEmpty { return "" }
+        if day == host.today.value { return "hoje" }
+        if day == host.today.adding(days: -1).value { return "ontem" }
+        for back in 2...6 where day == host.today.adding(days: -back).value {
+            return format(host.today.adding(days: -back).date(minute: 720), "EEE")
+        }
+        let parts = day.split(separator: "-")
+        return parts.count == 3 ? "\(parts[2])/\(parts[1])" : day
+    }
+
+    // MARK: briefing
 
     /// Pendências e notícias do briefing da manhã.
     @ViewBuilder private var briefing: some View {
@@ -342,11 +459,10 @@ private struct AttentionItem: Identifiable {
     }
 }
 
-/// Uma linha por item, com selo de estado. No Mac, aceitar e descartar aparecem ao passar o mouse.
+/// Uma linha por item, com selo de estado. Sugestões se aceitam ou descartam ali mesmo.
 private struct AttentionRow: View {
     let item: AttentionItem
     let decide: (AgentProposal, Bool) -> Void
-    @State private var hover = false
 
     var body: some View {
         HStack(spacing: 8) {
@@ -362,7 +478,7 @@ private struct AttentionRow: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            if hover, let proposal = item.proposal {
+            if let proposal = item.proposal {
                 icon("checkmark", "Aceitar", TLColor.ok) { decide(proposal, true) }
                 icon("xmark", "Descartar", TLColor.muted) { decide(proposal, false) }
             } else {
@@ -371,7 +487,6 @@ private struct AttentionRow: View {
         }
         .padding(.vertical, 4)
         .frame(minHeight: TLShape.row)
-        .onHover { hover = $0 }
     }
 
     private func icon(_ symbol: String, _ title: String, _ color: Color, action: @escaping () -> Void) -> some View {
@@ -495,5 +610,8 @@ public struct TasksView<Host: StudioHost>: View {
         if task.status == .done || task.status == .canceled { fields["status"] = .string("todo") }
         host.perform([.patch(.tasks, id: task.id.uuidString.lowercased(), fields)])
     }
+}
+private extension String {
+    var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
 }
 #endif

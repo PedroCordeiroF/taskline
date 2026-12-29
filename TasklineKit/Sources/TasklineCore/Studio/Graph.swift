@@ -132,8 +132,11 @@ public struct ProjectPulse: Identifiable, Equatable, Sendable {
     public var mood: String {
         if waiting > 0 { return "Esperando você" }
         if blocked > 0 { return "Travado" }
-        return open > 0 ? "Em andamento" : "Parado"
+        if open > 0 { return "Em andamento" }
+        return done > 0 ? "Concluído" : "Sem tarefas"
     }
+    /// Sem tarefas, sem notas e nada esperando: fica recolhido no fim do Início.
+    public var isIdle: Bool { open + done + documents + waiting == 0 }
 }
 
 extension TaskItem {
