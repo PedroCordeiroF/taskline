@@ -148,7 +148,7 @@ struct ConnectionsList<Host: StudioHost>: View {
     let id: String
 
     var body: some View {
-        let graph = StudioGraph(docs: studio.docs, projects: host.snapshot.projects, tasks: host.snapshot.tasks)
+        let graph = StudioGraph(docs: studio.docs, projects: studio.projects, tasks: host.snapshot.tasks)
         let out = graph.edges.filter { $0.from == id }.compactMap { graph.node($0.to) }
         let back = graph.edges.filter { $0.to == id }.compactMap { graph.node($0.from) }
         VStack(alignment: .leading, spacing: 8) {
