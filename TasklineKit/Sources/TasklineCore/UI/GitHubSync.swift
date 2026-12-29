@@ -41,6 +41,19 @@ public final class GitHubSync: ObservableObject {
     /// Código para digitar no GitHub enquanto a entrada por código espera.
     @Published public private(set) var deviceCode: DeviceFlow.Code?
 
+    /// O Chaveiro não guardou ou não devolveu o token.
+    @Published public private(set) var keyWarning: String?
+
+    private static func keyFailure(_ what: String, _ status: Int32) -> String {
+        var text = "\(what): \(TokenStore.describe(status)). "
+        #if os(macOS)
+        text += "Se o macOS perguntar, escolha Permitir Sempre. Outra opção é o endereço do 1Password (op://…)."
+        #else
+        text += "Cole o token de novo; o preenchimento automático de senhas também serve."
+        #endif
+        return text
+    }
+
     /// Chamado quando chegaram mudanças de outro aparelho.
     public var onPulled: (() -> Void)?
 
@@ -74,7 +87,11 @@ public final class GitHubSync: ObservableObject {
     public func attach(root: URL?) {
         self.root = root
         waiting?.cancel()
-        if token == nil, UserDefaults.standard.bool(forKey: Self.rememberKey) { token = TokenStore.load() }
+        if token == nil, UserDefaults.standard.bool(forKey: Self.rememberKey) {
+            let saved = TokenStore.load()
+            token = saved.token
+            keyWarning = saved.token == nil ? Self.keyFailure("Não consegui ler o token no Chaveiro", saved.status) : nil
+        }
         rebuild()
         Task { await syncNow() }
     }
@@ -111,8 +128,12 @@ public final class GitHubSync: ObservableObject {
         repo = ref.description
         UserDefaults.standard.set(ref.description, forKey: Self.repoKey)
         UserDefaults.standard.set(remember, forKey: Self.rememberKey)
+        keyWarning = nil
         if remember {
-            if !TokenStore.save(secret) { UserDefaults.standard.set(false, forKey: Self.rememberKey) }
+            let status = TokenStore.save(secret)
+            if status != 0 {
+                keyWarning = Self.keyFailure("Conectado, mas o Chaveiro não guardou o token: ele vale só até fechar o app", status)
+            }
         } else {
             TokenStore.clear()
         }
@@ -174,6 +195,7 @@ public final class GitHubSync: ObservableObject {
         for key in [Self.repoKey, Self.rememberKey, Self.referenceKey] { UserDefaults.standard.removeObject(forKey: key) }
         token = nil
         repo = nil
+        keyWarning = nil
         conflicts = []
         rebuild()
     }
@@ -255,7 +277,7 @@ public struct GitHubConnectView: View {
     @State private var repo = ""
     @State private var token = ""
     @State private var reference = ""
-    @State private var remember = false
+    @State private var remember = true
     @State private var error: String?
     @State private var busy = false
     @Environment(\.openURL) private var openURL

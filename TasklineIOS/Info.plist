@@ -13,6 +13,8 @@
   <key>UILaunchScreen</key><dict/>
   <key>UISupportedInterfaceOrientations</key>
   <array><string>UIInterfaceOrientationPortrait</string></array>
+  <key>NSCalendarsUsageDescription</key>
+  <string>O Kuroe mostra suas reuniões no dia. Local, link e notas ficam só neste iPhone.</string>
   <key>NSCalendarsFullAccessUsageDescription</key>
   <string>O Kuroe mostra suas reuniões no dia. Local, link e notas ficam só neste iPhone.</string>
 </dict></plist>

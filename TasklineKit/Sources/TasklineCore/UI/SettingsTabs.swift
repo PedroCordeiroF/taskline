@@ -334,6 +334,9 @@ private struct GitHubSection: View {
     var body: some View {
         SettingGroup("GitHub") {
             VStack(alignment: .leading, spacing: 10) {
+                if let warning = sync.keyWarning {
+                    Text(warning).font(.callout).foregroundStyle(TLColor.warn).textSelection(.enabled)
+                }
                 if let repo = sync.repo, !sync.needsToken {
                     Text(repo).font(.headline)
                     if case .failed(let message) = sync.status {

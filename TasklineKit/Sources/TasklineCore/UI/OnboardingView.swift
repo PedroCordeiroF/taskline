@@ -1,5 +1,8 @@
 #if canImport(SwiftUI)
 import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
 
 /// Primeiro acesso em 3 passos: onde guardar, aparência e calendário.
 public struct OnboardingView<Host: StudioHost>: View {
@@ -7,18 +10,21 @@ public struct OnboardingView<Host: StudioHost>: View {
 
     @ObservedObject private var studio: StudioModel
     @ObservedObject private var host: Host
-    private let calendarStatus: String
+    private let calendarAccess: CalendarAccess
+    private let calendarError: String?
     private let allowCalendar: () -> Void
     private let close: () -> Void
     @State private var step = UserDefaults.standard.integer(forKey: "smokeStep")
     @State private var github = false
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.openURL) private var openURL
 
-    public init(studio: StudioModel, host: Host, calendarStatus: String, allowCalendar: @escaping () -> Void,
+    public init(studio: StudioModel, host: Host, calendarAccess: CalendarAccess, calendarError: String?, allowCalendar: @escaping () -> Void,
                 close: @escaping () -> Void) {
         self.studio = studio
         self.host = host
-        self.calendarStatus = calendarStatus
+        self.calendarAccess = calendarAccess
+        self.calendarError = calendarError
         self.allowCalendar = allowCalendar
         self.close = close
     }
@@ -192,10 +198,23 @@ public struct OnboardingView<Host: StudioHost>: View {
         Text("Quer ver suas reuniões?").font(.title2.weight(.bold))
         Text("Opcional. O app lê os calendários deste aparelho para montar o seu dia.").foregroundStyle(TLColor.muted)
         SettingGroup("Calendário") {
-            SettingRow("Permissão", detail: calendarStatus, divider: false) {
-                Button("Permitir acesso", action: allowCalendar).buttonStyle(AeliraButtonStyle())
+            SettingRow("Permissão", detail: calendarAccess.title, divider: false) {
+                if calendarAccess == .notDetermined {
+                    Button("Permitir acesso", action: allowCalendar).buttonStyle(AeliraButtonStyle())
+                } else if !calendarAccess.canRead {
+                    Button("Abrir Ajustes") {
+                        #if os(iOS)
+                        let address = UIApplication.openSettingsURLString
+                        #else
+                        let address = "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars"
+                        #endif
+                        if let url = URL(string: address) { openURL(url) }
+                    }
+                    .buttonStyle(AeliraButtonStyle())
+                }
             }
         }
+        if let calendarError { Text(calendarError).font(.callout).foregroundStyle(TLColor.warn) }
     }
 }
 #endif

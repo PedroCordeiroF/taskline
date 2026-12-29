@@ -53,6 +53,7 @@ final class AppModel: ObservableObject, StudioHost {
     /// Linha de diagnóstico: tipos de conta e quantidades.
     @Published var calendarSources: String?
     @Published var calendarAccess = CalendarAccess.notDetermined
+    @Published var calendarError: String?
     @Published var weekDay = Day(date: Date())
     @Published var createdCount = 0
     /// Calendários desligados neste iPhone. A escolha é local e não sobe.
@@ -203,8 +204,14 @@ final class AppModel: ObservableObject, StudioHost {
     // MARK: calendário (só leitura; o iPhone não envia eventos à nuvem)
 
     private func setUpCalendar() async {
-        let granted = (try? await calendar.requestAccess()) ?? false
-        calendarDenied = !granted
+        calendarError = nil
+        do {
+            let granted = try await calendar.requestAccess()
+            calendarDenied = !granted
+        } catch {
+            calendarDenied = true
+            calendarError = "Não consegui pedir acesso ao calendário: \(error.localizedDescription)"
+        }
         calendar.onChange { [weak self] in Task { await self?.loadCalendars() } }
         calendar.refreshSources()
         await loadCalendars()

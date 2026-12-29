@@ -51,6 +51,7 @@ final class AppModel: ObservableObject, StudioHost {
     /// Linha de diagnóstico: tipos de conta e quantidades.
     @Published var calendarSources: String?
     @Published var calendarAccess = CalendarAccess.notDetermined
+    @Published var calendarError: String?
     @Published var livingCards = UserDefaults.standard.object(forKey: "livingCards") as? Bool ?? true {
         didSet { UserDefaults.standard.set(livingCards, forKey: "livingCards") }
     }
@@ -202,8 +203,14 @@ final class AppModel: ObservableObject, StudioHost {
     // MARK: calendário
 
     private func setUpCalendar() async {
-        let granted = (try? await calendar.requestAccess()) ?? false
-        calendarDenied = !granted
+        calendarError = nil
+        do {
+            let granted = try await calendar.requestAccess()
+            calendarDenied = !granted
+        } catch {
+            calendarDenied = true
+            calendarError = "Não consegui pedir acesso ao calendário: \(error.localizedDescription)"
+        }
         calendar.onChange { [weak self] in Task { await self?.loadCalendars() } }
         calendar.refreshSources()
         await loadCalendars()
