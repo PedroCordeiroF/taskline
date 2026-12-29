@@ -2,6 +2,14 @@
 import SwiftUI
 
 /// Início: o dia, o que pede atenção, projetos vivos e notas recentes.
+struct SmokeScroll<Content: View>: View {
+    @ViewBuilder let content: Content
+    var body: some View {
+        ScrollView { content }
+            .defaultScrollAnchor(UserDefaults.standard.bool(forKey: "smokeScroll") ? .bottom : .top)
+    }
+}
+
 public struct HomeView<Host: StudioHost>: View {
     @ObservedObject private var studio: StudioModel
     @ObservedObject private var host: Host
@@ -25,7 +33,7 @@ public struct HomeView<Host: StudioHost>: View {
     @State private var deciding: AgentProposal?
 
     public var body: some View {
-        ScrollView {
+        SmokeScroll {
             VStack(alignment: .leading, spacing: 12) {
                 header
                 if width >= 720 {

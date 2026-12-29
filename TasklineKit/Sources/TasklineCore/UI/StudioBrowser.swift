@@ -480,7 +480,7 @@ public struct PaletteView<Host: StudioHost>: View {
         #else
         .background(TLColor.bg)
         #endif
-        .onAppear { focused = true }
+        .onAppear { focused = true; query = UserDefaults.standard.string(forKey: "smokeQuery") ?? query }
     }
 
     private var quickCards: some View {

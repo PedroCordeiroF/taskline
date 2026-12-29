@@ -10,7 +10,7 @@ public struct OnboardingView<Host: StudioHost>: View {
     private let calendarStatus: String
     private let allowCalendar: () -> Void
     private let close: () -> Void
-    @State private var step = 0
+    @State private var step = UserDefaults.standard.integer(forKey: "smokeStep")
     @State private var github = false
     @Environment(\.colorScheme) private var scheme
 

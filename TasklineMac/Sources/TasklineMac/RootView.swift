@@ -438,6 +438,15 @@ private struct MergedTitlebar: NSViewRepresentable {
             window.titleVisibility = .hidden
             window.titlebarSeparatorStyle = .none
             window.styleMask.insert(.fullSizeContentView)
+            if UserDefaults.standard.bool(forKey: "smokeWindow") {
+                for delay in [1.0, 4.0] {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                        guard let screen = NSScreen.screens.first else { return }
+                        window.setFrame(NSRect(x: 100, y: screen.frame.maxY - 900, width: 1240, height: 800), display: true)
+                        NSApp.activate(ignoringOtherApps: true)
+                    }
+                }
+            }
         }
     }
 

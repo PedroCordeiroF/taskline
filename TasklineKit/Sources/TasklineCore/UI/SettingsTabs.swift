@@ -106,6 +106,7 @@ public struct SettingsShell<Page: View>: View {
                 // redesenha quando o tema muda, sem perder a rolagem
                 .id(studio.stamp)
         }
+        .defaultScrollAnchor(UserDefaults.standard.bool(forKey: "smokeAdvanced") ? .bottom : .top)
         // volta ao topo ao trocar de aba
         .id(current)
     }
@@ -373,7 +374,7 @@ public struct AdvancedSection<Content: View>: View {
     private let content: Content
 
     public init(open: Bool = false, @ViewBuilder content: () -> Content) {
-        _open = State(initialValue: open)
+        _open = State(initialValue: open || UserDefaults.standard.bool(forKey: "smokeAdvanced"))
         self.content = content()
     }
 

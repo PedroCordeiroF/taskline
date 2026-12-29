@@ -1,0 +1,84 @@
+name: Fumaca
+on:
+  push:
+    branches: [tmp/tl13-shots]
+permissions:
+  contents: write
+jobs:
+  mac:
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash ./scripts/make_app.sh
+      - name: Tela 2x
+        run: |
+          clang -fobjc-arc -framework Foundation -framework CoreGraphics .github/smoke/hidpi.m -o /tmp/hidpi
+          nohup /tmp/hidpi > /tmp/hidpi.log 2>&1 &
+          sleep 10
+          echo "::notice title=tela::$(cat /tmp/hidpi.log)"
+          swift .github/smoke/wallpaper.swift
+      - name: Capturas Mac
+        run: |
+          . .github/smoke/list.sh
+          mkdir -p /tmp/shots
+          shot() {
+            name=$1; shift
+            pkill -x taskline || true; sleep 1
+            open -n dist/Aelira.app --args -prefersDemo YES -aelira.onboarded YES -smokeWindow YES -sidebarCollapsed NO "$@"
+            sleep 11
+            screencapture -x -R100,100,1240,800 "/tmp/shots/mac-$name.png"
+            pgrep -x taskline >/dev/null || echo "::error::app fechou em $name"
+          }
+          for theme in Claro Escuro; do
+            t=$(echo $theme | tr 'A-Z' 'a-z')
+            { common_shots; echo "inicio-barra-recolhida|-sidebarCollapsed YES"; } | while IFS='|' read -r name args; do
+              shot "$name-$t" $args -theme $theme
+            done
+          done
+          echo "::notice title=mac::$(ls /tmp/shots | wc -l) capturas, $(sips -g pixelWidth /tmp/shots/mac-inicio-claro.png | tail -1)"
+      - name: Publicar
+        if: always()
+        run: bash .github/smoke/publish.sh tmp/tl13-png-mac
+  ios:
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: command -v xcodegen || brew install xcodegen
+      - run: cd TasklineIOS && xcodegen generate
+      - run: xcodebuild -project TasklineIOS/TasklineIOS.xcodeproj -scheme TasklineIOS -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build -quiet
+      - name: Simulador
+        run: |
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+          id=$(xcrun simctl list devices available | grep -E "iPhone 1[567]" | head -1 | grep -oE "[0-9A-F-]{36}")
+          xcrun simctl boot "$id"; xcrun simctl bootstatus "$id" -b
+          xcrun simctl status_bar booted override --time 9:41 --batteryState charged --batteryLevel 100
+          xcrun simctl install booted build/Build/Products/Debug-iphonesimulator/TasklineIOS.app
+          sleep 30
+      - name: Capturas iPhone
+        run: |
+          . .github/smoke/list.sh
+          mkdir -p /tmp/shots
+          shot() {
+            name=$1; shift
+            xcrun simctl terminate booted app.taskline.ios >/dev/null 2>&1 || true
+            xcrun simctl launch booted app.taskline.ios -prefersDemo YES -aelira.onboarded YES "$@" >/dev/null
+            sleep 11
+            xcrun simctl io booted screenshot "/tmp/shots/iphone-$name.png"
+            xcrun simctl spawn booted launchctl list | grep -q taskline || echo "::error::app fechou em $name"
+          }
+          for theme in Claro Escuro; do
+            t=$(echo $theme | tr 'A-Z' 'a-z')
+            xcrun simctl ui booted appearance $([ $theme = Claro ] && echo light || echo dark)
+            { common_shots
+              echo "inicio-rolado|-smokeExpand YES -smokeScroll YES"
+              echo "estudio|-smokeSection studio -smokeExpand YES"
+              echo "editor-teclado|-smokeDoc projects/aelira/notas-de-versao.md -smokeKeyboard YES"; } | while IFS='|' read -r name args; do
+              shot "$name-$t" $args -theme $theme
+            done
+          done
+          echo "::notice title=ios::$(ls /tmp/shots | wc -l) capturas"
+      - name: Publicar
+        if: always()
+        run: bash .github/smoke/publish.sh tmp/tl13-png-ios

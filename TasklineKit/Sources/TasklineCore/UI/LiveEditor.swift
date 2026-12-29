@@ -393,6 +393,9 @@ extension LiveEditor: UIViewRepresentable {
         tap.delegate = context.coordinator
         view.addGestureRecognizer(tap)
         context.coordinator.restyle(view)
+        if UserDefaults.standard.bool(forKey: "smokeKeyboard") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { view.becomeFirstResponder() }
+        }
         return view
     }
 
