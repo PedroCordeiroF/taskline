@@ -26,13 +26,20 @@ public struct Vault: Sendable {
 
     public func read(_ path: String) -> StudioDoc? { source(path).map { StudioDoc(path: path, source: $0) } }
 
+    /// Notas do Estúdio. O `_project.md` fica de fora: ele é a ficha do projeto, lida por `projects()`.
     public func docs() -> [StudioDoc] {
+        let names = Dictionary(projects().map { (String($0.folder.dropFirst("projects/".count)), $0.project.name) },
+                               uniquingKeysWith: { a, _ in a })
         var out: [StudioDoc] = []
         for folder in StudioFolder.allCases {
             let base = root.appendingPathComponent(folder.rawValue)
             guard let walk = fm.enumerator(atPath: base.path) else { continue }
             for case let name as String in walk where name.hasSuffix(".md") {
-                if let doc = read(folder.rawValue + "/" + name) { out.append(doc) }
+                if (name as NSString).lastPathComponent == ProjectFile.name { continue }
+                if var doc = read(folder.rawValue + "/" + name) {
+                    if folder == .projects { doc.projectName = doc.group.flatMap { names[$0] } }
+                    out.append(doc)
+                }
             }
         }
         return out.sorted { $0.id < $1.id }
@@ -183,6 +190,7 @@ public struct Vault: Sendable {
     public func removeFolder(_ path: String, now: Date = Date()) throws {
         guard path.split(separator: "/").count > 1 else { throw VaultError.badPath }
         for doc in docs() where doc.id.hasPrefix(path + "/") { try remove(doc.id, now: now) }
+        if source(ProjectFile.path(path)) != nil { try remove(ProjectFile.path(path), now: now) }
         try fm.removeItem(at: try url(path))
     }
 

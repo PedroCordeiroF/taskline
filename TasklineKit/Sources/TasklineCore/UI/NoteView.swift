@@ -329,7 +329,7 @@ public struct MarkdownBody<Host: StudioHost>: View {
             }
             .glass(10)
         case .tasks(let board):
-            let linked = StudioCollection.tasks(of: [doc], projects: host.snapshot.projects, tasks: host.snapshot.liveTasks)
+            let linked = StudioCollection.tasks(of: [doc], projects: studio.projects, tasks: host.snapshot.liveTasks)
             if linked.isEmpty {
                 Text("Nenhuma tarefa ligada a esta nota ou ao projeto dela.").font(.callout).foregroundStyle(TLColor.muted)
             } else if board {

@@ -2,15 +2,17 @@ import Foundation
 
 /// Dados inventados para usar e testar as telas sem servidor.
 public enum Demo {
+    static func demoID(_ n: Int) -> UUID { UUID(uuidString: String(format: "00000000-0000-4000-8000-%012d", n))! }
+
     public static func snapshot(today: Day = Day(date: Date())) -> Snapshot {
         var s = Snapshot()
-        let site = Project(name: "Site novo", color: "blue")
-        let product = Project(name: "Produto Aurora", color: "lilac")
-        let home = Project(name: "Casa", color: "mint")
-        let sales = Project(name: "Vendas", color: "peach")
-        let support = Project(name: "Atendimento", color: "coral")
-        let study = Project(name: "Estudos", color: "slate")
-        let app = Project(name: "Aelira", color: "aqua")
+        let site = Project(id: demoID(1), name: "Site novo", color: "blue")
+        let product = Project(id: demoID(2), name: "Produto Aurora", color: "lilac")
+        let home = Project(id: demoID(3), name: "Casa", color: "mint")
+        let sales = Project(id: demoID(4), name: "Vendas", color: "peach")
+        let support = Project(id: demoID(5), name: "Atendimento", color: "coral")
+        let study = Project(id: demoID(6), name: "Estudos", color: "slate")
+        let app = Project(id: demoID(7), name: "Aelira", color: "aqua")
         s.projects = [app, site, product, home, sales, support, study]
 
         func task(_ title: String, _ project: Project?, priority: Priority = .medium, due: Int? = nil,

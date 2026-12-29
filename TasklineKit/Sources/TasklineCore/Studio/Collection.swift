@@ -8,13 +8,16 @@ public enum StudioCollection {
     }
 
     /// Tarefas citadas nesses documentos ou dos projetos deles. `folder` cobre um projeto ainda sem notas.
-    public static func tasks(of docs: [StudioDoc], folder: String? = nil, projects: [Project], tasks: [TaskItem]) -> [TaskItem] {
+    public static func tasks(of docs: [StudioDoc], folder: String? = nil, projects: [Project], tasks: [TaskItem],
+                             folderProject: Project? = nil) -> [TaskItem] {
         let refs = Set(docs.flatMap { Markdown.taskLinks($0.body).map(\.slug) })
         var names = Set(docs.compactMap(\.project).map(StudioDoc.slug))
         if let parts = folder?.split(separator: "/"), parts.count > 1, parts[0] == "projects" {
+            // o nome do projeto pode não ser igual ao da pasta; o nome das notas já resolve
             names.insert(StudioDoc.slug(String(parts[1])))
         }
-        let ids = Set(projects.filter { names.contains(StudioDoc.slug($0.name)) }.map(\.id))
+        var ids = Set(projects.filter { names.contains(StudioDoc.slug($0.name)) }.map(\.id))
+        if let folderProject { ids.insert(folderProject.id) }
         return tasks.filter { task in
             task.externalRef.map(refs.contains) == true || task.projectID.map(ids.contains) == true
         }

@@ -126,6 +126,7 @@ final class AppModel: ObservableObject, StudioHost {
         restoreConnection()
         loadCache()
         studio.configure(demo: isDemo, today: today)
+        studio.sync(snapshot, demo: isDemo)
         applyVelaIcon(studio.icon)
         registerHotKey()
         installKeyMonitor()
@@ -168,7 +169,7 @@ final class AppModel: ObservableObject, StudioHost {
     func perform(_ mutations: [Mutation]) {
         for mutation in mutations { snapshot.apply(mutation) }
         saveCache()
-        studio.mirror(snapshot.tasks)
+        studio.sync(snapshot, demo: isDemo)
         Notifications.schedule(snapshot)
         // banco sem a parte de Hábitos: eles ficam só no aparelho e não vão para a fila
         var outgoing = mutations
@@ -229,7 +230,7 @@ final class AppModel: ObservableObject, StudioHost {
             snapshot = fresh
             runHabitAutoComplete()
             saveCache()
-            studio.mirror(snapshot.tasks)
+            studio.sync(snapshot, demo: isDemo)
             needsLogin = false
             status = ""
             let empty = fresh.projects.isEmpty && fresh.tasks.isEmpty
@@ -309,6 +310,7 @@ final class AppModel: ObservableObject, StudioHost {
         inspected = nil
         loadCache()
         studio.configure(demo: false, today: today)
+        studio.sync(snapshot, demo: isDemo)
         refresh()
         return nil
     }
@@ -333,6 +335,7 @@ final class AppModel: ObservableObject, StudioHost {
         inspected = nil
         loadCache()
         studio.configure(demo: true, today: today)
+        studio.sync(snapshot, demo: isDemo)
     }
 
     // MARK: calendário

@@ -50,7 +50,8 @@ public struct FolderTree<Host: StudioHost>: View {
         var out = studio.docs.filter { $0.directory == path }.map { Line(id: $0.id, depth: depth, doc: $0) }
         let inside = Set(studio.folders + studio.docs.map(\.directory))
             .filter { $0.hasPrefix(path + "/") && !$0.dropFirst(path.count + 1).contains("/") }
-        for child in inside.sorted() {
+        let visible = inside.filter { studio.project(folder: $0)?.project.archivedAt == nil }
+        for child in visible.sorted(by: { StudioDoc.slug(studio.folderTitle($0)) < StudioDoc.slug(studio.folderTitle($1)) }) {
             out.append(Line(id: child + "/", depth: depth, folder: child))
             out += lines(child, depth: depth + 1)
         }
@@ -90,7 +91,7 @@ public struct FolderTree<Host: StudioHost>: View {
 
     private var namingTitle: String {
         switch naming {
-        case .newFolder: return "Nova subpasta"
+        case .newFolder(let parent): return parent == "projects" ? "Novo projeto" : "Nova subpasta"
         case .renameFolder: return "Renomear pasta"
         default: return "Renomear nota"
         }
@@ -100,7 +101,7 @@ public struct FolderTree<Host: StudioHost>: View {
         switch deleting {
         case .deleteFolder(let path):
             let count = studio.docs.filter { $0.id.hasPrefix(path + "/") }.count
-            return "Excluir a pasta \"\(leaf(path))\" e \(count) nota(s)?"
+            return "Excluir a pasta \"\(studio.folderTitle(path))\" e \(count) nota(s)?"
         case .deleteNote(let doc): return "Excluir a nota \"\(doc.title)\"?"
         default: return "Excluir?"
         }
@@ -114,7 +115,14 @@ public struct FolderTree<Host: StudioHost>: View {
     private func confirmName() {
         switch naming {
         case .newFolder(let parent): studio.newFolder(in: parent, name: name)
-        case .renameFolder(let path): studio.renameFolder(path, to: name)
+        case .renameFolder(let path):
+            let before = studio.project(folder: path)
+            studio.renameFolder(path, to: name)
+            // o banco continua valendo para as tarefas: leva o nome novo também para lá
+            if let before, let after = studio.project(folder: path)?.project.name, after != before.project.name,
+               host.snapshot.project(before.id) != nil {
+                host.perform([.patch(.projects, id: before.id.uuidString.lowercased(), ["name": .string(after)])])
+            }
         case .renameNote(let doc): studio.rename(doc.id, to: name)
         default: break
         }
@@ -171,7 +179,7 @@ public struct FolderTree<Host: StudioHost>: View {
             }
             Button { studio.show(folder: path) } label: {
                 HStack(spacing: 6) {
-                    Text(leaf(path)).font(.callout.weight(.medium)).lineLimit(1)
+                    Text(studio.folderTitle(path)).font(.callout.weight(.medium)).lineLimit(1)
                     Spacer(minLength: 0)
                 }
                 .padding(.vertical, rowPadding)
@@ -189,7 +197,7 @@ public struct FolderTree<Host: StudioHost>: View {
             icon().frame(width: 22).padding(.vertical, rowPadding).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(studio.expanded.contains(path) ? "Fechar \(leaf(path))" : "Abrir \(leaf(path))")
+        .accessibilityLabel(studio.expanded.contains(path) ? "Fechar \(studio.folderTitle(path))" : "Abrir \(studio.folderTitle(path))")
     }
 
     private func selected(_ path: String) -> some View {
@@ -200,7 +208,7 @@ public struct FolderTree<Host: StudioHost>: View {
     @ViewBuilder private func folderMenu(_ path: String) -> some View {
         let isTop = !path.contains("/")
         let project = path.hasPrefix("projects/")
-            ? studio.docs.first { $0.id.hasPrefix(path + "/") }?.project ?? leaf(path) : nil
+            ? studio.docs.first { $0.id.hasPrefix(path + "/") }?.project ?? studio.folderTitle(path) : nil
         Button("Nova nota aqui") {
             studio.expanded.insert(path)
             studio.newNote(in: path, today: host.today)
@@ -213,8 +221,8 @@ public struct FolderTree<Host: StudioHost>: View {
                 }
             }
         }
-        Button("Nova subpasta") { ask(.newFolder(path), "") }
-        if !isTop { Button("Renomear") { ask(.renameFolder(path), leaf(path)) } }
+        Button(path == "projects" ? "Novo projeto" : "Nova subpasta") { ask(.newFolder(path), "") }
+        if !isTop { Button("Renomear") { ask(.renameFolder(path), studio.folderTitle(path)) } }
         Divider()
         Button("Ver no Mapa Geral") { studio.showOnMap(project: project) }
         Button("Copiar caminho") { Clipboard.copy(path) }
@@ -350,7 +358,7 @@ public struct PaletteView<Host: StudioHost>: View {
 
     private var items: [PaletteItem] {
         if let tag { return Palette.tagged(tag, docs: studio.docs, tasks: host.snapshot.tasks, matching: query) }
-        return Palette.results(query, docs: studio.docs, tasks: host.snapshot.tasks, projects: host.snapshot.projects,
+        return Palette.results(query, docs: studio.docs, tasks: host.snapshot.tasks, projects: studio.projects,
                                recents: studio.recents)
     }
 

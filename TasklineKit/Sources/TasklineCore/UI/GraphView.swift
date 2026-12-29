@@ -21,7 +21,7 @@ struct GraphCanvas<Host: StudioHost>: View {
     @State private var settled = false
 
     private var graph: StudioGraph {
-        var g = StudioGraph(docs: studio.docs, projects: host.snapshot.projects, tasks: host.snapshot.tasks)
+        var g = StudioGraph(docs: studio.docs, projects: studio.projects, tasks: host.snapshot.tasks)
         var keep = Set(g.nodes.map(\.id))
         if let only {
             keep = only
@@ -251,7 +251,7 @@ public struct MapView<Host: StudioHost>: View {
 
     private func applyRequestedProject() {
         guard let wanted = studio.mapProject else { return }
-        project = host.snapshot.projects.first { StudioDoc.slug($0.name) == StudioDoc.slug(wanted) }?.name ?? wanted
+        project = studio.projects.first { StudioDoc.slug($0.name) == StudioDoc.slug(wanted) }?.name ?? wanted
         studio.mapProject = nil
     }
 
@@ -265,7 +265,7 @@ public struct MapView<Host: StudioHost>: View {
             HStack(spacing: 8) {
                 Menu(project ?? "Todos os projetos") {
                     Button("Todos os projetos") { project = nil }
-                    ForEach(host.snapshot.projects) { p in Button(p.name) { project = p.name } }
+                    ForEach(studio.projects) { p in Button(p.name) { project = p.name } }
                 }
                 .fixedSize()
                 ForEach([GraphNode.Kind.doc, .knowledge, .skill, .task, .project], id: \.self) { kind in
@@ -340,7 +340,7 @@ public struct MapView<Host: StudioHost>: View {
     }
 
     private var pulse: some View {
-        let all = ProjectPulse.all(projects: host.snapshot.projects, tasks: host.snapshot.tasks,
+        let all = ProjectPulse.all(projects: studio.projects, tasks: host.snapshot.tasks,
                                    docs: studio.docs, proposals: studio.proposals)
         return VStack(alignment: .leading, spacing: 8) {
             ForEach(all) { p in

@@ -22,11 +22,12 @@ public struct CollectionView<Host: StudioHost>: View {
     private var docs: [StudioDoc] { StudioCollection.docs(in: folder, studio.docs) }
 
     private var tasks: [TaskItem] {
-        StudioCollection.tasks(of: docs, folder: folder, projects: host.snapshot.projects, tasks: host.snapshot.liveTasks)
+        StudioCollection.tasks(of: docs, folder: folder, projects: studio.projects, tasks: host.snapshot.liveTasks,
+                               folderProject: studio.project(folder: folder.split(separator: "/").prefix(2).joined(separator: "/"))?.project)
     }
 
     private var title: String {
-        StudioFolder(rawValue: folder)?.title ?? String(folder.split(separator: "/").last ?? "")
+        StudioFolder(rawValue: folder)?.title ?? studio.folderTitle(folder)
     }
 
     public var body: some View {

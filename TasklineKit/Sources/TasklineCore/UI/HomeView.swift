@@ -202,9 +202,9 @@ public struct HomeView<Host: StudioHost>: View {
     }
 
     private var projects: some View {
-        let pulses = ProjectPulse.all(projects: host.snapshot.projects, tasks: host.snapshot.tasks,
+        // os mesmos da pasta Projetos da barra lateral, menos os concluídos
+        let pulses = ProjectPulse.all(projects: studio.projects.filter { $0.status != .done }, tasks: host.snapshot.tasks,
                                       docs: studio.docs, proposals: studio.proposals)
-            .filter { $0.open + $0.documents + $0.waiting > 0 }
         return Card("Projetos ativos", count: pulses.count) {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 180), alignment: .top)], spacing: 8) {
                 ForEach(pulses) { pulse in

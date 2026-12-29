@@ -184,6 +184,8 @@ public struct StudioDoc: Identifiable, Equatable, Sendable {
     public var id: String
     public var meta: Frontmatter
     public var body: String
+    /// Nome do `_project.md` da pasta onde a nota está. Não vai para o arquivo.
+    public var projectName: String?
 
     public init(id: String, meta: Frontmatter = Frontmatter(), body: String = "") {
         self.id = id
@@ -230,7 +232,7 @@ public struct StudioDoc: Identifiable, Equatable, Sendable {
     }
     public var project: String? {
         if let project = meta.text("project") { return project }
-        return folder == .projects ? group : nil
+        return folder == .projects ? projectName ?? group : nil
     }
     public var author: String { meta.text("author") ?? "você" }
     public var tags: [String] { meta.list("tags") }

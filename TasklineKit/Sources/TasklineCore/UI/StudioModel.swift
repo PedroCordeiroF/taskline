@@ -72,6 +72,8 @@ public final class StudioModel: ObservableObject {
     @Published public private(set) var favorites: [String] = UserDefaults.standard.stringArray(forKey: "aelira.favorites") ?? []
     /// Subpastas do Estúdio, inclusive as vazias.
     @Published public private(set) var folders: [String] = []
+    /// A lista única de projetos: uma por pasta em `projects/`.
+    @Published public private(set) var projectFolders: [StudioProject] = []
     /// Projeto pedido ao Mapa Geral por "Ver no Mapa Geral".
     @Published public var mapProject: String?
     /// Aba aberta nas Configurações (`aparencia`, `sync`, `agentes`, `calendarios`, `atalhos`).
@@ -117,7 +119,28 @@ public final class StudioModel: ObservableObject {
     public func reload() {
         docs = vault.docs()
         folders = vault.directories()
+        projectFolders = vault.projects()
         proposals = vault.proposals()
+    }
+
+    /// Projetos não arquivados, para Início, Mapa, busca e coleções.
+    public var projects: [Project] { projectFolders.map(\.project).filter { $0.archivedAt == nil } }
+
+    public func project(folder path: String) -> StudioProject? { projectFolders.first { $0.folder == path } }
+
+    public func folderTitle(_ path: String) -> String {
+        project(folder: path)?.project.name ?? String(path.split(separator: "/").last ?? "")
+    }
+
+    /// Projetos do banco (ou do Demo) viram `_project.md`; tarefas citadas em notas são espelhadas.
+    public func sync(_ snapshot: Snapshot, demo: Bool) {
+        guard vault.root == Self.root(demo: demo) else { return }
+        do {
+            if try vault.mirror(snapshot.projects) { reload() }
+        } catch {
+            message = "Não consegui atualizar as pastas de projetos."
+        }
+        mirror(snapshot.tasks)
     }
 
     public func doc(_ id: String?) -> StudioDoc? { docs.first { $0.id == id } }
@@ -208,13 +231,17 @@ public final class StudioModel: ObservableObject {
 
     public func newFolder(in parent: String, name: String) {
         attempt("Não consegui criar a pasta.") {
-            let path = try vault.newFolder(in: parent, name: name)
+            let path = try parent == "projects" ? vault.newProject(name: name) : vault.newFolder(in: parent, name: name)
             expanded.insert(parent)
             expanded.insert(path)
         }
     }
 
     public func renameFolder(_ path: String, to name: String) {
+        if project(folder: path) != nil {
+            attempt("Não consegui renomear o projeto.") { try vault.renameProject(path, to: name) }
+            return
+        }
         attempt("Não consegui renomear a pasta.") {
             let new = try vault.renameFolder(path, to: name)
             for id in docs.map(\.id) where id.hasPrefix(path + "/") { moved(id, new + id.dropFirst(path.count)) }
@@ -299,7 +326,7 @@ public final class StudioModel: ObservableObject {
         task.source = "note"
         task.externalRef = slug
         task.createdAt = host.now
-        task.projectID = host.snapshot.projects.first { p in doc.project.map(StudioDoc.slug) == StudioDoc.slug(p.name) }?.id
+        task.projectID = projects.first { p in doc.project.map(StudioDoc.slug) == StudioDoc.slug(p.name) }?.id
         guard let add = Mutation.add(.tasks, task) else { return }
         host.perform([add])
         var changed = doc
