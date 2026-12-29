@@ -5,14 +5,16 @@ import TasklineCore
 /// Usa espaço de verdade: `offset` não muda a posição que o `scrollTo` enxerga.
 struct NowAnchor: View {
     static let id = "agora"
+    static let startID = "inicio"
     /// Centro da rolagem: o marcador fica no terço de cima.
     static let unit = UnitPoint(x: 0.5, y: 0.25)
     let y: CGFloat
+    var anchorID = NowAnchor.id
 
     var body: some View {
         VStack(spacing: 0) {
             Color.clear.frame(width: 1, height: max(y, 0))
-            Color.clear.frame(width: 1, height: 1).id(Self.id)
+            Color.clear.frame(width: 1, height: 1).id(anchorID)
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
@@ -47,6 +49,20 @@ struct DayColumn: View {
         return CGFloat(clamped.timeIntervalSince(window.start) / 60) * points
     }
 
+    /// Uma hora antes de agora, em hora cheia, recuando até não cair no meio de um bloco.
+    private var openingDate: Date {
+        func floorHour(_ date: Date) -> Date {
+            Calendar.current.dateInterval(of: .hour, for: date)?.start ?? date
+        }
+        let all = items
+        var start = floorHour(model.now.addingTimeInterval(-3600))
+        while let cut = all.filter({ $0.start < start && start < $0.end && $0.start >= window.start })
+            .map(\.start).min() {
+            start = floorHour(cut)
+        }
+        return start
+    }
+
     var body: some View {
         GeometryReader { geo in
             ZStack(alignment: .topLeading) {
@@ -56,7 +72,10 @@ struct DayColumn: View {
                     .clipped()
                     .offset(x: gutter)
                 nowMarker
-                if day == model.today, gutter > 30 { NowAnchor(y: y(model.now)) }
+                if day == model.today, gutter > 30 {
+                    NowAnchor(y: y(model.now))
+                    NowAnchor(y: y(openingDate) - 8, anchorID: NowAnchor.startID)
+                }
             }
             .frame(width: geo.size.width, height: height, alignment: .topLeading)
             .contentShape(Rectangle())
@@ -71,10 +90,16 @@ struct DayColumn: View {
         .frame(height: height)
     }
 
+    /// O selo da hora atual não pode ficar em cima do rótulo da hora cheia.
+    private func underNow(_ hour: Int) -> Bool {
+        guard day == model.today else { return false }
+        return abs(y(model.now) - CGFloat((hour - startHour) * 60) * points) < 16
+    }
+
     private func hourLines(width: CGFloat) -> some View {
         ForEach(startHour...endHour, id: \.self) { hour in
             HStack(spacing: 6) {
-                Text(gutter > 30 ? String(format: "%02d:00", hour) : "")
+                Text(gutter > 30 && !underNow(hour) ? String(format: "%02d:00", hour) : "")
                     .font(.system(size: 10))
                     .foregroundStyle(TLColor.muted)
                     .frame(width: max(gutter - 8, 0), alignment: .trailing)

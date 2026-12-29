@@ -225,16 +225,20 @@ struct PropertiesEditor: View {
         meta[key] = rest.isEmpty && Self.standard.contains(key) ? nil : .list(rest)
     }
 
+    /// "Skill@2" aparece como "Skill": a versão fica só na dica do ponteiro.
+    private static func label(_ item: String, _ key: String) -> String {
+        key == "uses" ? item.replacingOccurrences(of: "@[0-9]+$", with: "", options: .regularExpression) : item
+    }
+
     private func chips(_ key: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
+            TLChipFlow {
                     ForEach(meta.list(key), id: \.self) { item in
                         HStack(spacing: 4) {
-                            Text(item).lineLimit(1)
+                            Text(Self.label(item, key)).lineLimit(1).help(item)
                             Button { remove(key, item) } label: { Image(systemName: "xmark").font(.system(size: 9, weight: .bold)) }
                                 .buttonStyle(.plain)
-                                .accessibilityLabel("Remover \(item)")
+                                .accessibilityLabel("Remover \(Self.label(item, key))")
                         }
                         .font(.caption.weight(.semibold))
                         .padding(.horizontal, 9).padding(.vertical, 4)
@@ -248,13 +252,12 @@ struct PropertiesEditor: View {
                         .frame(width: 110)
                         .onSubmit { add(key, adding[key] ?? "") }
                         .accessibilityLabel("Adicionar em \(PropertyNames.label(key))")
-                }
             }
             if focus == key, !suggestions(key).isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
                         ForEach(suggestions(key), id: \.self) { item in
-                            Button { add(key, item) } label: { Chip(item, symbol: "plus") }.buttonStyle(.plain)
+                            Button { add(key, item) } label: { Chip(Self.label(item, key), symbol: "plus") }.buttonStyle(.plain)
                         }
                     }
                 }

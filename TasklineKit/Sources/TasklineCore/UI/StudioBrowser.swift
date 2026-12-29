@@ -266,9 +266,12 @@ public struct FolderTree<Host: StudioHost>: View {
     }
 
     private func display(_ path: String) -> String {
-        var parts = path.split(separator: "/").map(String.init)
-        if let first = parts.first, let folder = StudioFolder(rawValue: first) { parts[0] = folder.title }
-        return parts.joined(separator: " / ")
+        let parts = path.split(separator: "/").map(String.init)
+        return parts.indices.map { i in
+            let prefix = parts[...i].joined(separator: "/")
+            return StudioFolder(rawValue: prefix)?.title ?? studio.folderTitle(prefix)
+        }
+        .joined(separator: " / ")
     }
 
     private func row(_ doc: StudioDoc, indent: CGFloat) -> some View {

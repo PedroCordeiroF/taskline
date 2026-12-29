@@ -67,7 +67,7 @@ public struct SettingsShell<Page: View>: View {
                     Spacer()
                 }
                 .padding(10)
-                .frame(width: 176)
+                .frame(width: 212)
                 Rectangle().fill(TLColor.line).frame(width: 1)
                 scroller
             }

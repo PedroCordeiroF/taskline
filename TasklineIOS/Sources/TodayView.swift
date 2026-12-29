@@ -32,9 +32,7 @@ private struct TodayScreen: View {
         ScreenScroll {
             VStack(alignment: .leading, spacing: 14) {
                 header
-                if model.isDemo {
-                    AccountNotice(AccountNotice.demo, actionTitle: "Entrar") { model.openLogin() }
-                } else if model.needsLogin {
+                if model.needsLogin {
                     AccountNotice(AccountNotice.expired, actionTitle: "Entrar") { model.openLogin() }
                 } else if model.emptyAccount {
                     AccountNotice(AccountNotice.empty, actionTitle: "Ok") { model.emptyAccount = false }
@@ -85,6 +83,14 @@ private struct TodayScreen: View {
             HStack(spacing: 10) {
                 Text(Format.longDay(today)).font(.system(.title3, design: .serif, weight: .semibold))
                 Spacer(minLength: 4)
+                if model.isDemo {
+                    Button("Demo · Entrar") { model.openLogin() }
+                        .buttonStyle(.plain)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(TLColor.muted)
+                        .frame(minHeight: 32)
+                        .accessibilityHint("Dados de exemplo, só neste iPhone")
+                }
             }
             ProgressView(value: min(Double(busy) / Double(total), 1))
                 .tint(TLColor.accent)
