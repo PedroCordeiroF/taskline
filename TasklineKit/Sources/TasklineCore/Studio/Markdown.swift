@@ -14,6 +14,8 @@ public enum Markdown {
             case task(slug: String, done: Bool)
             case code(language: String)
             case drawing(path: String)
+            /// `![legenda](caminho)` ou `![[foto.png]]`.
+            case image(path: String, alt: String)
             case table([[String]])
             /// `/tabela` ou `/board`: tarefas ligadas, só onde a pessoa pedir.
             case tasks(board: Bool)
@@ -48,6 +50,25 @@ public enum Markdown {
         guard text.hasPrefix("[[task:"), let end = text.range(of: "]]") else { return nil }
         let slug = String(text[text.index(text.startIndex, offsetBy: 7)..<end.lowerBound])
         return (slug, text[end.upperBound...].trimmingCharacters(in: .whitespaces))
+    }
+
+    private static let imageTypes = ["png", "jpg", "jpeg", "gif", "webp", "heic"]
+
+    /// A linha inteira é uma imagem.
+    static func image(_ line: String) -> (path: String, alt: String)? {
+        if line.hasPrefix("![["), line.hasSuffix("]]") {
+            let inner = line.dropFirst(3).dropLast(2).split(separator: "|", omittingEmptySubsequences: false)
+            let path = String(inner.first ?? "")
+            guard imageTypes.contains((path as NSString).pathExtension.lowercased()) else { return nil }
+            return (path, "")
+        }
+        guard line.hasPrefix("!["), line.hasSuffix(")"), let middle = line.range(of: "](") else { return nil }
+        let alt = String(line[line.index(line.startIndex, offsetBy: 2)..<middle.lowerBound])
+        var path = String(line[middle.upperBound..<line.index(before: line.endIndex)])
+        if let space = path.range(of: " \"") { path = String(path[..<space.lowerBound]) }
+        path = path.trimmingCharacters(in: CharacterSet(charactersIn: "<> "))
+        guard !path.isEmpty, !path.contains(")") else { return nil }
+        return (path, alt)
     }
 
     public static func blocks(_ body: String) -> [Block] {
@@ -94,6 +115,8 @@ public enum Markdown {
                 out.append(Block(id: start, kind: .bullet, text: String(t.dropFirst(2))))
             } else if t.hasPrefix("> ") {
                 out.append(Block(id: start, kind: .quote, text: String(t.dropFirst(2))))
+            } else if let image = image(t) {
+                out.append(Block(id: start, kind: .image(path: image.path, alt: image.alt), text: ""))
             } else if t.hasPrefix("![["), t.hasSuffix("]]") {
                 out.append(Block(id: start, kind: .drawing(path: String(t.dropFirst(3).dropLast(2))), text: ""))
             } else {

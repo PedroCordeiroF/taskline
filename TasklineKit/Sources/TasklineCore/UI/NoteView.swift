@@ -210,18 +210,60 @@ public struct NoteView<Host: StudioHost>: View {
                 .glass()
         } else {
             promoteBar
-            LiveEditor(text: $draft, actions: LiveEditorActions(
-                link: { name in
-                    flush()
-                    if let target = studio.doc(titled: name) { studio.open(target.id) }
-                },
-                box: { line in toggle(line) },
-                cursor: { line in if cursorLine != line { DispatchQueue.main.async { cursorLine = line } } }))
+            let parts = NoteParts.split(draft)
+            ForEach(parts.indices, id: \.self) { index in
+                let part = parts[index]
+                if part.isMedia {
+                    media(doc, part.text)
+                } else {
+                    NoteEditor(text: partText(index), minHeight: parts.count == 1 ? 320 : index == parts.count - 1 ? 120 : 28,
+                               actions: editorActions(line: part.line))
+                }
+            }
             if draft.isEmpty {
-                Text("Escreva aqui. Use # para título, - para lista e - [ ] para itens.")
+                Text("Escreva aqui. Digite / para títulos, listas, tabelas e mais.")
                     .font(.callout).foregroundStyle(TLColor.faint)
             }
             MarkdownBody(studio: studio, host: host, doc: doc, previewsOnly: true)
+        }
+    }
+
+    private func partText(_ index: Int) -> Binding<String> {
+        Binding(
+            get: {
+                let parts = NoteParts.split(draft)
+                return parts.indices.contains(index) && !parts[index].isMedia ? parts[index].text : ""
+            },
+            set: { value in
+                var parts = NoteParts.split(draft)
+                guard parts.indices.contains(index), !parts[index].isMedia else { return }
+                parts[index].text = value
+                draft = NoteParts.join(parts)
+            })
+    }
+
+    private func editorActions(line first: Int) -> LiveEditorActions {
+        LiveEditorActions(
+            link: { name in
+                flush()
+                if let target = studio.doc(titled: name) { studio.open(target.id) }
+            },
+            box: { line in toggle(first + line) },
+            cursor: { line in
+                let value = line.map { first + $0 }
+                if cursorLine != value { DispatchQueue.main.async { cursorLine = value } }
+            })
+    }
+
+    /// Imagem, desenho ou diagrama no lugar em que está escrito.
+    @ViewBuilder private func media(_ doc: StudioDoc, _ source: String) -> some View {
+        if let block = Markdown.blocks(source).first {
+            switch block.kind {
+            case .image(let path, let alt): NoteImage(studio: studio, note: doc.id, path: path, alt: alt)
+            case .drawing(let path): DrawingView(studio: studio, path: path)
+            case .code: MermaidView(source: block.text)
+            default: EmptyView()
+            }
         }
     }
 
@@ -271,8 +313,7 @@ public struct MarkdownBody<Host: StudioHost>: View {
 
     private func isPreview(_ block: Markdown.Block) -> Bool {
         switch block.kind {
-        case .code(let language): return language == "mermaid"
-        case .drawing, .table, .task, .tasks: return true
+        case .table, .task, .tasks: return true
         default: return false
         }
     }
@@ -328,6 +369,8 @@ public struct MarkdownBody<Host: StudioHost>: View {
             }
         case .drawing(let path):
             DrawingView(studio: studio, path: path)
+        case .image(let path, let alt):
+            NoteImage(studio: studio, note: doc.id, path: path, alt: alt)
         case .table(let rows):
             ScrollView(.horizontal) {
                 Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 8) {
@@ -407,6 +450,47 @@ public struct MarkdownBody<Host: StudioHost>: View {
             out += part
         }
         return out
+    }
+}
+
+/// Imagem da nota: do vault ou de um endereço https.
+struct NoteImage: View {
+    @ObservedObject var studio: StudioModel
+    let note: String
+    let path: String
+    let alt: String
+
+    var body: some View {
+        Group {
+            if let url = URL(string: path), url.scheme == "https" {
+                AsyncImage(url: url) { phase in
+                    if let image = phase.image { image.resizable().scaledToFit() } else {
+                        missing(phase.error == nil ? "Carregando imagem…" : "Não consegui abrir a imagem.")
+                    }
+                }
+            } else if let image = local {
+                image.resizable().scaledToFit()
+            } else {
+                missing("Imagem não encontrada: " + path)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: 420, alignment: .leading)
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .accessibilityLabel(alt.isEmpty ? "Imagem da nota" : alt)
+    }
+
+    private var local: Image? {
+        guard let data = studio.vault.image(path, from: note) else { return nil }
+        #if os(macOS)
+        return NSImage(data: data).map(Image.init(nsImage:))
+        #else
+        return UIImage(data: data).map(Image.init(uiImage:))
+        #endif
+    }
+
+    private func missing(_ text: String) -> some View {
+        Label(text, systemImage: "photo").font(.callout).foregroundStyle(TLColor.muted)
+            .padding(12).frame(maxWidth: .infinity, alignment: .leading).glass()
     }
 }
 

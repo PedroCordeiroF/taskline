@@ -194,16 +194,134 @@ public struct LiveEditorActions {
     }
 }
 
+/// Estado do menu `/`: o editor enche, a lista mostra e devolve a escolha.
+@MainActor
+final class SlashController: ObservableObject {
+    struct State: Equatable {
+        var start: Int
+        var length: Int
+        var query: String
+        /// Retângulo da barra, nas coordenadas do editor.
+        var caret: CGRect
+    }
+
+    @Published var state: State?
+    @Published var selected = 0
+    /// Preenchido pelo editor: troca `/…` pelo comando escolhido.
+    var apply: ((SlashMenu.Command) -> Void)?
+    /// Posição do `/` que a pessoa fechou com Esc.
+    private var dismissed: Int?
+
+    var items: [SlashMenu.Command] { state.map { SlashMenu.filter($0.query) } ?? [] }
+    var open: Bool { !items.isEmpty }
+
+    func update(text: String, cursor: Int?, caret: (Int) -> CGRect) {
+        guard let cursor, let found = SlashMenu.query(in: text, cursor: cursor) else {
+            dismissed = nil
+            if state != nil { state = nil }
+            return
+        }
+        if found.start == dismissed { return }
+        let next = State(start: found.start, length: cursor - found.start, query: found.query, caret: caret(found.start))
+        if next.query != state?.query { selected = 0 }
+        if next != state { state = next }
+    }
+
+    func move(_ step: Int) {
+        let count = items.count
+        if count > 0 { selected = (selected + step + count) % count }
+    }
+
+    func choose(_ index: Int? = nil) {
+        let list = items, i = index ?? selected
+        guard list.indices.contains(i) else { return }
+        apply?(list[i])
+        state = nil
+    }
+
+    func dismiss() {
+        dismissed = state?.start
+        state = nil
+    }
+}
+
+/// Lista do `/`, desenhada logo abaixo do cursor, sem barra de rolagem.
+struct SlashList: View {
+    @ObservedObject var controller: SlashController
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(spacing: 0) {
+                    ForEach(Array(controller.items.enumerated()), id: \.element.id) { index, command in
+                        Button { controller.choose(index) } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: command.symbol).foregroundStyle(TLColor.accentText).frame(width: 22)
+                                Text(command.title).font(.callout)
+                                Spacer(minLength: 8)
+                                Text("/" + command.id).font(.caption).foregroundStyle(TLColor.faint)
+                            }
+                            .padding(.horizontal, 8)
+                            .frame(height: KMetrics.row)
+                            .background(index == controller.selected ? TLColor.card2 : .clear,
+                                        in: RoundedRectangle(cornerRadius: 8))
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .onHover { if $0 { controller.selected = index } }
+                        .id(index)
+                    }
+                }
+                .padding(6)
+            }
+            .scrollIndicators(.never)
+            .onChange(of: controller.selected) { _, index in proxy.scrollTo(index) }
+        }
+        .frame(width: 260, height: min(280, CGFloat(controller.items.count) * KMetrics.row + 12))
+        .foregroundStyle(TLColor.text)
+        .background(TLColor.card, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(TLColor.edge))
+        .shadow(color: TLColor.shadow, radius: 12, y: 6)
+    }
+}
+
+/// O editor com o menu `/` por cima.
+struct NoteEditor: View {
+    @Binding var text: String
+    var minHeight: CGFloat
+    let actions: LiveEditorActions
+    @StateObject private var slash = SlashController()
+
+    var body: some View {
+        let caret = slash.open ? slash.state?.caret : nil
+        LiveEditor(text: $text, minHeight: minHeight, actions: actions, slash: slash)
+            // abre espaço quando o menu passa do fim do texto
+            .frame(minHeight: caret.map { $0.maxY + 292 }, alignment: .top)
+            .overlay(alignment: .topLeading) {
+                if let caret {
+                    GeometryReader { geo in
+                        SlashList(controller: slash)
+                            .offset(x: min(max(0, caret.minX), max(0, geo.size.width - 260)), y: caret.maxY + 4)
+                    }
+                }
+            }
+            .zIndex(1)
+    }
+}
+
 /// Escrever direto na nota, sem modo "Editar".
 public struct LiveEditor {
     @Binding var text: String
     let minHeight: CGFloat
     let actions: LiveEditorActions
+    let slash: SlashController
 
-    public init(text: Binding<String>, minHeight: CGFloat = 320, actions: LiveEditorActions) {
+    @MainActor
+    init(text: Binding<String>, minHeight: CGFloat = 320, actions: LiveEditorActions, slash: SlashController) {
         self._text = text
         self.minHeight = minHeight
         self.actions = actions
+        self.slash = slash
     }
 }
 
@@ -290,6 +408,9 @@ extension LiveEditor: NSViewRepresentable {
         }
         view.onTapLink = { [coordinator = context.coordinator] name in coordinator.parent.actions.link(name) }
         context.coordinator.restyle(view)
+        slash.apply = { [weak view, coordinator = context.coordinator] command in
+            if let view { coordinator.run(command, in: view) }
+        }
         return view
     }
 
@@ -322,6 +443,28 @@ extension LiveEditor: NSViewRepresentable {
             LiveStyle.apply(storage, cursor: editing ? view.selectedRange() : nil)
             view.typingAttributes = LiveStyle.base()
             parent.actions.cursor(editing ? LiveStyle.line(of: view.selectedRange().location, in: view.string) : nil)
+            DispatchQueue.main.async { [weak self, weak view] in
+                if let view { self?.slashUpdate(view) }
+            }
+        }
+
+        private func slashUpdate(_ view: NSTextView) {
+            let range = view.selectedRange()
+            let cursor = view.window?.firstResponder === view && range.length == 0 ? range.location : nil
+            parent.slash.update(text: view.string, cursor: cursor) { start in
+                guard let layout = view.layoutManager, let container = view.textContainer else { return .zero }
+                let glyphs = layout.glyphRange(forCharacterRange: NSRange(location: start, length: 1), actualCharacterRange: nil)
+                return layout.boundingRect(forGlyphRange: glyphs, in: container)
+                    .offsetBy(dx: view.textContainerOrigin.x, dy: view.textContainerOrigin.y)
+            }
+        }
+
+        func run(_ command: SlashMenu.Command, in view: NSTextView) {
+            guard let state = parent.slash.state, state.start + state.length <= (view.string as NSString).length else { return }
+            let new = SlashMenu.replacement(command, in: view.string, start: state.start)
+            view.window?.makeFirstResponder(view)
+            view.insertText(new.text, replacementRange: NSRange(location: state.start, length: state.length))
+            view.setSelectedRange(NSRange(location: state.start + new.caret, length: 0))
         }
 
         public func textDidChange(_ notification: Notification) {
@@ -339,6 +482,15 @@ extension LiveEditor: NSViewRepresentable {
         }
 
         public func textView(_ view: NSTextView, doCommandBy selector: Selector) -> Bool {
+            if parent.slash.open {
+                switch selector {
+                case #selector(NSResponder.moveUp(_:)): parent.slash.move(-1); return true
+                case #selector(NSResponder.moveDown(_:)): parent.slash.move(1); return true
+                case #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertTab(_:)): parent.slash.choose(); return true
+                case #selector(NSResponder.cancelOperation(_:)), #selector(NSTextView.complete(_:)): parent.slash.dismiss(); return true
+                default: break
+                }
+            }
             guard selector == #selector(NSResponder.insertNewline(_:)) else { return false }
             let ns = view.string as NSString
             let cursor = view.selectedRange()
@@ -396,6 +548,9 @@ extension LiveEditor: UIViewRepresentable {
         tap.delegate = context.coordinator
         view.addGestureRecognizer(tap)
         context.coordinator.restyle(view)
+        slash.apply = { [weak view, coordinator = context.coordinator] command in
+            if let view { coordinator.run(command, in: view) }
+        }
         return view
     }
 
@@ -425,6 +580,26 @@ extension LiveEditor: UIViewRepresentable {
             LiveStyle.apply(view.textStorage, cursor: editing ? view.selectedRange : nil)
             view.typingAttributes = LiveStyle.base()
             parent.actions.cursor(editing ? LiveStyle.line(of: view.selectedRange.location, in: view.text) : nil)
+            DispatchQueue.main.async { [weak self, weak view] in
+                if let view { self?.slashUpdate(view) }
+            }
+        }
+
+        private func slashUpdate(_ view: UITextView) {
+            let range = view.selectedRange
+            let cursor = view.isFirstResponder && range.length == 0 ? range.location : nil
+            parent.slash.update(text: view.text, cursor: cursor) { start in
+                guard let position = view.position(from: view.beginningOfDocument, offset: start) else { return .zero }
+                return view.caretRect(for: position)
+            }
+        }
+
+        func run(_ command: SlashMenu.Command, in view: UITextView) {
+            guard let state = parent.slash.state, state.start + state.length <= (view.text as NSString).length else { return }
+            let new = SlashMenu.replacement(command, in: view.text, start: state.start)
+            view.textStorage.replaceCharacters(in: NSRange(location: state.start, length: state.length), with: new.text)
+            view.selectedRange = NSRange(location: state.start + new.caret, length: 0)
+            textViewDidChange(view)
         }
 
         private func hit(_ point: CGPoint, _ view: UITextView) -> (box: NSRange?, link: String?) {
@@ -473,6 +648,10 @@ extension LiveEditor: UIViewRepresentable {
 
         public func textView(_ view: UITextView, shouldChangeTextIn range: NSRange, replacementText: String) -> Bool {
             guard replacementText == "\n", range.length == 0 else { return true }
+            if parent.slash.open {
+                parent.slash.choose()
+                return false
+            }
             let ns = view.text as NSString
             let lineRange = ns.lineRange(for: range)
             let line = ns.substring(with: lineRange).trimmingCharacters(in: .newlines)

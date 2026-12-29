@@ -269,5 +269,20 @@ public struct Vault: Sendable {
     }
 
     /// Desenho ou anexo dentro de `assets/`.
+    /// Bytes de uma imagem da nota: ao lado dela, na raiz do vault ou em `assets/`.
+    public func image(_ path: String, from note: String) -> Data? {
+        let clean = path.removingPercentEncoding ?? path
+        let folder = (note as NSString).deletingLastPathComponent
+        var relative: [String] = []
+        // resolve `../` sem sair do vault
+        for part in (folder + "/" + clean).split(separator: "/") {
+            if part == ".." { if relative.isEmpty { break }; relative.removeLast() } else if part != "." { relative.append(String(part)) }
+        }
+        for candidate in [relative.joined(separator: "/"), clean, "assets/" + clean] {
+            if let file = try? url(candidate), let data = try? Data(contentsOf: file) { return data }
+        }
+        return nil
+    }
+
     public func asset(_ path: String) -> String? { path.hasPrefix("assets/") ? source(path) : nil }
 }
