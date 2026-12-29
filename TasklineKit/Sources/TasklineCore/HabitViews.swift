@@ -122,7 +122,7 @@ private struct HabitPill<Host: HabitHost & ObservableObject>: View {
                 // um só desenho: o preenchimento suave fica atrás do texto, recortado pela cápsula (M11)
                 .background(alignment: .leading) {
                     GeometryReader { geo in
-                        Rectangle().fill(color.opacity(0.42)).frame(width: geo.size.width * progress)
+                        Rectangle().fill(color.opacity(0.18)).frame(width: geo.size.width * progress)
                     }
                 }
                 .background(TLColor.card)
@@ -232,15 +232,7 @@ public struct HabitPillRow<Host: HabitHost & ObservableObject>: View {
 
     public var body: some View {
         if let data = host.habitData, !data.todays(host.today).isEmpty {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(data.todays(host.today)) { habit in
-                        HabitPill(host: host, habit: habit) { route = $0 }
-                            .frame(minHeight: 44)
-                    }
-                }
-                .padding(.horizontal, 1)
-            }
+            strip(data)
             #if os(iOS)
             .sensoryFeedback(.impact(weight: .light), trigger: data.summary(host.today).done)
             #endif
@@ -248,6 +240,27 @@ public struct HabitPillRow<Host: HabitHost & ObservableObject>: View {
         } else {
             Button("Hábitos · ver todos", action: seeAll).buttonStyle(AeliraButtonStyle(.quiet))
         }
+    }
+
+    /// No iPhone a faixa rola; no Mac quebra em linhas. A pílula nunca é cortada.
+    @ViewBuilder private func strip(_ data: HabitData) -> some View {
+        #if os(iOS)
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(data.todays(host.today)) { habit in
+                    HabitPill(host: host, habit: habit) { route = $0 }
+                        .frame(minHeight: 44)
+                }
+            }
+            .padding(.horizontal, 1)
+        }
+        #else
+        TLChipFlow {
+            ForEach(data.todays(host.today)) { habit in
+                HabitPill(host: host, habit: habit) { route = $0 }
+            }
+        }
+        #endif
     }
 }
 

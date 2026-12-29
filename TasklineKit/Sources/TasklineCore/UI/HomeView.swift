@@ -41,16 +41,24 @@ public struct HomeView<Host: StudioHost>: View {
                 if phone {
                     phoneHome(attention)
                 } else {
-                    title(attention.count)
+                    if width >= 900 {
+                        HStack(alignment: .bottom, spacing: gap) {
+                            title(attention.count)
+                            Spacer(minLength: 0)
+                            actions
+                        }
+                    } else {
+                        title(attention.count)
+                        actions
+                    }
                     HabitPillRow(host: host, seeAll: seeHabits)
-                    actions.padding(.bottom, wide ? 8 : 0)
                     row { attentionCard(attention) } right: { day }
                     row { projects } right: { recent }
                     favorites
                     briefing
                 }
             }
-            .frame(maxWidth: 1040)
+            .frame(maxWidth: 1088)
             .background(GeometryReader { geo in
                 Color.clear
                     .onAppear { width = geo.size.width }
@@ -197,14 +205,15 @@ public struct HomeView<Host: StudioHost>: View {
     // MARK: ações rápidas
 
     @ViewBuilder private var actions: some View {
-        if wide {
-            HStack(spacing: 8) {
-                newNote
-                newTask
-                diary
-                map
+        if width >= 900 {
+            HStack(spacing: 6) {
                 search
+                map
+                diary
+                newTask
+                newNote
             }
+            .fixedSize()
         } else {
             VStack(spacing: 8) {
                 HStack(spacing: 8) { newNote; newTask }
@@ -215,14 +224,14 @@ public struct HomeView<Host: StudioHost>: View {
 
     private var newNote: some View { action("Nova nota", "doc.text", .primary) { studio.newNote(today: host.today) } }
     private var newTask: some View { action("Nova tarefa", "plus") { host.startNewTask() } }
-    private var diary: some View { action("Diário", "sun.max") { studio.daily(host: host) } }
-    private var map: some View { action("Mapa", "point.3.connected.trianglepath.dotted") { studio.section = .map } }
-    private var search: some View { action("Buscar", "magnifyingglass") { studio.paletteOpen = true } }
+    private var diary: some View { action("Diário de hoje", "sun.max", .quiet) { studio.daily(host: host) } }
+    private var map: some View { action("Mapa Geral", "point.3.connected.trianglepath.dotted", .quiet) { studio.section = .map } }
+    private var search: some View { action("Buscar", "magnifyingglass", .quiet) { studio.paletteOpen = true } }
 
     private func action(_ title: String, _ symbol: String, _ kind: KButtonKind = .secondary,
                         perform: @escaping () -> Void) -> some View {
         Button(action: perform) {
-            Label(title, systemImage: symbol).lineLimit(1).frame(maxWidth: .infinity)
+            Label(title, systemImage: symbol).lineLimit(1).frame(maxWidth: width >= 900 ? nil : .infinity)
         }
         .buttonStyle(AeliraButtonStyle(kind))
     }
