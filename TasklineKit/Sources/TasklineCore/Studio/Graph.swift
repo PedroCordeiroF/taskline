@@ -213,6 +213,48 @@ public enum GraphLayout {
         return out
     }
 
+    /// Centraliza e estica para ocupar a área (meia largura e meia altura), sem deformar demais.
+    public static func fit(_ positions: [String: Point], half: Point) -> [String: Point] {
+        let xs = positions.values.map(\.x), ys = positions.values.map(\.y)
+        guard let minX = xs.min(), let maxX = xs.max(), let minY = ys.min(), let maxY = ys.max() else { return positions }
+        let cx = (minX + maxX) / 2, cy = (minY + maxY) / 2
+        var sx = half.x / max((maxX - minX) / 2, 1), sy = half.y / max((maxY - minY) / 2, 1)
+        let base = min(sx, sy, 2)
+        sx = min(sx, base * 1.8)
+        sy = min(sy, base * 1.8)
+        return positions.mapValues { Point(($0.x - cx) * sx, ($0.y - cy) * sy) }
+    }
+
+    /// Afasta aos pares o que está um em cima do outro, sem sair da área.
+    public static func separate(_ positions: [String: Point], cell: Point, half: Point) -> [String: Point] {
+        var out = positions
+        let ids = positions.keys.sorted()
+        for _ in 0..<80 {
+            var moved = false
+            for (i, a) in ids.enumerated() {
+                for b in ids.dropFirst(i + 1) {
+                    var p = out[a]!, q = out[b]!
+                    let ox = cell.x - abs(p.x - q.x), oy = cell.y - abs(p.y - q.y)
+                    guard ox > 0.5, oy > 0.5 else { continue }
+                    moved = true
+                    // empurra pelo eixo em que falta menos
+                    if ox / cell.x < oy / cell.y {
+                        let push = (p.x < q.x ? -ox : ox) / 2
+                        p.x += push; q.x -= push
+                    } else {
+                        let push = (p.y < q.y ? -oy : oy) / 2
+                        p.y += push; q.y -= push
+                    }
+                    p.x = min(max(p.x, -half.x), half.x); p.y = min(max(p.y, -half.y), half.y)
+                    q.x = min(max(q.x, -half.x), half.x); q.y = min(max(q.y, -half.y), half.y)
+                    out[a] = p; out[b] = q
+                }
+            }
+            if !moved { break }
+        }
+        return out
+    }
+
     /// Espaço de cada item: ícone mais rótulo.
     public static let cell = Point(120, 56)
 

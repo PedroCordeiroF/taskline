@@ -6,7 +6,7 @@ private struct PropertyCell<Content: View>: View {
     let label: String
     let symbol: String
     @ViewBuilder let content: (Bool) -> Content
-    @State private var hovering = false
+    @State var hovering = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
