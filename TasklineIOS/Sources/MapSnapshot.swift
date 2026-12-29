@@ -58,7 +58,7 @@ struct PlaceView: View {
                 Text(place).font(.footnote).lineLimit(1)
                 Spacer(minLength: 4)
                 if let address = PhysicalPlace.clean(place) {
-                    Button("Mapas") { Links.maps(address) }.buttonStyle(PillStyle(onPastel: true))
+                    Button("Mapas") { Links.maps(address) }.buttonStyle(PillStyle())
                 }
             }
         }

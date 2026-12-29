@@ -20,8 +20,8 @@ struct SettingsView: View {
                     }
                 case .sync:
                     SyncSettings(studio: studio, host: model)
-                    connection
                     UpdateSection()
+                    AdvancedSection(open: model.needsLogin) { connection }
                 case .agentes:
                     AgentSettings()
                 case .calendarios:
@@ -40,7 +40,7 @@ struct SettingsView: View {
 
     private var connection: some View {
         VStack(alignment: .leading, spacing: 6) {
-            SettingGroup("Sincronização") {
+            SettingGroup("Sync com Supabase") {
                 SettingRow(model.isDemo ? "Modo Demo" : "Conectado ao seu Supabase",
                            detail: model.isDemo ? "Dados de exemplo, só neste iPhone."
                                : model.needsLogin ? "Entre de novo para sincronizar." : "") {

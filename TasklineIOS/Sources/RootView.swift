@@ -5,6 +5,9 @@ struct RootView: View {
     @EnvironmentObject private var model: AppModel
     @ObservedObject var studio: StudioModel
     @State private var typing = false
+    /// Fim do título grande na tela: quando ele sobe, o nome aparece na barra.
+    @State private var titleBottom = CGFloat.greatestFiniteMagnitude
+    @State private var barBottom: CGFloat = 0
 
     var body: some View {
         Group {
@@ -36,6 +39,7 @@ struct RootView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .contentShape(Rectangle())
                     .clipped()
+                    .onPreferenceChange(ScreenTitleOffset.self) { titleBottom = $0 }
                 // com o teclado aberto a barra sai, para sobrar espaço de escrita
                 if !typing { FloatingBar(studio: studio).zIndex(10) }
             }
@@ -89,22 +93,38 @@ struct RootView: View {
         }
     }
 
-    /// Só o nome e um atalho discreto para os Ajustes.
+    /// O nome da tela aparece quando o título grande sai; + e ajustes à direita.
     private var topBar: some View {
-        HStack {
-            Text("Aelira").font(.footnote.weight(.heavy)).foregroundStyle(TLColor.muted)
+        let collapsed = titleBottom < barBottom
+        return HStack(spacing: 0) {
+            Text(studio.section.title)
+                .font(.headline)
+                .foregroundStyle(TLColor.text)
+                .opacity(collapsed ? 1 : 0)
+                .accessibilityHidden(!collapsed)
             Spacer()
-            Button { studio.settingsOpen = true } label: {
-                Image(systemName: "gearshape")
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(TLColor.muted)
-                    .frame(width: 44, height: 32)
-                    .contentShape(Rectangle())
-            }
-            .accessibilityLabel("Configurações")
+            Button { model.captureOpen = true } label: { barIcon("plus") }
+                .accessibilityLabel("Nova tarefa")
+            Button { studio.settingsOpen = true } label: { barIcon("gearshape") }
+                .accessibilityLabel("Configurações")
         }
         .padding(.leading, 20)
         .padding(.trailing, 8)
+        .overlay(alignment: .bottom) { if collapsed { Hairline() } }
+        .background(GeometryReader { geo in
+            Color.clear
+                .onAppear { barBottom = geo.frame(in: .global).maxY }
+                .onChange(of: geo.frame(in: .global).maxY) { _, value in barBottom = value }
+        })
+        .animation(.easeOut(duration: 0.15), value: collapsed)
+    }
+
+    private func barIcon(_ name: String) -> some View {
+        Image(systemName: name)
+            .font(.body.weight(.semibold))
+            .foregroundStyle(TLColor.muted)
+            .frame(width: 44, height: 36)
+            .contentShape(Rectangle())
     }
 
     private var detailShown: Binding<Bool> {
@@ -163,11 +183,33 @@ private struct StudioScreen: View {
                         Spacer()
                         NewDocMenu(studio: studio, host: model)
                     }
-                    Button { model.go(.tasks) } label: {
-                        Label("Todas as tarefas", systemImage: "checklist").frame(maxWidth: .infinity, alignment: .leading)
+                    Button { studio.paletteOpen = true } label: {
+                        Label("Buscar no Estúdio", systemImage: "magnifyingglass")
+                            .foregroundStyle(TLColor.muted)
+                            .frame(maxWidth: .infinity, minHeight: TLShape.row, alignment: .leading)
+                            .padding(.horizontal, 12)
+                            .contentShape(Rectangle())
                     }
-                    .buttonStyle(AeliraButtonStyle())
-                    FolderTree(studio: studio, host: model)
+                    .buttonStyle(.plain)
+                    .glass()
+                    Button { model.go(.tasks) } label: {
+                        HStack {
+                            Label("Todas as tarefas", systemImage: "checklist")
+                            Spacer()
+                            Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(TLColor.faint)
+                        }
+                        .frame(minHeight: TLShape.row)
+                        .padding(.horizontal, 12)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .glass()
+                    ForEach(StudioFolder.allCases) { folder in
+                        FolderTree(studio: studio, host: model, folders: [folder])
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 4)
+                            .glass()
+                    }
                 }
                 .foregroundStyle(TLColor.text)
                 .padding(16)

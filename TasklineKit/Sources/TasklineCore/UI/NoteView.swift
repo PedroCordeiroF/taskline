@@ -14,6 +14,9 @@ public struct NoteView<Host: StudioHost>: View {
     @State private var cursorLine: Int?
     @State private var raw = false
     @State private var connections = false
+    /// No Mac a trilha abre sozinha em janela larga; o botão manda (M13).
+    @State private var wide = false
+    @AppStorage("note.rail") private var rail = true
     @State private var sending = false
     @State private var history = false
     @FocusState private var titleFocused: Bool
@@ -60,13 +63,20 @@ public struct NoteView<Host: StudioHost>: View {
             .scrollDismissesKeyboard(.interactively)
             #endif
             #if os(macOS)
-            if connections {
+            if connections || (wide && rail) {
                 ScrollView { ConnectionsList(studio: studio, host: host, id: doc.id).padding(12) }
-                    .frame(width: 250)
+                    .frame(width: 220)
                     .glass(0)
             }
             #endif
         }
+        #if os(macOS)
+        .background(GeometryReader { geo in
+            Color.clear
+                .onAppear { wide = geo.size.width >= 860 }
+                .onChange(of: geo.size.width) { _, width in wide = width >= 860 }
+        })
+        #endif
         .foregroundStyle(TLColor.text)
         .sheet(isPresented: $sending) {
             SendSheet(studio: studio, subject: doc.id, title: doc.title, project: doc.project, linked: Markdown.links(doc.body))
@@ -138,7 +148,13 @@ public struct NoteView<Host: StudioHost>: View {
                     }
                     .onChange(of: titleFocused) { _, focused in if !focused { commitTitle() } }
                     .accessibilityLabel("Título da nota")
-                Button { connections.toggle() } label: { Image(systemName: "point.3.connected.trianglepath.dotted") }
+                Button {
+                    #if os(macOS)
+                    if wide { rail = !(connections || rail); connections = false } else { connections.toggle() }
+                    #else
+                    connections.toggle()
+                    #endif
+                } label: { Image(systemName: "point.3.connected.trianglepath.dotted") }
                     .buttonStyle(AeliraButtonStyle())
                     .accessibilityLabel("Conexões")
                 Menu {

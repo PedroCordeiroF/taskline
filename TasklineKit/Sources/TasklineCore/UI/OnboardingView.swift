@@ -27,6 +27,7 @@ public struct OnboardingView<Host: StudioHost>: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 16) {
+            VelaMark(studio.icon, size: 44).frame(maxWidth: .infinity)
             HStack(spacing: 6) {
                 ForEach(titles.indices, id: \.self) { i in
                     VStack(alignment: .leading, spacing: 4) {
@@ -36,17 +37,12 @@ public struct OnboardingView<Host: StudioHost>: View {
                     }
                 }
             }
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    switch step {
-                    case 0: storage
-                    case 1: look
-                    default: calendar
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .id(studio.stamp + String(step))
+            #if os(macOS)
+            // no Mac a janela tem a altura do conteúdo
+            page.id(studio.stamp + String(step))
+            #else
+            ScrollView { page }.id(studio.stamp + String(step))
+            #endif
             HStack {
                 Button("Pular") { finish() }.buttonStyle(.plain).foregroundStyle(TLColor.muted)
                 Spacer()
@@ -61,6 +57,49 @@ public struct OnboardingView<Host: StudioHost>: View {
         .padding(22)
         .foregroundStyle(TLColor.text)
         .background(TLColor.bg)
+    }
+
+    private var page: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            switch step {
+            case 0: storage
+            case 1: look
+            default: calendar
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Miniatura do app com o tema escolhido.
+    private var preview: some View {
+        HStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 5) {
+                VelaMark(studio.icon, size: 16)
+                ForEach(0..<3, id: \.self) { i in
+                    Capsule().fill(i == 0 ? TLColor.accent : TLColor.line).frame(width: 34, height: 5)
+                }
+            }
+            .padding(8)
+            .frame(maxHeight: .infinity, alignment: .top)
+            .background(TLColor.dock)
+            ForEach(0..<2, id: \.self) { _ in
+                VStack(alignment: .leading, spacing: 6) {
+                    Capsule().fill(TLColor.text).frame(width: 60, height: 6)
+                    Capsule().fill(TLColor.line).frame(height: 5)
+                    Capsule().fill(TLColor.line).frame(width: 80, height: 5)
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(TLColor.card, in: RoundedRectangle(cornerRadius: 8))
+                .padding(.vertical, 10).padding(.leading, 10)
+            }
+        }
+        .padding(.trailing, 10)
+        .frame(height: 76)
+        .background(TLColor.bg)
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(TLColor.edge))
+        .accessibilityLabel("Prévia da aparência escolhida")
     }
 
     private func finish() {
@@ -104,6 +143,7 @@ public struct OnboardingView<Host: StudioHost>: View {
 
     @ViewBuilder private var look: some View {
         Text("Escolha a aparência").font(.title2.weight(.bold))
+        preview
         HStack(spacing: 10) {
             PillSegments("Modo", selection: Binding(
                 get: { host.schemeName == "Sistema" ? (scheme == .dark ? "Escuro" : "Claro") : host.schemeName },

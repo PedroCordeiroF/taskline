@@ -70,12 +70,12 @@ struct WeekView: View {
             VStack(spacing: 3) {
                 Text(Format.weekday(day)).font(.caption2)
                 Text(Format.number(day)).font(.headline)
-                Circle().fill(busy ? (selected ? TLColor.ink : TLColor.text) : Color.clear).frame(width: 5, height: 5)
+                Circle().fill(busy ? TLColor.text : Color.clear).frame(width: 5, height: 5)
             }
             .frame(width: 46, height: 60)
-            .foregroundStyle(selected ? TLColor.ink : TLColor.text)
-            .background(selected ? TLColor.butter : TLColor.card, in: RoundedRectangle(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(day == model.today ? TLColor.butter : TLColor.line))
+            .foregroundStyle(TLColor.text)
+            .background(selected ? TLColor.card2 : Color.clear, in: RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(selected ? TLColor.text.opacity(0.5) : (day == model.today ? TLColor.edge : TLColor.line)))
         }
         .buttonStyle(.plain)
     }

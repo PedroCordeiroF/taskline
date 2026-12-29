@@ -87,7 +87,7 @@ private struct TodayScreen: View {
                 Spacer(minLength: 4)
             }
             ProgressView(value: min(Double(busy) / Double(total), 1))
-                .tint(TLColor.butter)
+                .tint(TLColor.accent)
                 .accessibilityLabel("Capacidade do dia")
             HStack {
                 Text("\(Format.hours(busy)) ocupadas de \(Format.hours(total))")
@@ -106,6 +106,8 @@ private struct TodayScreen: View {
         if let current {
             SectionTitle(text: "Agora · até " + Format.time(current.end))
             AgendaItemView(item: current, nextID: nextID)
+                .overlay(RoundedRectangle(cornerRadius: TLMetrics.blockRadius, style: .continuous)
+                    .strokeBorder(TLColor.accent, lineWidth: 1.5).allowsHitTesting(false))
         } else if let next {
             SectionTitle(text: "Próximo · livre até " + Format.time(next.start))
             AgendaItemView(item: next, nextID: nextID)

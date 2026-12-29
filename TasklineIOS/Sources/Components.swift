@@ -141,14 +141,14 @@ struct StripedBar: View {
     var body: some View {
         GeometryReader { geo in
             ZStack(alignment: .leading) {
-                Capsule().fill(Color.white.opacity(0.55))
+                Capsule().fill(TLColor.card2)
                 Canvas { context, size in
                     var x = -size.height
                     while x < size.width {
                         var path = Path()
                         path.move(to: CGPoint(x: x, y: size.height))
                         path.addLine(to: CGPoint(x: x + size.height, y: 0))
-                        context.stroke(path, with: .color(TLColor.ink), lineWidth: 3)
+                        context.stroke(path, with: .color(TLColor.muted), lineWidth: 3)
                         x += 7
                     }
                 }

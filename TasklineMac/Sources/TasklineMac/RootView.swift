@@ -30,11 +30,15 @@ struct RootView: View {
     private var main: some View {
         HStack(spacing: 0) {
             Sidebar(studio: studio, collapsed: $collapsed)
-            VStack(spacing: 0) {
-                topBar
-                banner
-                screen.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            }
+            // o conteúdo passa por baixo da barra, que desfoca (M21)
+            screen
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    VStack(spacing: 0) {
+                        topBar
+                        banner
+                    }
+                }
             // reserva o lugar do painel lateral
             if model.inspected != nil, model.detailPresentation == .sidebar {
                 Color.clear.frame(width: TLLayout.inspectorWidth)
@@ -74,7 +78,7 @@ struct RootView: View {
     /// Título da tela e a busca, no lugar da barra de título do sistema.
     private var topBar: some View {
         HStack {
-            Text(screenTitle).font(.system(size: 13, weight: .bold)).lineLimit(1)
+            breadcrumb
             Spacer()
             Button { studio.paletteOpen = true } label: {
                 HStack(spacing: 8) {
@@ -96,7 +100,35 @@ struct RootView: View {
         .foregroundStyle(TLColor.text)
         .padding(.horizontal, 16)
         .frame(height: 48)
+        .background(.bar)
         .overlay(alignment: .bottom) { Rectangle().fill(TLColor.line).frame(height: 1) }
+    }
+
+    /// `Projetos / x / nota`: cada pasta do caminho abre a coleção dela (M13).
+    private var breadcrumb: some View {
+        HStack(spacing: 6) {
+            ForEach(crumbs, id: \.path) { crumb in
+                Button(crumb.title) { studio.show(folder: crumb.path) }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(TLColor.muted)
+                    .font(.system(size: 13, weight: .medium))
+                Text("/").font(.system(size: 13)).foregroundStyle(TLColor.faint).accessibilityHidden(true)
+            }
+            Text(screenTitle).font(.system(size: 13, weight: .bold))
+        }
+        .lineLimit(1)
+    }
+
+    private var crumbs: [(path: String, title: String)] {
+        guard studio.section == .studio,
+              let path = studio.openDoc.flatMap({ studio.doc($0)?.directory }) ?? studio.openFolder else { return [] }
+        var parts = path.split(separator: "/").map(String.init)
+        // numa coleção, a última parte já é o título
+        if studio.openDoc == nil { parts = Array(parts.dropLast()) }
+        return parts.indices.map { i in
+            let prefix = parts[...i].joined(separator: "/")
+            return (prefix, StudioFolder(rawValue: prefix)?.title ?? studio.folderTitle(prefix))
+        }
     }
 
     private var screenTitle: String {
@@ -115,8 +147,8 @@ struct RootView: View {
                 ZStack {
                     Color.black.opacity(0.4).onTapGesture { studio.settingsOpen = false }
                     SettingsView(studio: studio)
-                        .frame(width: max(min(760, geo.size.width - 48), 320),
-                               height: max(min(660, geo.size.height - 48), 320))
+                        .frame(width: max(min(640, geo.size.width - 48), 320),
+                               height: max(min(520, geo.size.height - 48), 320))
                         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(TLColor.edge))
                         .shadow(color: .black.opacity(0.3), radius: 24, y: 10)
@@ -132,7 +164,8 @@ struct RootView: View {
                 Color.black.opacity(0.45)
                 OnboardingView(studio: studio, host: model, calendarStatus: model.calendarAccess.title,
                                allowCalendar: { model.allowCalendar() }, close: { studio.onboardingOpen = false })
-                    .frame(width: 560, height: 520)
+                    .frame(width: 560)
+                    .fixedSize(horizontal: false, vertical: true)
                     .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(TLColor.edge))
                     .shadow(color: .black.opacity(0.3), radius: 24, y: 10)
@@ -216,10 +249,8 @@ struct RootView: View {
     }
 
     @ViewBuilder private var banner: some View {
-        if model.isDemo {
-            AccountNotice(AccountNotice.demo, actionTitle: "Entrar") { model.openLogin() }
-                .padding(.top, 8)
-        } else if model.needsLogin {
+        // o modo Demo fica no rodapé da barra lateral (M08); sessão expirada continua à vista
+        if model.needsLogin, !model.isDemo {
             AccountNotice(AccountNotice.expired, actionTitle: "Entrar") { model.openLogin() }
                 .padding(.top, 8)
         } else if !model.status.isEmpty {
@@ -312,9 +343,7 @@ struct Sidebar: View {
 
     @ViewBuilder private var header: some View {
         HStack(spacing: 8) {
-            Text("a").font(.system(size: 13, weight: .heavy)).foregroundStyle(TLColor.onAccent)
-                .frame(width: 22, height: 22)
-                .background(TLColor.accent, in: RoundedRectangle(cornerRadius: 6))
+            VelaMark(studio.icon, size: 24)
             if !collapsed {
                 Text("Estúdio").font(.system(size: 14, weight: .heavy))
                 Spacer()
@@ -330,6 +359,10 @@ struct Sidebar: View {
     }
 
     @ViewBuilder private var footer: some View {
+        if model.isDemo {
+            row("Modo Demo · Entrar", "testtube.2", active: false) { model.openLogin() }
+                .accessibilityHint("Dados de exemplo, só neste Mac")
+        }
         Rectangle().fill(TLColor.line).frame(height: 1).padding(.vertical, 4)
         row("Configurações", "gearshape", hint: "⌘,", active: studio.settingsOpen) { studio.settingsOpen = true }
         let tools = Group {

@@ -187,11 +187,11 @@ struct AgendaBlock: View {
     /// O tamanho é fixo e o conteúdo vai por cima, recortado: texto ou botão nunca aumentam o card.
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: min(12, height / 3), style: .continuous)
-        return shape.fill(fill)
-            .overlay(alignment: .topLeading) { content }
+        return Color.clear
+            .overlay(alignment: .topLeading) { content.padding(.leading, 3) }
             .frame(width: width, height: height)
             .frame(maxWidth: width == nil ? .infinity : nil)
-            .clipShape(shape)
+            .projectSurface(fill, radius: min(12, height / 3))
             .contentShape(shape)
             .opacity(task?.status == .done ? 0.55 : 1)
             .help(item.title + " · " + range + (conflict ? " · Conflito" : ""))
@@ -208,7 +208,7 @@ struct AgendaBlock: View {
                 .lineLimit(1)
                 .padding(.horizontal, 5)
                 .frame(maxHeight: .infinity, alignment: .center)
-                .foregroundStyle(TLColor.ink)
+                .foregroundStyle(TLColor.text)
         } else {
             VStack(alignment: .leading, spacing: compact ? 1 : 3) {
                 HStack(spacing: 4) {
@@ -220,7 +220,7 @@ struct AgendaBlock: View {
                     .font(.system(size: compact ? 11 : 12, weight: .bold))
                     .lineLimit(height >= 96 ? 2 : 1)
                 if !compact, height >= 72, let link, !link.isEmpty {
-                    Button("Entrar") { Open.web(link) }.buttonStyle(PillStyle(onPastel: true))
+                    Button("Entrar") { Open.web(link) }.buttonStyle(PillStyle())
                 }
                 if !compact, height >= 96, let place = PhysicalPlace.physical(model.localEvent(for: item)?.location),
                    model.livingCards {
@@ -235,7 +235,7 @@ struct AgendaBlock: View {
             }
             .padding(.horizontal, compact ? 5 : 7)
             .padding(.vertical, compact ? 3 : 7)
-            .foregroundStyle(TLColor.ink)
+            .foregroundStyle(TLColor.text)
         }
     }
 }

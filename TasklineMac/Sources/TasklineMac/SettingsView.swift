@@ -24,12 +24,14 @@ struct SettingsView: View {
                     }
                 case .sync:
                     SyncSettings(studio: studio, host: model)
-                    SettingGroup("Conta") { ConnectionForm().padding(14) }
                     SettingGroup("Versão") {
                         Form { UpdateSettings() }
                             .formStyle(.grouped)
                             .scrollContentBackground(.hidden)
                             .frame(minHeight: 200)
+                    }
+                    AdvancedSection(open: model.needsLogin) {
+                        SettingGroup("Sync com Supabase") { ConnectionForm().padding(14) }
                     }
                 case .agentes:
                     AgentSettings()

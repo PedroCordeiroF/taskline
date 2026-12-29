@@ -223,7 +223,7 @@ public struct HabitStrip<Host: HabitHost & ObservableObject>: View {
 public struct HabitFold<Host: HabitHost & ObservableObject>: View {
     @ObservedObject private var host: Host
     private let seeAll: () -> Void
-    @AppStorage("habits.folded") private var folded = false
+    @AppStorage("habits.folded") private var folded = true
     @State private var route: HabitRoute?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 

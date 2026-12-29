@@ -29,8 +29,8 @@ struct TaskCard: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .foregroundStyle(TLColor.ink)
-        .background(color, in: shape)
+        .foregroundStyle(TLColor.text)
+        .projectSurface(color, radius: TLMetrics.blockRadius)
         .contentShape(shape)
         .onTapGesture { model.inspected = task.id }
     }
@@ -101,8 +101,8 @@ struct TaskCard: View {
                     .font(.caption2.weight(.semibold))
                     .padding(.horizontal, 10)
                     .padding(.vertical, 4)
-                    .foregroundStyle(Color.white)
-                    .background(TLColor.ink, in: Capsule())
+                    .foregroundStyle(TLColor.text)
+                    .background(TLColor.card2, in: Capsule())
             }
             Text(model.snapshot.project(task.projectID)?.name ?? "Sem projeto").font(.caption2)
         }
@@ -136,9 +136,9 @@ struct MeetingLinkRow: View {
             Text(link).font(.caption).lineLimit(1).truncationMode(.middle)
             Spacer(minLength: 4)
             Button { Links.copy(link) } label: { Image(systemName: "doc.on.doc") }
-                .buttonStyle(PillStyle(onPastel: true))
+                .buttonStyle(PillStyle())
                 .accessibilityLabel("Copiar link")
-            Button("Entrar") { Links.web(link) }.buttonStyle(PillStyle(filled: true, onPastel: true))
+            Button("Entrar") { Links.web(link) }.buttonStyle(PillStyle())
         }
     }
 }
@@ -165,9 +165,8 @@ struct MeetingCard: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .foregroundStyle(TLColor.ink)
-        .background(isNext ? TLColor.butter : TLColor.project("slate"),
-                    in: RoundedRectangle(cornerRadius: TLMetrics.blockRadius, style: .continuous))
+        .foregroundStyle(TLColor.text)
+        .projectSurface(TLColor.project("slate"), radius: TLMetrics.blockRadius)
         .contentShape(RoundedRectangle(cornerRadius: TLMetrics.blockRadius, style: .continuous))
         .onTapGesture { model.openedMeeting = item.id }
         .accessibilityAction(named: "Detalhes") { model.openedMeeting = item.id }

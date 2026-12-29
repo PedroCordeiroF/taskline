@@ -281,6 +281,9 @@ public struct FolderTree<Host: StudioHost>: View {
                 if studio.proposals.contains(where: { $0.target == doc.id }) {
                     Circle().fill(TLColor.ai).frame(width: 7, height: 7).accessibilityLabel("Mudança para revisar")
                 }
+                #if os(iOS)
+                Image(systemName: "chevron.right").font(.caption2.weight(.bold)).foregroundStyle(TLColor.faint)
+                #endif
             }
             .padding(.leading, 6 + 14 * indent)
             .padding(.vertical, rowPadding)
@@ -295,7 +298,7 @@ public struct FolderTree<Host: StudioHost>: View {
 
     private var rowPadding: CGFloat {
         #if os(iOS)
-        return 10
+        return 12
         #else
         return 5
         #endif
@@ -340,7 +343,7 @@ public struct NewDocMenu<Host: StudioHost>: View {
     }
 }
 
-/// ⌘K: uma coluna limpa. Cartões só enquanto não se digita.
+/// ⌘K: lista e prévia no Mac, uma coluna no iPhone.
 public struct PaletteView<Host: StudioHost>: View {
     @ObservedObject private var studio: StudioModel
     @ObservedObject private var host: Host
@@ -390,10 +393,17 @@ public struct PaletteView<Host: StudioHost>: View {
                     .onKeyPress(.tab) { togglePeek(items) }
                     .onKeyPress(.rightArrow) { cursorAtEnd ? togglePeek(items) : .ignored }
                     .onKeyPress(.escape) { close(); return .handled }
-                Button { close() } label: { Image(systemName: "xmark.circle.fill") }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(TLColor.muted)
-                    .accessibilityLabel("Fechar busca")
+                Chip("em " + context)
+                Button { close() } label: {
+                    #if os(macOS)
+                    Keycap("esc")
+                    #else
+                    Image(systemName: "xmark.circle.fill")
+                    #endif
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(TLColor.muted)
+                .accessibilityLabel("Fechar busca")
             }
             .padding(14)
             Divider()
@@ -420,6 +430,7 @@ public struct PaletteView<Host: StudioHost>: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 6)
+            HStack(spacing: 0) {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(spacing: 2) {
@@ -433,17 +444,36 @@ public struct PaletteView<Host: StudioHost>: View {
                                     .accessibilityAddTraits(.isHeader)
                             }
                             row(item, index: index).id(index)
+                            #if os(iOS)
                             if peek == item.id, case .open(let id) = item.action, let doc = studio.doc(id) { preview(doc) }
+                            #endif
                         }
                     }
                     .padding(8)
                 }
                 .onChange(of: selected) { _, index in proxy.scrollTo(index) }
             }
+            #if os(macOS)
+            Rectangle().fill(TLColor.line).frame(width: 1)
+            detail(items).frame(width: 300)
+            #endif
+            }
+            #if os(macOS)
+            Hairline()
+            HStack {
+                Text("↑↓ · ↵ · esc")
+                Spacer()
+                Text(items.count == 1 ? "1 resultado" : "\(items.count) resultados")
+            }
+            .font(.caption2)
+            .foregroundStyle(TLColor.muted)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 7)
+            #endif
         }
         .foregroundStyle(TLColor.text)
         #if os(macOS)
-        .frame(width: 600, height: 520)
+        .frame(width: 760, height: 520)
         .background(TLColor.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(TLColor.edge).allowsHitTesting(false))
         .shadow(color: Color.black.opacity(0.28), radius: 28, y: 14)
@@ -465,12 +495,12 @@ public struct PaletteView<Host: StudioHost>: View {
 
     private func quick(_ title: String, _ symbol: String, _ command: String) -> some View {
         Button { studio.run(.command(command), host: host) } label: {
-            VStack(spacing: 6) {
-                Image(systemName: symbol).font(.title3).foregroundStyle(TLColor.accentText)
-                Text(title).font(.caption.weight(.semibold))
+            HStack(spacing: 6) {
+                Image(systemName: symbol).font(.callout).foregroundStyle(TLColor.accentText)
+                Text(title).font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
             }
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 10)
+            .padding(.vertical, 7)
             .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(TLColor.line))
             .contentShape(Rectangle())
         }
@@ -500,6 +530,35 @@ public struct PaletteView<Host: StudioHost>: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
         .background(index == selected ? TLColor.accentSoft : Color.clear, in: RoundedRectangle(cornerRadius: 9))
+    }
+
+    /// Onde a busca foi aberta.
+    private var context: String {
+        if studio.section == .studio, let id = studio.openDoc, let doc = studio.doc(id) { return doc.title }
+        if studio.section == .studio, let folder = studio.openFolder { return studio.folderTitle(folder) }
+        return studio.section.title
+    }
+
+    /// A prévia do item escolhido, na coluna da direita.
+    private func detail(_ items: [PaletteItem]) -> some View {
+        ScrollView {
+            if items.indices.contains(selected) {
+                let item = items[selected]
+                VStack(alignment: .leading, spacing: 10) {
+                    Image(systemName: item.symbol).font(.title2).foregroundStyle(TLColor.accentText)
+                    Text(item.title).font(.headline)
+                    if !item.detail.isEmpty { Text(item.detail).font(.caption).foregroundStyle(TLColor.muted) }
+                    if case .open(let id) = item.action, let doc = studio.doc(id) {
+                        if !doc.tags.isEmpty {
+                            HStack(spacing: 4) { ForEach(doc.tags.prefix(3), id: \.self) { Chip("#" + $0) } }
+                        }
+                        preview(doc)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(14)
+            }
+        }
     }
 
     private func preview(_ doc: StudioDoc) -> some View {

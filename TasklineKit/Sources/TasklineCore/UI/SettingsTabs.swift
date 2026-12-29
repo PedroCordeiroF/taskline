@@ -67,7 +67,7 @@ public struct SettingsShell<Page: View>: View {
                     Spacer()
                 }
                 .padding(10)
-                .frame(width: 214)
+                .frame(width: 176)
                 Rectangle().fill(TLColor.line).frame(width: 1)
                 scroller
             }
@@ -87,7 +87,12 @@ public struct SettingsShell<Page: View>: View {
             #endif
         }
         .foregroundStyle(TLColor.text)
+        #if os(macOS)
+        .background(TLColor.bg.opacity(0.78))
+        .background(.regularMaterial)
+        #else
         .background(TLColor.bg)
+        #endif
         .onDisappear { studio.revertTheme() }
     }
 
@@ -227,21 +232,33 @@ public struct AppearanceSettings<Host: StudioHost>: View {
 
     private var carousel: some View {
         SettingGroup("Temas") {
-            VStack(spacing: 4) {
-                ForEach(window, id: \.self) { themeRow(themes[$0], distance: abs($0 - index)) }
+            HStack(spacing: 10) {
+                ZStack {
+                    ForEach(window, id: \.self) { i in
+                        let d = i - index
+                        themeRow(themes[i], distance: abs(d))
+                            .background(TLColor.card, in: RoundedRectangle(cornerRadius: 10))
+                            .scaleEffect(1 - CGFloat(abs(d)) * 0.09)
+                            .offset(y: CGFloat(d) * 40)
+                            .zIndex(Double(-abs(d)))
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: 220)
+                dots
             }
-            .padding(8)
+            .padding(12)
             Rectangle().fill(TLColor.line).frame(height: 1)
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
-                    Button { step(-1) } label: { Image(systemName: "chevron.up") }
-                        .buttonStyle(AeliraButtonStyle())
-                        .keyboardShortcut(.upArrow, modifiers: [])
-                        .accessibilityLabel("Tema anterior")
-                    Button { step(1) } label: { Image(systemName: "chevron.down") }
-                        .buttonStyle(AeliraButtonStyle())
-                        .keyboardShortcut(.downArrow, modifiers: [])
-                        .accessibilityLabel("Próximo tema")
+                    // as setas valem no teclado e no leitor de tela, sem ocupar a tela
+                    HStack(spacing: 0) {
+                        Button("Tema anterior") { step(-1) }.keyboardShortcut(.upArrow, modifiers: [])
+                        Button("Próximo tema") { step(1) }.keyboardShortcut(.downArrow, modifiers: [])
+                    }
+                    .opacity(0.001)
+                    .frame(width: 1, height: 1)
+                    .clipped()
                     Text("\(index + 1) de \(themes.count)").font(.caption).foregroundStyle(TLColor.muted)
                     Spacer()
                     Button { studio.revertTheme() } label: { Text("Desfazer").lineLimit(1).fixedSize() }
@@ -261,11 +278,25 @@ public struct AppearanceSettings<Host: StudioHost>: View {
         }
     }
 
-    /// Cinco temas à vista, com o escolhido no meio sempre que dá.
+    /// O tema em foco fica no meio, com até dois de cada lado.
     private var window: [Int] {
-        let size = min(5, themes.count)
-        let start = max(0, min(index - size / 2, themes.count - size))
-        return Array(start..<(start + size))
+        themes.indices.filter { abs($0 - index) <= 2 }
+    }
+
+    /// Pontos ao lado: onde o foco está na lista.
+    private var dots: some View {
+        VStack(spacing: 2) {
+            ForEach(themes.indices, id: \.self) { i in
+                Button { studio.previewTheme(themes[i].id) } label: {
+                    Circle().fill(i == index ? TLColor.accent : TLColor.edge)
+                        .frame(width: 6, height: 6)
+                        .frame(width: 18, height: 12)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Tema " + themes[i].name)
+            }
+        }
     }
 
     private func step(_ by: Int) {
@@ -306,11 +337,15 @@ public struct AppearanceSettings<Host: StudioHost>: View {
     }
 }
 
-/// Miniatura clicável de um ícone da família Vela.
-struct VelaThumb: View {
-    let icon: VelaIcon
-    let selected: Bool
-    let pick: () -> Void
+/// O ícone da família Vela, do tamanho que a tela pedir.
+public struct VelaMark: View {
+    private let icon: VelaIcon
+    private let size: CGFloat
+
+    public init(_ icon: VelaIcon, size: CGFloat) {
+        self.icon = icon
+        self.size = size
+    }
 
     private var image: Image {
         let text: String
@@ -327,10 +362,50 @@ struct VelaThumb: View {
         #endif
     }
 
+    public var body: some View {
+        image.resizable().scaledToFit().frame(width: size, height: size).accessibilityHidden(true)
+    }
+}
+
+/// Opções que quase ninguém precisa, fechadas por padrão (M05).
+public struct AdvancedSection<Content: View>: View {
+    @State private var open: Bool
+    private let content: Content
+
+    public init(open: Bool = false, @ViewBuilder content: () -> Content) {
+        _open = State(initialValue: open)
+        self.content = content()
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Button { open.toggle() } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: open ? "chevron.down" : "chevron.right").font(.caption.weight(.bold))
+                    Text("Avançado").font(.callout.weight(.semibold))
+                    Spacer(minLength: 0)
+                }
+                .frame(minHeight: 34)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(TLColor.muted)
+            .accessibilityValue(open ? "aberto" : "fechado")
+            if open { content }
+        }
+    }
+}
+
+/// Miniatura clicável de um ícone da família Vela.
+struct VelaThumb: View {
+    let icon: VelaIcon
+    let selected: Bool
+    let pick: () -> Void
+
     var body: some View {
         Button(action: pick) {
             VStack(spacing: 6) {
-                image.resizable().scaledToFit().frame(width: 56, height: 56)
+                VelaMark(icon, size: 56)
                 Text(icon.title).font(.caption.weight(selected ? .bold : .medium)).lineLimit(1).minimumScaleFactor(0.8)
             }
             .frame(maxWidth: .infinity)

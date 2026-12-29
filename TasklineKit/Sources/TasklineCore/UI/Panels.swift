@@ -152,8 +152,8 @@ struct ConnectionsList<Host: StudioHost>: View {
         let out = graph.edges.filter { $0.from == id }.compactMap { graph.node($0.to) }
         let back = graph.edges.filter { $0.to == id }.compactMap { graph.node($0.from) }
         VStack(alignment: .leading, spacing: 8) {
-            section("Aponta para", out)
-            section("Citado por", back)
+            section("Alimenta esta nota", out)
+            section("Citam esta nota", back)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

@@ -123,9 +123,30 @@ public struct Hairline: View {
 }
 
 /// Título de tela em sans, sem peso exagerado. A serifa fica só no título do dia e da nota (M06).
+/// Posição do título da tela: a barra do iPhone mostra o nome pequeno quando ele sobe (I06).
+public struct ScreenTitleOffset: PreferenceKey {
+    public static let defaultValue: CGFloat = .greatestFiniteMagnitude
+    public static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = min(value, nextValue()) }
+}
+
 extension View {
     public func screenTitle() -> some View {
         font(.largeTitle.weight(.bold)).tracking(-0.5)
+        #if os(iOS)
+            .background(GeometryReader { geo in
+                Color.clear.preference(key: ScreenTitleOffset.self, value: geo.frame(in: .global).maxY)
+            })
+        #endif
+    }
+
+    /// Superfície neutra com a barra de 3 pt na cor do projeto (M17, I02).
+    public func projectSurface(_ color: Color, radius: CGFloat = TLShape.card, highlight: Bool = false) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        return background(highlight ? TLColor.accentSoft : Color.clear)
+            .background(TLColor.card)
+            .overlay(alignment: .leading) { Rectangle().fill(color).frame(width: 3).allowsHitTesting(false) }
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(highlight ? TLColor.accent : TLColor.line).allowsHitTesting(false))
     }
 
     public func serifTitle() -> some View {
