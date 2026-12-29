@@ -22,26 +22,28 @@ public struct HomeView<Host: StudioHost>: View {
     }
 
     @State private var width: CGFloat = 0
+    @State private var deciding: AgentProposal?
 
     public var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 12) {
                 header
-                if host.habitData != nil {
-                    HabitStrip(host: host) { studio.section = .agenda; studio.agendaTab = .habits }
-                }
-                actions
-                favorites
                 if width >= 720 {
-                    HStack(alignment: .top, spacing: 14) {
-                        VStack(spacing: 14) { attentionCard; projects; briefing }
+                    habits
+                    actions
+                    HStack(alignment: .top, spacing: 12) {
+                        VStack(spacing: 12) { attentionCard; projects; briefing }
                             .frame(maxWidth: .infinity)
-                        VStack(spacing: 14) { day; recent }
+                        VStack(spacing: 12) { day; favorites; recent }
                             .frame(width: min(360, width * 0.4))
                     }
                 } else {
+                    // no iPhone o que pede atenção vem antes do resto (I07)
                     attentionCard
+                    habits
+                    actions
                     day
+                    favorites
                     projects
                     recent
                     briefing
@@ -57,6 +59,20 @@ public struct HomeView<Host: StudioHost>: View {
             .padding(.trailing, trailing)
             .frame(maxWidth: .infinity)
         }
+        .confirmationDialog(deciding.map(proposalTitle) ?? "", isPresented: Binding(get: { deciding != nil }, set: { if !$0 { deciding = nil } }),
+                            titleVisibility: .visible, presenting: deciding) { proposal in
+            Button("Aceitar") { decide(proposal, true) }
+            Button("Descartar", role: .destructive) { decide(proposal, false) }
+            Button("Cancelar", role: .cancel) {}
+        } message: { proposal in
+            Text(proposal.reason)
+        }
+    }
+
+    @ViewBuilder private var habits: some View {
+        if host.habitData != nil {
+            HabitStrip(host: host) { studio.section = .agenda; studio.agendaTab = .habits }
+        }
     }
 
     private var agenda: [AgendaItem] { host.display.agenda(on: host.today) }
@@ -67,10 +83,17 @@ public struct HomeView<Host: StudioHost>: View {
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(longDate).font(.largeTitle.weight(.heavy)).lineLimit(2).minimumScaleFactor(0.7)
-            Text("\(attention == 1 ? "1 item pede" : "\(attention) itens pedem") você · \(freeText) · \(tasks.count) tarefas abertas")
-                .font(.callout).foregroundStyle(TLColor.muted)
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(longDate).serifTitle().lineLimit(2).minimumScaleFactor(0.7)
+                Text("\(attention == 1 ? "1 item pede" : "\(attention) itens pedem") você · \(freeText) · \(tasks.count) tarefas abertas")
+                    .font(.callout).foregroundStyle(TLColor.muted)
+            }
+            Spacer(minLength: 0)
+            // um só botão de destaque na tela (M09)
+            if width >= 720, let first = attentionItems.first {
+                Button("Revisar o primeiro") { first.open() }.buttonStyle(AeliraButtonStyle(filled: true))
+            }
         }
         .foregroundStyle(TLColor.text)
     }
@@ -113,8 +136,9 @@ public struct HomeView<Host: StudioHost>: View {
     @ViewBuilder private var favorites: some View {
         let notes = studio.docs.filter { studio.favorites.contains($0.id) }
         if !notes.isEmpty {
-            Card("Fixados", count: notes.count) {
-                ForEach(notes) { doc in
+            Card("Fixados", count: notes.count, spacing: 0) {
+                ForEach(Array(notes.enumerated()), id: \.element.id) { index, doc in
+                    if index > 0 { Hairline() }
                     row(doc.title, doc.folder.title, symbol: "pin", color: TLColor.accentText) { studio.open(doc.id) }
                         .contextMenu { Button("Tirar do Início") { studio.toggleFavorite(doc.id) } }
                 }
@@ -143,40 +167,45 @@ public struct HomeView<Host: StudioHost>: View {
         }
     }
 
+    private var attentionItems: [AttentionItem] {
+        var out: [AttentionItem] = []
+        for proposal in studio.proposals {
+            out.append(AttentionItem(id: "change:" + proposal.id.uuidString, title: "Revisar mudança de \(proposal.author)", detail: proposal.reason,
+                                     symbol: "plus.forwardslash.minus", color: TLColor.ai, chip: "Mudança") { studio.open(proposal.target) })
+        }
+        for doc in drafts {
+            out.append(AttentionItem(id: "draft:" + doc.id, title: doc.title, detail: "Rascunho de \(doc.author)",
+                                     symbol: "sparkles", color: TLColor.ai, chip: "Rascunho") { studio.open(doc.id) })
+        }
+        for proposal in host.snapshot.pendingProposals {
+            out.append(AttentionItem(id: "proposal:" + proposal.id.uuidString, title: proposalTitle(proposal), detail: proposal.reason,
+                                     symbol: "lightbulb", color: TLColor.ai, chip: "Sugestão", proposal: proposal) { deciding = proposal })
+        }
+        for task in waiting {
+            out.append(AttentionItem(id: "waiting:" + task.id.uuidString, title: task.title, detail: task.agentName ?? "Agente",
+                                     symbol: "hand.raised", color: TLColor.warn, chip: "Aguardando OK") { host.showTask(task.id) })
+        }
+        for task in blocked {
+            out.append(AttentionItem(id: "blocked:" + task.id.uuidString, title: task.title, detail: task.blocker ?? "",
+                                     symbol: "exclamationmark.octagon", color: TLColor.bad, chip: "Bloqueado") { host.showTask(task.id) })
+        }
+        return out
+    }
+
     private var attentionCard: some View {
-        Card("Atenção agora", count: attention) {
-            if attention == 0 { Text("Nada esperando você.").foregroundStyle(TLColor.muted) }
-            ForEach(studio.proposals) { proposal in
-                row("Revisar mudança de \(proposal.author)", proposal.reason, symbol: "plus.forwardslash.minus", color: TLColor.ai) {
-                    studio.open(proposal.target)
-                }
-            }
-            ForEach(drafts) { doc in
-                row(doc.title, "Rascunho de \(doc.author)", symbol: "sparkles", color: TLColor.ai) { studio.open(doc.id) }
-            }
-            ForEach(host.snapshot.pendingProposals) { proposalRow($0) }
-            ForEach(waiting) { task in
-                row(task.title, "Aguardando seu OK", symbol: "hand.raised", color: TLColor.warn) { host.showTask(task.id) }
-            }
-            ForEach(blocked) { task in
-                row(task.title, "Bloqueada: " + (task.blocker ?? ""), symbol: "exclamationmark.octagon", color: TLColor.bad) {
-                    host.showTask(task.id)
-                }
+        let items = attentionItems
+        return Card("Atenção agora", count: attention, spacing: 0) {
+            if items.isEmpty { Text("Nada esperando você.").foregroundStyle(TLColor.muted).frame(minHeight: TLShape.row) }
+            ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                if index > 0 { Hairline() }
+                AttentionRow(item: item, decide: decide)
             }
         }
     }
 
-    private func proposalRow(_ proposal: AgentProposal) -> some View {
+    private func proposalTitle(_ proposal: AgentProposal) -> String {
         let title = host.snapshot.task(proposal.taskID)?.title ?? proposal.payload["title"]?.stringValue ?? "Nova tarefa"
-        return VStack(alignment: .leading, spacing: 6) {
-            Text("\(proposal.agent) sugere: \(title)").font(.callout.weight(.semibold))
-            Text(proposal.reason).font(.caption).foregroundStyle(TLColor.muted)
-            HStack {
-                Button("Aceitar") { decide(proposal, true) }.buttonStyle(AeliraButtonStyle(filled: true))
-                Button("Descartar") { decide(proposal, false) }.buttonStyle(AeliraButtonStyle())
-            }
-        }
-        .padding(.vertical, 4)
+        return "\(proposal.agent) sugere: \(title)"
     }
 
     private func decide(_ proposal: AgentProposal, _ accept: Bool) {
@@ -195,7 +224,7 @@ public struct HomeView<Host: StudioHost>: View {
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right").font(.caption).foregroundStyle(TLColor.faint)
             }
-            .padding(.vertical, 4)
+            .frame(minHeight: TLShape.row)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -212,13 +241,14 @@ public struct HomeView<Host: StudioHost>: View {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(pulse.name).font(.callout.weight(.bold)).lineLimit(1)
                             Text("\(pulse.open) abertas · \(pulse.documents) notas").font(.caption).foregroundStyle(TLColor.muted)
+                            progress(done: pulse.done, open: pulse.open)
                             Text(pulse.mood).font(.caption.weight(.semibold))
                                 .foregroundStyle(pulse.waiting > 0 ? TLColor.warn : pulse.blocked > 0 ? TLColor.bad : TLColor.ok)
                         }
                         .foregroundStyle(TLColor.text)
                         .padding(10)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(TLColor.card2, in: RoundedRectangle(cornerRadius: 12))
+                        .background(TLColor.card2, in: RoundedRectangle(cornerRadius: 10))
                     }
                     .buttonStyle(.plain)
                 }
@@ -230,11 +260,25 @@ public struct HomeView<Host: StudioHost>: View {
         let notes = studio.docs.filter { $0.folder == .mine || $0.folder == .projects }
             .sorted { ($0.meta.text("updated") ?? $0.meta.text("created") ?? "") > ($1.meta.text("updated") ?? $1.meta.text("created") ?? "") }
             .prefix(5)
-        return Card("Notas recentes") {
-            ForEach(Array(notes)) { doc in
+        return Card("Notas recentes", spacing: 0) {
+            ForEach(Array(notes.enumerated()), id: \.element.id) { index, doc in
+                if index > 0 { Hairline() }
                 row(doc.title, doc.folder.title, symbol: doc.kind.symbol, color: TLColor.accentText) { studio.open(doc.id) }
             }
         }
+    }
+
+    /// Quanto do projeto já foi feito (M10).
+    private func progress(done: Int, open: Int) -> some View {
+        let total = done + open
+        let fraction = total == 0 ? 0 : CGFloat(done) / CGFloat(total)
+        return Capsule().fill(TLColor.line)
+            .frame(height: 4)
+            .overlay(alignment: .leading) {
+                GeometryReader { geo in Capsule().fill(TLColor.accent).frame(width: geo.size.width * fraction) }
+            }
+            .accessibilityElement()
+            .accessibilityLabel("\(done) de \(total) feitas")
     }
 
     /// Pendências e notícias do briefing da manhã.
@@ -274,6 +318,75 @@ public struct HomeView<Host: StudioHost>: View {
     }
 }
 
+/// Uma pendência do Início.
+private struct AttentionItem: Identifiable {
+    var id: String
+    var title: String
+    var detail: String
+    var symbol: String
+    var color: Color
+    var chip: String
+    var proposal: AgentProposal?
+    var open: () -> Void
+
+    init(id: String, title: String, detail: String, symbol: String, color: Color, chip: String,
+         proposal: AgentProposal? = nil, open: @escaping () -> Void) {
+        self.id = id
+        self.title = title
+        self.detail = detail
+        self.symbol = symbol
+        self.color = color
+        self.chip = chip
+        self.proposal = proposal
+        self.open = open
+    }
+}
+
+/// Uma linha por item, com selo de estado. No Mac, aceitar e descartar aparecem ao passar o mouse.
+private struct AttentionRow: View {
+    let item: AttentionItem
+    let decide: (AgentProposal, Bool) -> Void
+    @State private var hover = false
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Button(action: item.open) {
+                HStack(spacing: 10) {
+                    Image(systemName: item.symbol).foregroundStyle(item.color).frame(width: 22)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(item.title).font(.callout.weight(.semibold)).foregroundStyle(TLColor.text).lineLimit(1)
+                        if !item.detail.isEmpty { Text(item.detail).font(.caption).foregroundStyle(TLColor.muted).lineLimit(1) }
+                    }
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            if hover, let proposal = item.proposal {
+                icon("checkmark", "Aceitar", TLColor.ok) { decide(proposal, true) }
+                icon("xmark", "Descartar", TLColor.muted) { decide(proposal, false) }
+            } else {
+                Chip(item.chip, color: item.color).fixedSize()
+            }
+        }
+        .padding(.vertical, 4)
+        .frame(minHeight: TLShape.row)
+        .onHover { hover = $0 }
+    }
+
+    private func icon(_ symbol: String, _ title: String, _ color: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.callout.weight(.semibold)).foregroundStyle(color)
+                .frame(width: 28, height: 24)
+                .background(TLColor.card2, in: RoundedRectangle(cornerRadius: 7))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(title)
+        .accessibilityLabel(title)
+    }
+}
+
 /// Lista de tarefas com filtros; arquivo incluso.
 public struct TasksView<Host: StudioHost>: View {
     enum Filter: String, CaseIterable { case open = "Abertas", blocked = "Bloqueadas", agent = "Com agente", archive = "Arquivo" }
@@ -303,9 +416,9 @@ public struct TasksView<Host: StudioHost>: View {
 
     public var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Text("Tarefas").font(.largeTitle.weight(.heavy)).foregroundStyle(TLColor.text)
+                    Text("Tarefas").screenTitle().foregroundStyle(TLColor.text)
                     Spacer()
                     Button("Nova tarefa") { host.startNewTask() }.buttonStyle(AeliraButtonStyle(filled: true))
                 }
@@ -314,7 +427,15 @@ public struct TasksView<Host: StudioHost>: View {
                 if tasks.isEmpty {
                     Text("Nenhuma tarefa aqui.").foregroundStyle(TLColor.muted).padding(.vertical, 20)
                 }
-                ForEach(tasks) { row($0) }
+                if !tasks.isEmpty {
+                    LazyVStack(spacing: 0) {
+                        ForEach(Array(tasks.enumerated()), id: \.element.id) { index, task in
+                            if index > 0 { Hairline() }
+                            row(task)
+                        }
+                    }
+                    .glass()
+                }
             }
             .frame(maxWidth: 860)
             .padding(20)
@@ -364,8 +485,9 @@ public struct TasksView<Host: StudioHost>: View {
             }
         }
         .foregroundStyle(TLColor.text)
-        .padding(12)
-        .glass(14)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .frame(minHeight: TLShape.row)
     }
 
     private func restore(_ task: TaskItem) {

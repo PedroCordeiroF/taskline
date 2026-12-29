@@ -33,7 +33,7 @@ public struct CollectionView<Host: StudioHost>: View {
     public var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text(title).font(.largeTitle.weight(.heavy))
+                Text(title).screenTitle()
                 Text("\(docs.count) arquivo(s) · \(tasks.count) tarefa(s)").font(.callout).foregroundStyle(TLColor.muted)
                 PillSegments("Visão", selection: $studio.collectionLens, options: CollectionLens.allCases) { $0.rawValue }
                 content
@@ -60,7 +60,7 @@ public struct CollectionView<Host: StudioHost>: View {
                     }
                 }
                 .padding(.horizontal, 12)
-                .glass(12)
+                .glass()
             }
         case .table:
             if docs.isEmpty { empty("Nenhum arquivo aqui ainda.") } else { DocTable(studio: studio, docs: docs) }

@@ -69,6 +69,8 @@ public enum TLColor {
     public static let butter = tl(0xFFE9A3, 0xFFE9A3)
     public static let red = tl(0xC0362C, 0xC0362C)
     public static let nowMarker = tl(0xB3261E, 0xB3261E)
+    /// Sombra dos cartões: só no claro.
+    public static var shadow: Color { tl(RGBA(0x00000000), RGBA(0x0000000F)) }
 
     public static func highlight(_ kind: Highlight) -> Color {
         switch kind {

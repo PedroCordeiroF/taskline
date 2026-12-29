@@ -46,7 +46,7 @@ public struct SettingsShell<Page: View>: View {
     public var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("Configurações").font(.title3.weight(.heavy))
+                Text("Configurações").font(.title3.weight(.semibold))
                 Spacer()
                 Button(action: close) {
                     Image(systemName: "xmark").font(.callout.weight(.bold)).foregroundStyle(TLColor.muted)

@@ -45,7 +45,7 @@ struct TodayView: View {
 
     private var topBar: some View {
         HStack(alignment: .center, spacing: 14) {
-            Text(Format.number(today)).font(.system(size: 46, weight: .heavy))
+            Text(Format.number(today)).font(.system(size: 46, weight: .semibold, design: .serif))
             VStack(alignment: .leading, spacing: 4) {
                 Text(Format.monthLine(today)).font(.system(size: 15, weight: .bold))
                 Text(summary).font(.system(size: 11)).foregroundStyle(TLColor.muted).lineLimit(1)

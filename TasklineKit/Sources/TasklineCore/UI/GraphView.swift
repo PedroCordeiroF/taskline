@@ -223,7 +223,7 @@ public struct MapView<Host: StudioHost>: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Mapa Geral").font(.largeTitle.weight(.heavy))
+            Text("Mapa Geral").screenTitle()
             PillSegments("Modo", selection: $studio.graphMode, options: GraphMode.allCases, expands: true) { $0.title }
             Text(studio.graphMode.help).font(.callout).foregroundStyle(TLColor.muted)
             filters

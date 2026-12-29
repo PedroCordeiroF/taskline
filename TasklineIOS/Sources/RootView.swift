@@ -159,7 +159,7 @@ private struct StudioScreen: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack {
-                        Text("Estúdio").font(.largeTitle.weight(.heavy))
+                        Text("Estúdio").screenTitle()
                         Spacer()
                         NewDocMenu(studio: studio, host: model)
                     }
@@ -225,10 +225,10 @@ private struct FloatingBar: View {
             .glass(30, floating: true)
             Button { studio.paletteOpen = true } label: {
                 Image(systemName: "magnifyingglass")
-                    .font(.title3.weight(.bold))
-                    .foregroundStyle(TLColor.ink)
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(TLColor.accentText)
                     .frame(width: 56, height: 56)
-                    .background(TLColor.butter, in: Circle())
+                    .glass(28, floating: true)
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
@@ -255,9 +255,10 @@ private struct FloatingBar: View {
                         if badge > 0 {
                             Text("\(badge)")
                                 .font(.system(size: 10, weight: .bold))
-                                .foregroundStyle(TLColor.ink)
+                                .foregroundStyle(TLColor.accentText)
                                 .padding(.horizontal, 5)
-                                .background(TLColor.butter, in: Capsule())
+                                .background(TLColor.card, in: Capsule())
+                                .overlay(Capsule().strokeBorder(TLColor.edge))
                                 .offset(x: 12, y: -6)
                         }
                     }
@@ -288,10 +289,10 @@ struct ToastView: View {
                     .font(.footnote.weight(.heavy))
                 }
             }
-            .foregroundStyle(TLColor.ink)
+            .foregroundStyle(TLColor.text)
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
-            .background(TLColor.butter, in: Capsule())
+            .glass(24, floating: true)
             .padding(.horizontal, 16)
             .padding(.bottom, TLMetrics.chromeHeight)
             .transition(.opacity)

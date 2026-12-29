@@ -303,7 +303,7 @@ public struct LoginScreen: View {
                 VStack(spacing: 20) {
                     VStack(spacing: 8) {
                         TasklineMark(size: 72)
-                        Text("Aelira").font(.title.weight(.heavy))
+                        Text("Aelira").font(.title.weight(.bold))
                         Text(notice ?? "Entre para ver suas tarefas e sua agenda.")
                             .font(.footnote)
                             .foregroundStyle(TLColor.muted)

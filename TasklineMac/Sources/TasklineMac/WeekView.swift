@@ -40,7 +40,7 @@ struct WeekView: View {
 
     private var toolbar: some View {
         HStack(spacing: 8) {
-            Text("Semana de " + Format.short(monday)).font(.system(size: 22, weight: .heavy))
+            Text("Semana de " + Format.short(monday)).font(.system(size: 22, weight: .bold)).tracking(-0.4)
             Spacer()
             Button { move(-1) } label: { Image(systemName: "chevron.left") }.buttonStyle(PillStyle())
             Button("Hoje") { move(-offset) }.buttonStyle(PillStyle())

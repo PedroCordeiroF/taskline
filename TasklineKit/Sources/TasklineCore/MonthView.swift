@@ -155,7 +155,7 @@ public struct MonthView: View {
     private func header(_ month: Day) -> some View {
         HStack(spacing: 4) {
             Text(MonthText.month(month) + " " + String(MonthText.parts(month).year))
-                .font(.title3.weight(.heavy))
+                .font(.title3.weight(.semibold))
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
             Spacer(minLength: 4)
@@ -189,7 +189,7 @@ public struct MonthView: View {
             }
         }
         .padding(6)
-        .background(TLColor.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .background(TLColor.card, in: RoundedRectangle(cornerRadius: TLShape.card, style: .continuous))
         .padding(.horizontal, MonthMetrics.mac ? 0 : 10)
         .frame(maxHeight: .infinity)
         .focusable()
@@ -256,7 +256,7 @@ public struct MonthView: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 4) {
                     Text((MonthMetrics.mac ? name : String(name.prefix(3))) + ", " + MonthText.short(selected))
-                        .font(.subheadline.weight(.heavy))
+                        .font(.subheadline.weight(.bold))
                         .lineLimit(1)
                         .fixedSize()
                     Text(meta(day)).font(.caption).foregroundStyle(TLColor.muted).lineLimit(1)

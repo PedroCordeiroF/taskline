@@ -83,7 +83,7 @@ private struct TodayScreen: View {
         let total = max(Int(window.duration / 60), 1)
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
-                Text(Format.longDay(today)).font(.title3.weight(.heavy))
+                Text(Format.longDay(today)).font(.system(.title3, design: .serif, weight: .semibold))
                 Spacer(minLength: 4)
             }
             ProgressView(value: min(Double(busy) / Double(total), 1))

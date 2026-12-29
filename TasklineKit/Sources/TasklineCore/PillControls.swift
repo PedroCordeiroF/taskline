@@ -54,8 +54,15 @@ public struct PillSegments<Value: Hashable>: View {
                 .minimumScaleFactor(0.8)
                 .padding(.horizontal, 12)
                 .frame(maxWidth: expands ? .infinity : nil, minHeight: PillMetrics.height)
-                .foregroundStyle(selected ? TLColor.bg : TLColor.text)
-                .background(selected ? TLColor.text : Color.clear, in: Capsule())
+                .foregroundStyle(selected ? TLColor.text : TLColor.muted)
+                .background {
+                    // selecionado é uma superfície elevada, não um bloco preto (I09)
+                    if selected {
+                        Capsule().fill(TLColor.card)
+                            .shadow(color: Color.black.opacity(0.14), radius: 3, y: 1)
+                            .overlay(Capsule().strokeBorder(TLColor.edge))
+                    }
+                }
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -82,9 +89,9 @@ public struct PillToggle: View {
             .font(PillMetrics.font)
             .padding(.horizontal, PillMetrics.inset)
             .frame(minHeight: PillMetrics.height + 6)
-            .foregroundStyle(isOn ? TLColor.bg : TLColor.text)
-            .background(isOn ? TLColor.text : Color.clear, in: Capsule())
-            .overlay(Capsule().strokeBorder(isOn ? Color.clear : TLColor.edge))
+            .foregroundStyle(isOn ? TLColor.text : TLColor.muted)
+            .background(isOn ? TLColor.card : Color.clear, in: Capsule())
+            .overlay(Capsule().strokeBorder(isOn ? TLColor.edge : TLColor.line))
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)

@@ -127,7 +127,7 @@ public struct NoteView<Host: StudioHost>: View {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 TextField("Título da nota", text: $title, axis: .vertical)
                     .textFieldStyle(.plain)
-                    .font(.largeTitle.weight(.heavy))
+                    .serifTitle()
                     .focused($titleFocused)
                     .onSubmit { commitTitle() }
                     // o título quebra em linhas; Enter confirma em vez de abrir linha
@@ -193,7 +193,7 @@ public struct NoteView<Host: StudioHost>: View {
                 .scrollContentBackground(.hidden)
                 .padding(10)
                 .frame(minHeight: 420)
-                .glass(12)
+                .glass()
         } else {
             promoteBar
             LiveEditor(text: $draft, actions: LiveEditorActions(
@@ -310,7 +310,7 @@ public struct MarkdownBody<Host: StudioHost>: View {
                 ScrollView(.horizontal) {
                     Text(block.text).font(.system(.callout, design: .monospaced)).textSelection(.enabled).padding(12)
                 }
-                .glass(10)
+                .glass()
             }
         case .drawing(let path):
             DrawingView(studio: studio, path: path)
@@ -327,7 +327,7 @@ public struct MarkdownBody<Host: StudioHost>: View {
                 }
                 .padding(12)
             }
-            .glass(10)
+            .glass()
         case .tasks(let board):
             let linked = StudioCollection.tasks(of: [doc], projects: studio.projects, tasks: host.snapshot.liveTasks)
             if linked.isEmpty {
@@ -432,7 +432,7 @@ struct MermaidView: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glass(10)
+        .glass()
     }
 }
 
@@ -469,7 +469,7 @@ struct DrawingView: View {
             }
         }
         .padding(10)
-        .glass(10)
+        .glass()
     }
 }
 

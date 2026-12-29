@@ -89,7 +89,7 @@ public struct OnboardingView<Host: StudioHost>: View {
     }
 
     @ViewBuilder private var storage: some View {
-        Text("Onde ficam as suas notas?").font(.title2.weight(.heavy))
+        Text("Onde ficam as suas notas?").font(.title2.weight(.bold))
         choice("Só neste aparelho", "Arquivos .md no seu aparelho. Nada sai dele.", symbol: "internaldrive", on: !github) {
             github = false
         }
@@ -103,7 +103,7 @@ public struct OnboardingView<Host: StudioHost>: View {
     }
 
     @ViewBuilder private var look: some View {
-        Text("Escolha a aparência").font(.title2.weight(.heavy))
+        Text("Escolha a aparência").font(.title2.weight(.bold))
         HStack(spacing: 10) {
             PillSegments("Modo", selection: Binding(
                 get: { host.schemeName == "Sistema" ? (scheme == .dark ? "Escuro" : "Claro") : host.schemeName },
@@ -141,7 +141,7 @@ public struct OnboardingView<Host: StudioHost>: View {
     }
 
     @ViewBuilder private var calendar: some View {
-        Text("Quer ver suas reuniões?").font(.title2.weight(.heavy))
+        Text("Quer ver suas reuniões?").font(.title2.weight(.bold))
         Text("Opcional. O app lê os calendários deste aparelho para montar o seu dia.").foregroundStyle(TLColor.muted)
         SettingGroup("Calendário") {
             SettingRow("Permissão", detail: calendarStatus, divider: false) {

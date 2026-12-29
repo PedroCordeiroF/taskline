@@ -39,7 +39,7 @@ struct ReviewView: View {
             }
         }
         .padding(14)
-        .glass(14)
+        .glass()
     }
 }
 
@@ -87,7 +87,7 @@ struct OutputActions: View {
             }
         }
         .padding(14)
-        .glass(14)
+        .glass()
     }
 }
 
@@ -289,7 +289,7 @@ struct DocTable: View {
             }
         }
         .padding(12)
-        .glass(12)
+        .glass()
     }
 
     private func row(_ a: String, _ b: String, _ c: String, bold: Bool = false) -> some View {
@@ -333,7 +333,7 @@ struct TaskBoard<Host: StudioHost>: View {
                     }
                     .frame(width: 180, alignment: .topLeading)
                     .padding(8)
-                    .glass(12)
+                    .glass()
                 }
             }
         }
@@ -361,7 +361,7 @@ struct TaskTable<Host: StudioHost>: View {
             }
         }
         .padding(.horizontal, 12)
-        .glass(12)
+        .glass()
     }
 
     private func status(_ status: TaskStatus) -> String {

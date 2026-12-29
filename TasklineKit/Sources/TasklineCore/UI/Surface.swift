@@ -4,7 +4,18 @@ import WebKit
 
 /// Fundo com as duas luzes do tema: é o que o vidro desfoca.
 public struct AmbientBackground: View {
+    @Environment(\.colorScheme) private var scheme
     public init() {}
+
+    /// No iPhone as luzes são bem mais fracas, para a base ficar calma (I01).
+    private var strength: Double {
+        #if os(iOS)
+        return scheme == .dark ? 0.12 : 0.055
+        #else
+        return 0.22
+        #endif
+    }
+
     public var body: some View {
         ZStack {
             TLColor.bg
@@ -22,7 +33,7 @@ public struct AmbientBackground: View {
     }
 
     private func glow(_ color: Color, at point: UnitPoint, size: CGSize) -> some View {
-        RadialGradient(colors: [color.opacity(0.22), color.opacity(0)], center: point,
+        RadialGradient(colors: [color.opacity(strength), color.opacity(0)], center: point,
                        startRadius: 0, endRadius: max(size.width, size.height) * 0.75)
     }
 }
@@ -42,14 +53,14 @@ private struct Glass: ViewModifier {
                 .overlay(shape.strokeBorder(TLColor.edge).allowsHitTesting(false))
         } else {
             content
-                .background(shape.fill(TLColor.card).shadow(color: Color.black.opacity(0.07), radius: 6, y: 2))
+                .background(shape.fill(TLColor.card).shadow(color: TLColor.shadow, radius: 3, y: 1))
                 .overlay(shape.strokeBorder(TLColor.line).allowsHitTesting(false))
         }
     }
 }
 
 extension View {
-    public func glass(_ radius: CGFloat = 18, floating: Bool = false) -> some View {
+    public func glass(_ radius: CGFloat = TLShape.card, floating: Bool = false) -> some View {
         modifier(Glass(radius: radius, floating: floating))
     }
 }
@@ -97,29 +108,62 @@ public struct AeliraButtonStyle: ButtonStyle {
     }
 }
 
+/// Medidas compartilhadas dos cartões (M07).
+public enum TLShape {
+    public static let card: CGFloat = 12
+    public static let row: CGFloat = 44
+}
+
+/// Fio de 1 px entre cabeçalho e linhas.
+public struct Hairline: View {
+    public init() {}
+    public var body: some View {
+        Rectangle().fill(TLColor.line).frame(height: 1).accessibilityHidden(true)
+    }
+}
+
+/// Título de tela em sans, sem peso exagerado. A serifa fica só no título do dia e da nota (M06).
+extension View {
+    public func screenTitle() -> some View {
+        font(.largeTitle.weight(.bold)).tracking(-0.5)
+    }
+
+    public func serifTitle() -> some View {
+        font(.system(.largeTitle, design: .serif, weight: .semibold)).tracking(-0.3)
+    }
+}
+
 /// Título de seção com conteúdo num cartão.
 public struct Card<Content: View>: View {
     private let title: String
     private let count: Int?
+    private let spacing: CGFloat
     private let content: Content
 
-    public init(_ title: String, count: Int? = nil, @ViewBuilder content: () -> Content) {
+    public init(_ title: String, count: Int? = nil, spacing: CGFloat = 8, @ViewBuilder content: () -> Content) {
         self.title = title
         self.count = count
+        self.spacing = spacing
         self.content = content()
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 6) {
                 Text(title).font(.headline)
                 if let count { Text("\(count)").font(.caption).foregroundStyle(TLColor.muted) }
+                Spacer(minLength: 0)
             }
             .accessibilityAddTraits(.isHeader)
-            content
+            .padding(.horizontal, 16)
+            .frame(minHeight: TLShape.row)
+            Hairline()
+            VStack(alignment: .leading, spacing: spacing) { content }
+                .padding(.horizontal, 16)
+                .padding(.vertical, spacing == 0 ? 2 : 12)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
         .foregroundStyle(TLColor.text)
-        .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .glass()
     }
