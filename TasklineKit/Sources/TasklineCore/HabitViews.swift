@@ -182,7 +182,7 @@ public struct HabitStrip<Host: HabitHost & ObservableObject>: View {
     }
 
     #if os(iOS)
-    private static var hint: String { "Segure: horário, folga e mais" }
+    private static var hint: String { "Segure para mais opções" }
     #else
     private static var hint: String { "Clique direito: horário, folga e mais" }
     #endif

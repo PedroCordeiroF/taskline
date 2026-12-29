@@ -220,7 +220,7 @@ public struct MapView<Host: StudioHost>: View {
             }
             #else
             canvas
-            ScrollView { panel }.frame(maxHeight: 190)
+            ScrollView { panel }.frame(maxHeight: studio.graphSelection == nil ? 56 : 190)
             #endif
         }
         .foregroundStyle(TLColor.text)
