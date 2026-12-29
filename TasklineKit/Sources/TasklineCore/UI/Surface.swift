@@ -2,42 +2,6 @@
 import SwiftUI
 import WebKit
 
-/// Fundo com as duas luzes do tema: é o que o vidro desfoca.
-public struct AmbientBackground: View {
-    @Environment(\.colorScheme) private var scheme
-    public init() {}
-
-    /// No iPhone as luzes são bem mais fracas, para a base ficar calma (I01).
-    private var strength: Double {
-        #if os(iOS)
-        return scheme == .dark ? 0.12 : 0.055
-        #else
-        return 0.22
-        #endif
-    }
-
-    public var body: some View {
-        ZStack {
-            TLColor.bg
-            if Appearance.surface == .glass {
-                GeometryReader { geo in
-                    ZStack {
-                        glow(TLColor.amb1, at: .topLeading, size: geo.size)
-                        glow(TLColor.amb2, at: .bottomTrailing, size: geo.size)
-                    }
-                }
-            }
-        }
-        .ignoresSafeArea()
-        .allowsHitTesting(false)
-    }
-
-    private func glow(_ color: Color, at point: UnitPoint, size: CGSize) -> some View {
-        RadialGradient(colors: [color.opacity(strength), color.opacity(0)], center: point,
-                       startRadius: 0, endRadius: max(size.width, size.height) * 0.75)
-    }
-}
-
 /// Cartão: superfície firme com borda fina. O vidro de verdade fica só no que flutua (`floating`).
 private struct Glass: ViewModifier {
     let radius: CGFloat
