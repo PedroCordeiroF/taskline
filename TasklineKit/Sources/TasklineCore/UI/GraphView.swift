@@ -293,7 +293,8 @@ public struct MapView<Host: StudioHost>: View {
             #else
             VStack(alignment: .leading, spacing: 8) {
                 Text("Mapa Geral").screenTitle()
-                bar
+                // no iPhone a linha não cabe: rola em vez de empurrar a tela para os lados
+                ScrollView(.horizontal, showsIndicators: false) { bar }
             }
             .padding(.horizontal, 16).padding(.vertical, 10)
             Hairline()
