@@ -22,7 +22,15 @@ jobs:
         env:
           TASKLINE_SUPABASE_URL: ${{ secrets.TASKLINE_SUPABASE_URL }}
           TASKLINE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.TASKLINE_SUPABASE_PUBLISHABLE_KEY }}
-        run: bash ./scripts/make_app.sh
+        shell: bash
+        run: bash ./scripts/make_app.sh 2>&1 | tee build.log
+      - name: Resumo dos erros de compilação
+        if: failure()
+        shell: bash
+        run: |
+          test -f build.log || exit 0
+          resumo=$(grep -E "error:" build.log | sed "s|$GITHUB_WORKSPACE/||" | sort -u | head -40 | awk '{printf "%s%%0A", $0}')
+          echo "::error title=Erros de compilação::$resumo"
       - uses: actions/upload-artifact@v4
         with:
           name: taskline-macos
