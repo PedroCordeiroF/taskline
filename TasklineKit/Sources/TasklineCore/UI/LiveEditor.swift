@@ -433,6 +433,7 @@ extension LiveEditor: NSViewRepresentable {
         return CGSize(width: width, height: max(minHeight, used))
     }
 
+    @MainActor
     public final class Coordinator: NSObject, NSTextViewDelegate {
         var parent: LiveEditor
         init(_ parent: LiveEditor) { self.parent = parent }
@@ -570,6 +571,7 @@ extension LiveEditor: UIViewRepresentable {
         return CGSize(width: width, height: max(minHeight, fit.height))
     }
 
+    @MainActor
     public final class Coordinator: NSObject, UITextViewDelegate, UIGestureRecognizerDelegate {
         var parent: LiveEditor
         init(_ parent: LiveEditor) { self.parent = parent }
