@@ -311,7 +311,7 @@ public struct SyncSettings<Host: StudioHost>: View {
                     studio.onboardingOpen = true
                 }
             } label: { Label("Configurar em 3 passos", systemImage: "wand.and.stars") }
-                .buttonStyle(AeliraButtonStyle(filled: true))
+                .buttonStyle(AeliraButtonStyle())
         }
     }
 }
@@ -361,7 +361,7 @@ public struct AgentSettings: View {
                 }
             }
             SettingGroup("Webhooks") {
-                SettingRow("Enviar ao agente", detail: "O pedido fica salvo em .aelira/outbox. Nenhum endereço externo é chamado.",
+                SettingRow("Enviar ao agente", detail: "O pedido fica salvo neste aparelho. Nenhum endereço externo é chamado.",
                            divider: false) {
                     Chip("Simulado", symbol: "clock", color: TLColor.warn)
                 }

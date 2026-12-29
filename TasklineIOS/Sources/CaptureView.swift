@@ -137,7 +137,7 @@ private struct CaptureCard: View {
         HStack(spacing: 8) {
             Text(destination).font(.caption).foregroundStyle(TLColor.muted).contentTransition(.opacity)
             Spacer(minLength: 4)
-            Button("Salvar") { submit(keepOpen: false) }.buttonStyle(PillStyle(filled: true))
+            Button("Salvar") { submit(keepOpen: false) }.buttonStyle(AeliraButtonStyle(.primary))
             // teclado externo: ⌘⏎ salva e abre outra
             Button("") { submit(keepOpen: true) }
                 .keyboardShortcut(.return, modifiers: .command)

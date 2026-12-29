@@ -303,11 +303,13 @@ public struct HomeView<Host: StudioHost>: View {
 
     private var day: some View {
         let entries = dayEntries
+        // o que vem a seguir primeiro; três linhas deixam os cartões acima da dobra
+        let shown = Array((entries.filter { !$0.past } + entries.filter(\.past)).prefix(3))
         return Card("Hoje", spacing: 0, fill: wide) {
             if entries.isEmpty {
                 Text("Nada marcado para hoje.").font(.callout).foregroundStyle(TLColor.muted).frame(minHeight: 40)
             }
-            ForEach(entries) { entry in
+            ForEach(shown) { entry in
                 dayRow(entry.task, title: entry.title, time: entry.time, past: entry.past)
                 Hairline()
             }
@@ -317,7 +319,7 @@ public struct HomeView<Host: StudioHost>: View {
             }
             HStack {
                 Spacer(minLength: 0)
-                Button("Ver agenda") { studio.section = .agenda }.buttonStyle(AeliraButtonStyle(.quiet))
+                Button(entries.count > shown.count ? "Ver agenda (\(entries.count))" : "Ver agenda") { studio.section = .agenda }.buttonStyle(AeliraButtonStyle(.quiet))
             }
             .frame(minHeight: 40)
         }
