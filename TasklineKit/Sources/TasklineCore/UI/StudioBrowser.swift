@@ -30,6 +30,8 @@ public struct FolderTree<Host: StudioHost>: View {
     @State private var deleting: FolderAsk?
     @State private var sending: StudioDoc?
     @State private var history: StudioDoc?
+    @State private var dropTarget: String?
+    @State private var exposing: (doc: StudioDoc, path: String)?
 
     public init(studio: StudioModel, host: Host, folders: [StudioFolder] = StudioFolder.allCases) {
         self.studio = studio
@@ -82,6 +84,17 @@ public struct FolderTree<Host: StudioHost>: View {
             Button("Cancelar", role: .cancel) {}
         } message: {
             Text("A última versão de cada nota fica guardada no histórico do app.")
+        }
+        .confirmationDialog("Tirar esta nota da Minha área?",
+                            isPresented: Binding(get: { exposing != nil }, set: { if !$0 { exposing = nil } }),
+                            titleVisibility: .visible) {
+            Button("Mover") {
+                if let exposing { studio.move(exposing.doc.id, to: exposing.path) }
+                exposing = nil
+            }
+            Button("Cancelar", role: .cancel) { exposing = nil }
+        } message: {
+            Text("Fora da Minha área, a nota deixa de ser privada e os agentes podem recebê-la.")
         }
         .sheet(item: $sending) { doc in
             SendSheet(studio: studio, subject: doc.id, title: doc.title, project: doc.project, linked: Markdown.links(doc.body))
@@ -138,6 +151,25 @@ public struct FolderTree<Host: StudioHost>: View {
         deleting = nil
     }
 
+    /// Sair da Minha área muda quem pode ler: pede confirmação.
+    private func move(_ doc: StudioDoc, to path: String) {
+        guard path != doc.directory else { return }
+        if doc.folder == .mine, path.split(separator: "/").first != "human" { exposing = (doc, path) }
+        else { studio.move(doc.id, to: path) }
+    }
+
+    private func drop(_ ids: [String], into path: String) -> Bool {
+        dropTarget = nil
+        guard let doc = ids.first.flatMap({ studio.doc($0) }), !doc.fileName.hasPrefix("_"), doc.fileName != "SKILL.md",
+              doc.directory != path else { return false }
+        move(doc, to: path)
+        return true
+    }
+
+    private func targeted(_ path: String, _ over: Bool) {
+        if over { dropTarget = path } else if dropTarget == path { dropTarget = nil }
+    }
+
     private func leaf(_ path: String) -> String { String(path.split(separator: "/").last ?? "") }
 
     private func toggle(_ path: String) {
@@ -167,6 +199,7 @@ public struct FolderTree<Host: StudioHost>: View {
         }
         .padding(.horizontal, 2)
         .background(selected(path))
+        .dropDestination(for: String.self) { ids, _ in drop(ids, into: path) } isTargeted: { targeted(path, $0) }
         .contextMenu { folderMenu(path) }
         .accessibilityValue("\(studio.docs.filter { $0.folder == folder }.count) arquivos")
     }
@@ -189,6 +222,7 @@ public struct FolderTree<Host: StudioHost>: View {
         }
         .padding(.leading, 2 + 14 * indent)
         .background(selected(path))
+        .dropDestination(for: String.self) { ids, _ in drop(ids, into: path) } isTargeted: { targeted(path, $0) }
         .contextMenu { folderMenu(path) }
     }
 
@@ -202,7 +236,8 @@ public struct FolderTree<Host: StudioHost>: View {
 
     private func selected(_ path: String) -> some View {
         let on = studio.section == .studio && studio.openDoc == nil && studio.openFolder == path
-        return RoundedRectangle(cornerRadius: 8).fill(on ? TLColor.accentSoft : Color.clear)
+        return RoundedRectangle(cornerRadius: 8).fill(on || dropTarget == path ? TLColor.accentSoft : Color.clear)
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(dropTarget == path ? TLColor.accent : Color.clear, lineWidth: 2))
     }
 
     @ViewBuilder private func folderMenu(_ path: String) -> some View {
@@ -243,13 +278,13 @@ public struct FolderTree<Host: StudioHost>: View {
         Button("Duplicar") { studio.duplicate(doc.id) }
         Menu("Mover para…") {
             ForEach(destinations.filter { $0 != doc.directory }, id: \.self) { path in
-                Button(display(path)) { studio.move(doc.id, to: path) }
+                Button(display(path)) { move(doc, to: path) }
             }
         }
         Button("Renomear") { ask(.renameNote(doc), doc.title) }
         Divider()
         Button("Ver no Raio-X (Grafo)") { studio.xray(doc.id) }
-        Button(doc.isPrivate ? "Enviar ao agente… (nota privada)" : "Enviar ao agente…") { sending = doc }
+        if !doc.isPrivate { Button("Enviar ao agente…") { sending = doc } }
         Button("Histórico de versões") { history = doc }
         Button("Copiar link interno") { Clipboard.copy("[[\(doc.title)]]") }
         #if os(macOS)
@@ -276,8 +311,7 @@ public struct FolderTree<Host: StudioHost>: View {
 
     private func row(_ doc: StudioDoc, indent: CGFloat) -> some View {
         let on = studio.openDoc == doc.id && studio.section == .studio
-        return Button { studio.open(doc.id) } label: {
-            HStack(spacing: 7) {
+        return HStack(spacing: 7) {
                 Image(systemName: doc.kind.symbol).font(.caption).frame(width: 16).foregroundStyle(TLColor.muted)
                 Text(doc.title).font(.callout).lineLimit(1)
                 Spacer(minLength: 0)
@@ -294,9 +328,14 @@ public struct FolderTree<Host: StudioHost>: View {
             .background(on ? TLColor.accentSoft : Color.clear, in: RoundedRectangle(cornerRadius: 8))
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(on ? TLColor.edge : Color.clear))
             .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .contextMenu { noteMenu(doc) }
+            .onTapGesture { studio.open(doc.id) }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { studio.open(doc.id) }
+            .draggable(doc.id)
+            // soltar em cima de uma nota vale como soltar na pasta dela
+            .dropDestination(for: String.self) { ids, _ in drop(ids, into: doc.directory) } isTargeted: { targeted(doc.directory, $0) }
+            .contextMenu { noteMenu(doc) }
     }
 
     private var rowPadding: CGFloat {

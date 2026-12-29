@@ -401,7 +401,9 @@ public struct MapView<Host: StudioHost>: View {
                 PackList(pack: ContextPack(subject: id, project: subject.project, linked: subject.linked, docs: studio.docs))
                 HStack {
                     if studio.doc(id) != nil { Button("Abrir") { studio.open(id) }.buttonStyle(AeliraButtonStyle()) }
-                    Button("Enviar ao agente") { sending = true }.buttonStyle(AeliraButtonStyle(filled: true))
+                    if studio.doc(id)?.isPrivate != true {
+                        Button("Enviar ao agente") { sending = true }.buttonStyle(AeliraButtonStyle(filled: true))
+                    }
                 }
             } else {
                 #if os(macOS)

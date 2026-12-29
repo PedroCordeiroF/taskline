@@ -8,7 +8,7 @@ public struct Vault: Sendable {
     private var fm: FileManager { .default }
     private var internalDir: URL { root.appendingPathComponent(".aelira") }
 
-    public enum VaultError: Error { case badPath, conflict }
+    public enum VaultError: Error { case badPath, conflict, privateNote }
 
     private func url(_ path: String) throws -> URL {
         let parts = path.split(separator: "/", omittingEmptySubsequences: false)
@@ -164,7 +164,12 @@ public struct Vault: Sendable {
         }
         let target = "\(directory)/\(name).md"
         // o título não pode depender do nome do arquivo, que pode mudar
+        let title = doc.title
         try relocate(path, to: target)
+        if name != doc.stem, var moved = read(target), moved.title != title {
+            moved.meta["title"] = .text(title)
+            try write(target, moved.source)
+        }
         return target
     }
 
@@ -259,7 +264,10 @@ public struct Vault: Sendable {
     // MARK: Envio a agentes (v1: fica na caixa de saída, sem chamar serviço)
 
     public func send(subject: String, request: String, pack: ContextPack, now: Date = Date()) throws -> String {
-        let list = pack.included.map { "- \($0.id)" }.joined(separator: "\n")
+        // última barreira: nota pessoal não sai daqui, venha de onde vier o pedido
+        func isPrivate(_ id: String) -> Bool { id.hasPrefix("human/") || read(id)?.isPrivate == true }
+        guard !isPrivate(subject) else { throw VaultError.privateNote }
+        let list = pack.included.filter { !isPrivate($0.id) }.map { "- \($0.id)" }.joined(separator: "\n")
         let text = "# Pedido\n\n\(request)\n\n## Sobre\n\n\(subject)\n\n## Contexto enviado\n\n\(list)\n"
         let path = ".aelira/outbox/\(Int(now.timeIntervalSince1970))-\(StudioDoc.slug(subject)).md"
         let file = root.appendingPathComponent(path)

@@ -182,7 +182,7 @@ public struct ContextPack: Equatable, Sendable {
             let isLinked = linkedSlugs.contains(StudioDoc.slug(doc.title)) || linkedSlugs.contains(StudioDoc.slug(doc.stem))
             let shared = doc.kind == .knowledge || doc.kind == .skill
             if doc.isPrivate {
-                if isLinked { excluded.append(Item(id: doc.id, title: doc.title, reason: "Minha área: privado")) }
+                if isLinked { excluded.append(Item(id: doc.id, title: doc.title, reason: "Privado: nunca vai")) }
             } else if isLinked {
                 included.append(Item(id: doc.id, title: doc.title, reason: "Citado aqui"))
             } else if shared, doc.applies(to: project) {
@@ -192,9 +192,9 @@ public struct ContextPack: Equatable, Sendable {
                 excluded.append(Item(id: doc.id, title: doc.title, reason: "Escopo de outro projeto"))
             }
         }
-        let privateCount = docs.filter { $0.isPrivate && $0.id != subject }.count
+        let privateCount = docs.filter { $0.folder == .mine && $0.id != subject }.count
         if privateCount > 0 {
-            excluded.append(Item(id: "human/", title: "Minha área (\(privateCount) arquivos)", reason: "Nunca vai sem você escolher"))
+            excluded.append(Item(id: "human/", title: "Minha área (\(privateCount) arquivos)", reason: "Nunca vai para agentes"))
         }
     }
 }

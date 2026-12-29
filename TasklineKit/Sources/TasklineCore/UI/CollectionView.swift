@@ -41,6 +41,7 @@ public struct CollectionView<Host: StudioHost>: View {
                 Text("\(docs.count) \(docs.count == 1 ? "arquivo" : "arquivos") · \(tasks.count) \(tasks.count == 1 ? "tarefa" : "tarefas")").font(.callout).foregroundStyle(TLColor.muted)
                 PillSegments("Visão", selection: $studio.collectionLens, options: CollectionLens.allCases) { $0.rawValue }
                 content
+                linkedNotes
             }
             .frame(maxWidth: 900, alignment: .leading)
             .padding(20)
@@ -48,6 +49,27 @@ public struct CollectionView<Host: StudioHost>: View {
             .frame(maxWidth: .infinity)
         }
         .foregroundStyle(TLColor.text)
+    }
+
+    private var linked: [StudioDoc] {
+        let parts = folder.split(separator: "/")
+        guard parts.count == 2, parts[0] == "projects", studio.collectionLens != .graph else { return [] }
+        return StudioCollection.linked(to: folder, project: project?.name ?? title, studio.docs)
+    }
+
+    @ViewBuilder private var linkedNotes: some View {
+        if !linked.isEmpty {
+            Text("Notas linkadas").font(.headline).padding(.top, 8).accessibilityAddTraits(.isHeader)
+            VStack(spacing: 0) {
+                ForEach(linked) { doc in
+                    Button { studio.open(doc.id) } label: { row(doc) }
+                        .buttonStyle(.plain)
+                    if doc.id != linked.last?.id { Divider() }
+                }
+            }
+            .padding(.horizontal, 12)
+            .glass()
+        }
     }
 
     @ViewBuilder private var content: some View {
@@ -82,6 +104,7 @@ public struct CollectionView<Host: StudioHost>: View {
             Image(systemName: doc.kind.symbol).foregroundStyle(TLColor.accentText).frame(width: 20)
             Text(doc.title).font(.callout.weight(.medium)).lineLimit(2)
             Spacer(minLength: 8)
+            if doc.isPrivate { Chip("Só você", symbol: "lock") }
             Text(doc.kind.title).font(.caption).foregroundStyle(TLColor.muted)
         }
         .padding(.vertical, 11)
