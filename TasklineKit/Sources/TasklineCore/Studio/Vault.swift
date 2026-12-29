@@ -84,7 +84,8 @@ public struct Vault: Sendable {
         for folder in StudioFolder.allCases {
             let base = root.appendingPathComponent(folder.rawValue)
             guard let walk = fm.enumerator(atPath: base.path) else { continue }
-            for case let name as String in walk where !name.split(separator: "/").contains(where: { $0.hasPrefix(".") }) {
+            for case let name as String in walk
+                where !name.split(separator: "/").contains(where: { $0.hasPrefix(".") || $0 == "assets" }) {
                 var isDir: ObjCBool = false
                 if fm.fileExists(atPath: base.appendingPathComponent(name).path, isDirectory: &isDir), isDir.boolValue {
                     out.append(folder.rawValue + "/" + name)
