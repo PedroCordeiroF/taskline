@@ -74,6 +74,15 @@ private enum LiveStyle {
             case .heading(let level):
                 let extra: CGFloat = level == 1 ? 11 : level == 2 ? 6 : level == 3 ? 3 : 1
                 storage.addAttribute(.font, value: PlatformFont.systemFont(ofSize: size + extra, weight: .bold), range: range)
+                // um título colado no parágrafo de cima ganha respiro
+                let line = ns.lineRange(for: range)
+                if level <= 3, line.location > 1,
+                   !ns.substring(with: ns.lineRange(for: NSRange(location: line.location - 1, length: 0)))
+                       .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                   let style = (base()[.paragraphStyle] as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle {
+                    style.paragraphSpacingBefore = 12
+                    storage.addAttribute(.paragraphStyle, value: style, range: line)
+                }
             case .bold:
                 storage.addAttribute(.font, value: traits(font(at: range.location), italic: false), range: range)
             case .italic:
@@ -295,6 +304,7 @@ struct NoteEditor: View {
     var body: some View {
         let caret = slash.open ? slash.state?.caret : nil
         LiveEditor(text: $text, minHeight: minHeight, actions: actions, slash: slash)
+            .frame(maxWidth: .infinity, alignment: .leading)
             // abre espaço quando o menu passa do fim do texto
             .frame(minHeight: caret.map { $0.maxY + 292 }, alignment: .top)
             .overlay(alignment: .topLeading) {
@@ -332,6 +342,17 @@ final class LiveTextView: NSTextView {
     var onTapLink: ((String) -> Void)?
 
     var editingNow: Bool { window?.firstResponder === self }
+
+    /// A linha vai até a borda do editor: clicar depois do texto leva o cursor ao fim dela.
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        fitContainer()
+    }
+
+    func fitContainer() {
+        guard let container = textContainer, frame.width > 0, container.containerSize.width != frame.width else { return }
+        container.containerSize = NSSize(width: frame.width, height: .greatestFiniteMagnitude)
+    }
 
     override func becomeFirstResponder() -> Bool {
         let ok = super.becomeFirstResponder()
@@ -430,6 +451,8 @@ extension LiveEditor: NSViewRepresentable {
         container.containerSize = NSSize(width: width, height: .greatestFiniteMagnitude)
         layout.ensureLayout(for: container)
         let used = layout.usedRect(for: container).height + nsView.textContainerInset.height * 2 + 24
+        // o SwiftUI sonda larguras que não vai usar: o texto volta à largura real
+        (nsView as? LiveTextView)?.fitContainer()
         return CGSize(width: width, height: max(minHeight, used))
     }
 
