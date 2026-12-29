@@ -157,20 +157,18 @@ public struct NoteView<Host: StudioHost>: View {
                 } label: { Image(systemName: "point.3.connected.trianglepath.dotted") }
                     .buttonStyle(AeliraButtonStyle())
                     .accessibilityLabel("Conexões")
-                Menu {
-                    Button(raw ? "Ver formatado" : "Ver Markdown cru") { raw.toggle() }
-                    Button("Inserir tabela de tarefas") { insert("/tabela") }
-                    Button("Inserir board de tarefas") { insert("/board") }
-                    Button("Versões anteriores") { flush(); history = true }
-                    Button("Enviar ao agente…") { flush(); sending = true }
+                KMenu("Mais opções da nota") {
+                    [KItem(raw ? "Ver formatado" : "Ver Markdown cru", id: "raw") { raw.toggle() },
+                     KItem("Inserir tabela de tarefas") { insert("/tabela") },
+                     KItem("Inserir board de tarefas") { insert("/board") },
+                     KItem("Versões anteriores") { flush(); history = true },
+                     KItem("Enviar ao agente…") { flush(); sending = true }]
                 } label: {
-                    Image(systemName: "ellipsis")
+                    Image(systemName: "ellipsis").frame(width: KMetrics.control, height: KMetrics.control)
+                        .background(TLColor.card2, in: Circle())
+                        .overlay(Circle().strokeBorder(TLColor.edge))
                 }
-                .menuStyle(.button)
-                .buttonStyle(AeliraButtonStyle())
-                .menuIndicator(.hidden)
                 .fixedSize()
-                .accessibilityLabel("Mais opções da nota")
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 Button { studio.showProperties.toggle() } label: { chips(doc) }

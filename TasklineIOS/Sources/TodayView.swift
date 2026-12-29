@@ -47,7 +47,7 @@ private struct TodayScreen: View {
                     }
                 }
                 if model.calendarDenied {
-                    EmptyNote(text: "Reuniões ocultas: o Aelira não tem acesso ao Calendário. Libere em Ajustes do iPhone.")
+                    EmptyNote(text: "Reuniões ocultas: o Kuroe não tem acesso ao Calendário. Libere em Ajustes do iPhone.")
                 }
                 timeline
                 Button("Ver amanhã →") {
@@ -169,11 +169,11 @@ private struct FreeRow: View {
                 .font(.caption)
                 .foregroundStyle(TLColor.muted)
             Spacer()
-            Menu {
-                if candidates.isEmpty { Text("Nenhuma tarefa sem hora") }
-                ForEach(candidates) { task in
-                    Button(task.title) { model.schedule(task.id, at: max(gap.start, roundedNow)) }
-                }
+            KMenu("Encaixar tarefa") {
+                candidates.isEmpty ? [KItem("Nenhuma tarefa sem hora") {}]
+                    : candidates.map { task in
+                        KItem(task.title, id: task.id.uuidString) { model.schedule(task.id, at: max(gap.start, roundedNow)) }
+                    }
             } label: {
                 Text("+ encaixar")
                     .font(.caption.weight(.bold))

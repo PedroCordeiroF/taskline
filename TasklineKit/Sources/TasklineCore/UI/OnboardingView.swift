@@ -27,7 +27,7 @@ public struct OnboardingView<Host: StudioHost>: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            VelaMark(studio.icon, size: 44).frame(maxWidth: .infinity)
+            KuroeMark(size: 44).frame(maxWidth: .infinity)
             HStack(spacing: 6) {
                 ForEach(titles.indices, id: \.self) { i in
                     VStack(alignment: .leading, spacing: 4) {
@@ -75,7 +75,7 @@ public struct OnboardingView<Host: StudioHost>: View {
     private var preview: some View {
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 5) {
-                VelaMark(studio.icon, size: 16)
+                KuroeMark(size: 16)
                 ForEach(0..<3, id: \.self) { i in
                     Capsule().fill(i == 0 ? TLColor.accent : TLColor.line).frame(width: 34, height: 5)
                 }
@@ -177,11 +177,6 @@ public struct OnboardingView<Host: StudioHost>: View {
                     }
                     .buttonStyle(.plain)
                 }
-            }
-        }
-        HStack(spacing: 10) {
-            ForEach(VelaIcon.allCases) { icon in
-                VelaThumb(icon: icon, selected: studio.icon == icon) { studio.setIcon(icon, host: host) }
             }
         }
     }

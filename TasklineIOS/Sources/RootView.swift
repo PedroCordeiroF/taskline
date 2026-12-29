@@ -36,6 +36,13 @@ struct RootView: View {
         // redesenha quando o tema ou o vidro mudam
         .id(studio.stamp)
         .background(AmbientBackground().ignoresSafeArea().id(studio.stamp))
+        .background {
+            Color.clear.sheet(isPresented: themeShown) {
+                ThemeHud(studio: studio, host: model)
+                    .presentationDetents([.medium, .large])
+                    .presentationDragIndicator(.visible)
+            }
+        }
         .sheet(isPresented: detailShown) {
             if let id = model.inspected {
                 DetailView(taskID: id).id(id)
@@ -111,6 +118,11 @@ struct RootView: View {
 
     private var detailShown: Binding<Bool> {
         Binding(get: { model.inspected != nil }, set: { if !$0 { model.inspected = nil } })
+    }
+
+    /// Arrastar a folha para baixo aplica o tema que está na tela.
+    private var themeShown: Binding<Bool> {
+        Binding(get: { studio.themeHudOpen }, set: { if !$0 { studio.closeThemeHud(apply: true) } })
     }
 
     private var meetingShown: Binding<MeetingDetail?> {

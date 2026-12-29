@@ -90,24 +90,6 @@ public struct Chip: View {
     }
 }
 
-/// Botão em pílula no desenho do tema.
-public struct AeliraButtonStyle: ButtonStyle {
-    private let filled: Bool
-    public init(filled: Bool = false) { self.filled = filled }
-
-    public func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.callout.weight(.semibold))
-            .padding(.horizontal, 14)
-            .padding(.vertical, 7)
-            .foregroundStyle(filled ? TLColor.onAccent : TLColor.text)
-            .background(filled ? TLColor.accent : TLColor.card2, in: Capsule())
-            .overlay(Capsule().strokeBorder(filled ? Color.clear : TLColor.edge))
-            .opacity(configuration.isPressed ? 0.7 : 1)
-            .contentShape(Capsule())
-    }
-}
-
 /// Medidas compartilhadas dos cartões (M07).
 public enum TLShape {
     public static let card: CGFloat = 12

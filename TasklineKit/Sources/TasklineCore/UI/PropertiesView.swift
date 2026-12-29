@@ -112,31 +112,27 @@ struct PropertiesEditor: View {
     @ViewBuilder private func value(_ key: String, hovering: Bool) -> some View {
         switch key {
         case "type":
-            choice(hovering: hovering, current: PropertyNames.types.first { $0.0 == (meta.text("type") ?? doc.kind.rawValue) }?.1 ?? "Nota") {
-                ForEach(PropertyNames.types, id: \.0) { id, label in
-                    Button(label) { meta["type"] = .text(id) }
-                }
-            }
+            let type = meta.text("type") ?? doc.kind.rawValue
+            choice(hovering: hovering, current: PropertyNames.types.first { $0.0 == type }?.1 ?? "Nota",
+                   title: "Tipo", items: PropertyNames.types.map { id, label in
+                       KItem(label, id: id, checked: id == type) { meta["type"] = .text(id) }
+                   })
         case "status":
-            choice(hovering: hovering, current: meta.text("status") ?? "Vazio") {
-                ForEach(PropertyNames.statuses, id: \.self) { s in Button(s) { meta["status"] = .text(s) } }
-                Button("Sem status") { meta["status"] = nil }
-            }
+            let status = meta.text("status")
+            choice(hovering: hovering, current: status ?? "Vazio", title: "Status",
+                   items: PropertyNames.statuses.map { s in KItem(s, checked: s == status) { meta["status"] = .text(s) } }
+                    + [KItem("Sem status", id: "__none", checked: status == nil) { meta["status"] = nil }])
         case "project":
             HStack(spacing: 6) {
                 field(key, placeholder: "Vazio")
-                Menu {
-                    ForEach(projects, id: \.self) { p in Button(p) { meta["project"] = .text(p) } }
-                    Button("Sem projeto") { meta["project"] = nil }
+                KMenu("Escolher projeto") {
+                    projects.map { p in KItem(p, checked: meta.text("project") == p) { meta["project"] = .text(p) } }
+                        + [KItem("Sem projeto", id: "__none", checked: meta.text("project") == nil) { meta["project"] = nil }]
                 } label: {
-                    Image(systemName: "chevron.up.chevron.down").font(.caption2)
+                    Image(systemName: "chevron.down").font(.caption2).frame(width: 24, height: 24)
                 }
-                .menuStyle(.button)
-                .buttonStyle(.plain)
-                .menuIndicator(.hidden)
                 .fixedSize()
                 .opacity(hovering || Self.touch ? 1 : 0)
-                .accessibilityLabel("Escolher projeto")
             }
         default:
             switch type(key) {
@@ -145,7 +141,7 @@ struct PropertiesEditor: View {
             case .checkbox:
                 Toggle(PropertyNames.label(key), isOn: Binding(get: { meta.text(key) == "true" },
                                                               set: { meta[key] = .text($0 ? "true" : "false") }))
-                    .labelsHidden()
+                    .toggleStyle(.kuroeHidden)
             case .date:
                 field(key, placeholder: "AAAA-MM-DD")
             case .link:
@@ -171,17 +167,14 @@ struct PropertiesEditor: View {
     private static let touch = false
     #endif
 
-    private func choice<Items: View>(hovering: Bool, current: String, @ViewBuilder items: () -> Items) -> some View {
-        Menu { items() } label: {
+    private func choice(hovering: Bool, current: String, title: String, items: [KItem]) -> some View {
+        KMenu(title) { items } label: {
             HStack(spacing: 4) {
                 Text(current).font(.callout).foregroundStyle(current == "Vazio" ? TLColor.faint : TLColor.text)
-                Image(systemName: "chevron.up.chevron.down").font(.caption2).foregroundStyle(TLColor.faint)
+                Image(systemName: "chevron.down").font(.caption2).foregroundStyle(TLColor.faint)
                     .opacity(hovering || Self.touch ? 1 : 0)
             }
         }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .menuIndicator(.hidden)
         .fixedSize()
     }
 
@@ -277,21 +270,15 @@ struct PropertiesEditor: View {
                 Button("Adicionar") { create(kind) }.buttonStyle(AeliraButtonStyle(filled: true))
                 Button("Cancelar") { newType = nil; newName = "" }.buttonStyle(.plain).font(.caption)
             } else {
-                Menu {
-                    let hidden = keys.filter { isEmpty($0) && !revealed.contains($0) }
-                    ForEach(hidden, id: \.self) { key in
-                        Button(PropertyNames.label(key)) { revealed.insert(key) }
-                    }
-                    if !hidden.isEmpty { Divider() }
-                    ForEach(PropertyType.allCases) { kind in
-                        Button { newType = kind; focus = "__new" } label: { Label(kind.rawValue, systemImage: kind.symbol) }
+                KMenu("Adicionar propriedade") {
+                    keys.filter { isEmpty($0) && !revealed.contains($0) }.map { key in
+                        KItem(PropertyNames.label(key), id: key) { revealed.insert(key) }
+                    } + PropertyType.allCases.map { kind in
+                        KItem("Nova: " + kind.rawValue, id: "__" + kind.rawValue, symbol: kind.symbol) { newType = kind; focus = "__new" }
                     }
                 } label: {
                     Label("Adicionar propriedade", systemImage: "plus").font(.callout.weight(.semibold))
                 }
-                .menuStyle(.button)
-                .buttonStyle(.plain)
-                .menuIndicator(.hidden)
                 .fixedSize()
                 Spacer(minLength: 8)
                 Text(doc.id).font(.caption2).foregroundStyle(TLColor.faint).lineLimit(1).textSelection(.enabled)

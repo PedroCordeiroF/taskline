@@ -118,7 +118,6 @@ final class AppModel: ObservableObject, StudioHost {
             self?.github.changed()
         }
         github.onPulled = { [weak self] in self?.studio.reload() }
-        applyVelaIcon(studio.icon)
         registerHotKey()
         installKeyMonitor()
         timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
@@ -302,14 +301,6 @@ final class AppModel: ObservableObject, StudioHost {
     }
 
     func startNewTask() { openCapture(.center) }
-
-    func useVelaIcon(_ icon: VelaIcon) { applyVelaIcon(icon) }
-
-    private func applyVelaIcon(_ icon: VelaIcon) {
-        // nil volta ao ícone do pacote (Aurora)
-        NSApp.applicationIconImage = icon.asset.flatMap { Bundle.main.url(forResource: $0, withExtension: "png") }
-            .flatMap(NSImage.init(contentsOf:))
-    }
 
     /// N abre a captura, Esc fecha os Detalhes (no popup, mesmo digitando), Espaço abre/fecha.
     private func installKeyMonitor() {

@@ -331,16 +331,16 @@ public struct NewDocMenu<Host: StudioHost>: View {
     }
 
     public var body: some View {
-        Menu {
-            Button("Nota em branco") { studio.newNote(today: host.today) }
-            Button("Diário de hoje") { studio.daily(host: host) }
-            ForEach(studio.docs.filter { $0.folder == .templates }) { template in
-                Button("Modelo: \(template.title)") {
-                    studio.newNote(title: template.title + " " + host.today.value, template: template, today: host.today)
+        KMenu("Novo") {
+            [KItem("Nota em branco") { studio.newNote(today: host.today) },
+             KItem("Diário de hoje") { studio.daily(host: host) }]
+                + studio.docs.filter { $0.folder == .templates }.map { template in
+                    KItem("Modelo: \(template.title)", id: template.id) {
+                        studio.newNote(title: template.title + " " + host.today.value, template: template, today: host.today)
+                    }
                 }
-            }
         } label: {
-            Label("Novo", systemImage: "plus")
+            KCapsule("Novo", symbol: "plus")
         }
         .fixedSize()
     }
@@ -386,6 +386,11 @@ public struct PaletteView<Host: StudioHost>: View {
                     .autocorrectionDisabled()
                     .onSubmit { run(items) }
                     .onChange(of: query) { _, text in
+                        // "/" ou "tema" trocam a busca pelo leque de temas
+                        if text.hasPrefix("/") || text.lowercased() == "tema" {
+                            studio.openThemeHud(text.hasPrefix("/") ? String(text.dropFirst()) : "", host: host)
+                            return
+                        }
                         selected = 0
                         peek = nil
                         // um novo prefixo troca o filtro
@@ -457,8 +462,10 @@ public struct PaletteView<Host: StudioHost>: View {
                 .onChange(of: selected) { _, index in proxy.scrollTo(index) }
             }
             #if os(macOS)
-            Rectangle().fill(TLColor.line).frame(width: 1)
-            detail(items).frame(width: 300)
+            if hasPreview(items) {
+                Rectangle().fill(TLColor.line).frame(width: 1)
+                detail(items).frame(width: 300)
+            }
             #endif
             }
             #if os(macOS)
@@ -476,7 +483,7 @@ public struct PaletteView<Host: StudioHost>: View {
         }
         .foregroundStyle(TLColor.text)
         #if os(macOS)
-        .frame(width: 760, height: 520)
+        .frame(width: 680, height: 520)
         .background(TLColor.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(TLColor.edge).allowsHitTesting(false))
         .shadow(color: Color.black.opacity(0.28), radius: 28, y: 14)
@@ -542,21 +549,25 @@ public struct PaletteView<Host: StudioHost>: View {
         return studio.section.title
     }
 
+    /// A coluna da direita só existe quando há um texto de nota para mostrar.
+    private func previewDoc(_ items: [PaletteItem]) -> StudioDoc? {
+        guard items.indices.contains(selected), case .open(let id) = items[selected].action,
+              let doc = studio.doc(id), !doc.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        return doc
+    }
+
+    private func hasPreview(_ items: [PaletteItem]) -> Bool { previewDoc(items) != nil }
+
     /// A prévia do item escolhido, na coluna da direita.
     private func detail(_ items: [PaletteItem]) -> some View {
         ScrollView {
-            if items.indices.contains(selected) {
-                let item = items[selected]
+            if let doc = previewDoc(items) {
                 VStack(alignment: .leading, spacing: 10) {
-                    Image(systemName: item.symbol).font(.title2).foregroundStyle(TLColor.accentText)
-                    Text(item.title).font(.headline)
-                    if !item.detail.isEmpty { Text(item.detail).font(.caption).foregroundStyle(TLColor.muted) }
-                    if case .open(let id) = item.action, let doc = studio.doc(id) {
-                        if !doc.tags.isEmpty {
-                            HStack(spacing: 4) { ForEach(doc.tags.prefix(3), id: \.self) { Chip("#" + $0) } }
-                        }
-                        preview(doc)
+                    Text(doc.title).font(.headline)
+                    if !doc.tags.isEmpty {
+                        HStack(spacing: 4) { ForEach(doc.tags.prefix(3), id: \.self) { Chip("#" + $0) } }
                     }
+                    preview(doc)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(14)

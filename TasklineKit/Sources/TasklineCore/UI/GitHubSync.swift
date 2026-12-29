@@ -284,7 +284,7 @@ public struct GitHubConnectView: View {
             field("Token") {
                 SecureField("github_pat_…", text: $token).textContentType(.password)
             }
-            Toggle("Lembrar neste aparelho (Chaveiro)", isOn: $remember).toggleStyle(.switch)
+            Toggle("Lembrar neste aparelho (Chaveiro)", isOn: $remember).toggleStyle(.kuroe)
             if !remember {
                 Text("Só nesta sessão: ao fechar o app, o token é esquecido.").font(.caption).foregroundStyle(TLColor.muted)
             }

@@ -202,7 +202,7 @@ struct TodayView: View {
                     .help("Voltar ao horário atual")
                 }
                 if model.calendarDenied {
-                    Text("Reuniões ocultas: o Aelira não tem acesso ao Calendário.")
+                    Text("Reuniões ocultas: o Kuroe não tem acesso ao Calendário.")
                         .font(.system(size: 11)).foregroundStyle(TLColor.muted)
                 }
                 ScrollView {

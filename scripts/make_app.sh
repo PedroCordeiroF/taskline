@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Compila o app (Apple Silicon), monta o Aelira.app com assinatura ad-hoc e gera dist/taskline-macos.zip.
+# Compila o app (Apple Silicon), monta o Kuroe.app com assinatura ad-hoc e gera dist/taskline-macos.zip.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -13,21 +13,13 @@ flags=(-c release --arch arm64 --package-path TasklineMac)
 swift build "${flags[@]}"
 bin="$(swift build "${flags[@]}" --show-bin-path)/TasklineMac"
 
-app=dist/Aelira.app
+app=dist/Kuroe.app
 rm -rf dist
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin" "$app/Contents/MacOS/taskline"
 
-# Gera AppIcon.icns (Vela · Aurora) e copia os ícones alternativos.
-iconset=dist/AppIcon.iconset
-mkdir -p "$iconset"
-for px in 16 32 128 256 512; do
-  sips -z "$px" "$px" assets/icon/mac-1024.png --out "$iconset/icon_${px}x${px}.png" >/dev/null
-  sips -z "$((px * 2))" "$((px * 2))" assets/icon/mac-1024.png --out "$iconset/icon_${px}x${px}@2x.png" >/dev/null
-done
-cp assets/icon/AppIconPeach.png assets/icon/AppIconWaves.png "$app/Contents/Resources/"
-iconutil -c icns "$iconset" -o "$app/Contents/Resources/AppIcon.icns"
-rm -rf "$iconset"
+# Gera AppIcon.icns (Selo · Capuz, kit Kuroe).
+iconutil -c icns assets/icon/AppIcon.iconset -o "$app/Contents/Resources/AppIcon.icns"
 
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -36,8 +28,8 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>CFBundleExecutable</key><string>taskline</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundleIdentifier</key><string>app.taskline.mac</string>
-  <key>CFBundleName</key><string>Aelira</string>
-  <key>CFBundleDisplayName</key><string>Aelira</string>
+  <key>CFBundleName</key><string>Kuroe</string>
+  <key>CFBundleDisplayName</key><string>Kuroe</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>${VERSION}</string>
   <key>CFBundleVersion</key><string>${BUILD_NUMBER}</string>
@@ -45,7 +37,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSCalendarsFullAccessUsageDescription</key>
-  <string>O Aelira mostra suas reuniões na agenda. Só horário e título (ou "Ocupado") podem sincronizar.</string>
+  <string>O Kuroe mostra suas reuniões na agenda. Os eventos ficam só neste Mac.</string>
 </dict></plist>
 PLIST
 codesign --force --sign - "$app"
@@ -55,9 +47,9 @@ ditto -c -k --keepParent "$app" dist/taskline-macos.zip
 # Gera dist/taskline-macos.dmg (com atalho para Aplicativos, para arrastar e instalar).
 dmg_stage=dist/dmg
 mkdir -p "$dmg_stage"
-cp -R "$app" "$dmg_stage/Aelira.app"
+cp -R "$app" "$dmg_stage/Kuroe.app"
 ln -s /Applications "$dmg_stage/Applications"
-hdiutil create -volname "Aelira" -srcfolder "$dmg_stage" -ov -format UDZO dist/taskline-macos.dmg
+hdiutil create -volname "Kuroe" -srcfolder "$dmg_stage" -ov -format UDZO dist/taskline-macos.dmg
 rm -rf "$dmg_stage"
 
 echo "Pronto: dist/taskline-macos.zip e dist/taskline-macos.dmg"

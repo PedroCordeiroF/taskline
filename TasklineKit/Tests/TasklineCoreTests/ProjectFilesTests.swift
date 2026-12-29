@@ -92,14 +92,14 @@ final class ProjectFilesTests: XCTestCase {
 
     func testMirrorUsesExistingFolderAndImportedFile() throws {
         let v = vault()
-        try v.write("projects/aelira/nota.md", "# Nota\n")
+        try v.write("projects/kuroe/nota.md", "# Nota\n")
         try v.write("projects/loja-ficticia-piloto/_project.md", exported)
-        let aelira = Project(name: "Aelira")
+        let kuroe = Project(name: "Kuroe")
         var shop = Project(id: UUID(uuidString: "11111111-2222-3333-4444-555555555555")!, name: "Outro nome")
         shop.status = .doing
-        try v.mirror([aelira, shop])
+        try v.mirror([kuroe, shop])
         XCTAssertEqual(v.projects().count, 2)
-        XCTAssertEqual(v.projects().first { $0.folder == "projects/aelira" }?.id, aelira.id)
+        XCTAssertEqual(v.projects().first { $0.folder == "projects/kuroe" }?.id, kuroe.id)
         XCTAssertEqual(v.source("projects/loja-ficticia-piloto/_project.md"), exported)
     }
 

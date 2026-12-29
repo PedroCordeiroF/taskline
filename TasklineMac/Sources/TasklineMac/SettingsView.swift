@@ -19,16 +19,13 @@ struct SettingsView: View {
                                          options: Array(DetailPresentation.allCases)) { $0.title }
                         }
                         SettingRow("Card vivo", detail: "O card muda conforme o andamento", divider: false) {
-                            Toggle("Card vivo", isOn: $model.livingCards).labelsHidden().toggleStyle(.switch)
+                            Toggle("Card vivo", isOn: $model.livingCards).toggleStyle(.kuroeHidden)
                         }
                     }
                 case .sync:
                     SyncSettings(studio: studio, host: model)
                     SettingGroup("Versão") {
-                        Form { UpdateSettings() }
-                            .formStyle(.grouped)
-                            .scrollContentBackground(.hidden)
-                            .frame(minHeight: 200)
+                        UpdateSettings().padding(12)
                     }
                 case .agentes:
                     AgentSettings()
@@ -89,14 +86,9 @@ struct CalendarSettings: View {
 
     private func picker(_ info: CalendarInfo) -> some View {
         let mode = model.snapshot.calendarPrefs.first { $0.calendarKey == info.id }?.mode
-        return Menu(title(mode)) {
-            ForEach([nil, CalendarMode.busy, CalendarMode.title], id: \.self) { option in
-                Button(title(option)) { model.setCalendar(info, mode: option) }
-            }
-        }
-        .menuStyle(.button)
-        .buttonStyle(AeliraButtonStyle())
-        .fixedSize()
+        return KDropdown(info.name, selection: Binding(get: { mode }, set: { model.setCalendar(info, mode: $0) }),
+                         options: [KOption<CalendarMode?>(nil, title(nil)), KOption<CalendarMode?>(.busy, title(.busy)),
+                                   KOption<CalendarMode?>(.title, title(.title))])
     }
 
     private func title(_ mode: CalendarMode?) -> String {

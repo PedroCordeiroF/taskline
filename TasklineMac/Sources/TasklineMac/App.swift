@@ -9,7 +9,7 @@ struct TasklineApp: App {
     @StateObject private var updater = Updater()
 
     var body: some Scene {
-        Window("Aelira", id: "main") {
+        Window("Kuroe", id: "main") {
             RootView(studio: model.studio)
                 .environmentObject(model)
                 .environmentObject(updater)
@@ -28,7 +28,7 @@ struct TasklineApp: App {
                     .keyboardShortcut("n", modifiers: .command)
             }
             CommandGroup(replacing: .appSettings) { SettingsCommand(studio: model.studio) }
-            AeliraCommands(model: model, studio: model.studio)
+            KuroeCommands(model: model, studio: model.studio)
         }
     }
 }
@@ -58,7 +58,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 /// Menus e atalhos.
-struct AeliraCommands: Commands {
+struct KuroeCommands: Commands {
     let model: AppModel
     let studio: StudioModel
     @AppStorage("sidebarCollapsed") private var collapsed = false

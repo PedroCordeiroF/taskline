@@ -36,7 +36,7 @@ public enum StudioDemo {
             - [ ] [[task:apple-developer]] Confirmar conta Apple Developer
             - [ ] [[task:build-mac]] Script de build assinado para o Mac
             - [ ] Escrever o passo a passo de instalação
-            - [x] Desenhar o ícone Vela
+            - [x] Desenhar o ícone Selo · Capuz
 
             | Aparelho | Como instala | Custo |
             |---|---|---|

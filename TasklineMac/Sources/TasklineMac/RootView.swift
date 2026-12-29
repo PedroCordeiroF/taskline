@@ -33,6 +33,7 @@ struct RootView: View {
         .overlay { detailOverlay }
         .overlay { captureOverlay }
         .overlay { paletteOverlay }
+        .overlay { themeOverlay }
         .overlay { settingsOverlay }
         .overlay { onboardingOverlay }
         .overlay(alignment: .bottom) { toast }
@@ -161,6 +162,16 @@ struct RootView: View {
             ZStack(alignment: .top) {
                 Color.black.opacity(0.35).onTapGesture { studio.paletteOpen = false }
                 PaletteView(studio: studio, host: model).padding(.top, 80)
+            }
+        }
+    }
+
+    /// O leque de temas fica na borda direita; clicar fora aplica.
+    @ViewBuilder private var themeOverlay: some View {
+        if studio.themeHudOpen {
+            ZStack(alignment: .trailing) {
+                Color.clear.contentShape(Rectangle()).onTapGesture { studio.closeThemeHud(apply: true) }
+                ThemeHud(studio: studio, host: model).padding(.trailing, 16)
             }
         }
     }
@@ -326,9 +337,8 @@ struct Sidebar: View {
 
     @ViewBuilder private var header: some View {
         HStack(spacing: 8) {
-            VelaMark(studio.icon, size: 24)
+            KuroeMark(size: 20, withName: !collapsed)
             if !collapsed {
-                Text("Estúdio").font(.system(size: 14, weight: .heavy))
                 Spacer()
                 NewDocMenu(studio: studio, host: model)
                     .menuStyle(.borderlessButton)

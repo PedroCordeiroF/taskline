@@ -47,10 +47,9 @@ struct TaskCard: View {
         HStack(spacing: 8) {
             Text(when).font(.caption.weight(.semibold)).lineLimit(1)
             Spacer(minLength: 4)
-            Menu { TaskActions(task: task) } label: {
-                Image(systemName: "ellipsis").frame(width: 32, height: 28).contentShape(Rectangle())
+            KMenu("Mais ações") { TaskActions.items(task, model: model) } label: {
+                Image(systemName: "ellipsis").frame(width: 44, height: 44)
             }
-            .accessibilityLabel("Mais ações")
         }
     }
 
@@ -119,11 +118,18 @@ struct TaskActions: View {
     @EnvironmentObject private var model: AppModel
     let task: TaskItem
 
+    /// A mesma lista no botão do cartão e no toque longo.
+    @MainActor static func items(_ task: TaskItem, model: AppModel) -> [KItem] {
+        [KItem("Lembrar em 1 hora") { model.remind(task, at: Date().addingTimeInterval(3600)) },
+         KItem("Lembrar amanhã às 9h") { model.remind(task, at: model.today.adding(days: 1).date(minute: 540)) },
+         KItem("Arquivar") { model.archive(task) },
+         KItem("Excluir", destructive: true) { model.delete(task) }]
+    }
+
     var body: some View {
-        Button("Lembrar em 1 hora") { model.remind(task, at: Date().addingTimeInterval(3600)) }
-        Button("Lembrar amanhã às 9h") { model.remind(task, at: model.today.adding(days: 1).date(minute: 540)) }
-        Button("Arquivar") { model.archive(task) }
-        Button("Excluir", role: .destructive) { model.delete(task) }
+        ForEach(Self.items(task, model: model)) { item in
+            Button(item.title, role: item.destructive ? .destructive : nil, action: item.action)
+        }
     }
 }
 

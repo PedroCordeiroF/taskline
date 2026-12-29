@@ -194,11 +194,12 @@ public struct TaskDetailView<Accessory: View>: View {
     }
 
     private var projectMenu: some View {
-        Menu {
-            Button("Sem projeto") { draft.projectID = nil }
-            ForEach(projects) { item in
-                Button(item.name) { draft.projectID = item.id }
-            }
+        KMenu("Projeto") {
+            [KItem("Sem projeto", id: "__none", checked: draft.projectID == nil) { draft.projectID = nil }]
+                + projects.map { item in
+                    KItem(item.name, id: item.id.uuidString, dot: TLColor.project(item.color),
+                          checked: draft.projectID == item.id) { draft.projectID = item.id }
+                }
         } label: {
             HStack(spacing: 6) {
                 Circle().fill(tint).frame(width: 10, height: 10)
@@ -207,11 +208,7 @@ public struct TaskDetailView<Accessory: View>: View {
             }
             .modifier(ChipLook(selected: false))
         }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .menuIndicator(.hidden)
         .fixedSize()
-        .accessibilityLabel("Projeto")
     }
 
     private func statusChip(_ title: String, _ value: TaskStatus) -> some View {
@@ -269,20 +266,19 @@ public struct TaskDetailView<Accessory: View>: View {
         softCard {
             dateRow("Prazo", isSet: draft.dueDate != nil,
                     set: { draft.dueDate = today }, clear: { draft.dueDate = nil }) {
-                DatePicker("Prazo", selection: Binding(get: { (draft.dueDate ?? today).date(minute: 720) },
-                                                       set: { draft.dueDate = Day(date: $0) }),
-                           displayedComponents: .date)
+                KDateField("Prazo", date: Binding(get: { (draft.dueDate ?? today).date(minute: 720) },
+                                                  set: { draft.dueDate = Day(date: $0) }))
             }
             dateRow("Horário na agenda", isSet: draft.scheduledAt != nil,
                     set: { draft.scheduledAt = Date().addingTimeInterval(3600) }, clear: { draft.scheduledAt = nil }) {
-                DatePicker("Horário na agenda", selection: Binding(get: { draft.scheduledAt ?? Date() },
-                                                                   set: { draft.scheduledAt = $0 }))
+                KDateField("Horário na agenda", date: Binding(get: { draft.scheduledAt ?? Date() },
+                                                              set: { draft.scheduledAt = $0 }), time: true)
             }
             if draft.scheduledAt != nil { duration }
             dateRow("Lembrar em", isSet: draft.remindAt != nil,
                     set: { draft.remindAt = Date().addingTimeInterval(3600) }, clear: { draft.remindAt = nil }) {
-                DatePicker("Lembrar em", selection: Binding(get: { draft.remindAt ?? Date() },
-                                                            set: { draft.remindAt = $0 }))
+                KDateField("Lembrar em", date: Binding(get: { draft.remindAt ?? Date() },
+                                                       set: { draft.remindAt = $0 }), time: true)
             }
         }
     }
@@ -293,7 +289,7 @@ public struct TaskDetailView<Accessory: View>: View {
             label(title)
             if isSet {
                 HStack {
-                    picker().labelsHidden()
+                    picker()
                     Spacer()
                     Button(action: clear) { Image(systemName: "xmark.circle.fill").foregroundStyle(TLColor.muted) }
                         .buttonStyle(.plain)

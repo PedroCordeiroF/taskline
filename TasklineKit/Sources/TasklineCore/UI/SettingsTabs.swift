@@ -55,7 +55,7 @@ public struct SettingsShell<Page: View>: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Fechar configurações")
                 // Esc desfaz a prévia primeiro; sem prévia, fecha
-                .keyboardShortcut(studio.themeBeforePreview == nil ? KeyboardShortcut.cancelAction : nil)
+                .keyboardShortcut(studio.lookBefore == nil ? KeyboardShortcut.cancelAction : nil)
             }
             .padding(.horizontal, 18)
             .padding(.vertical, 12)
@@ -93,7 +93,7 @@ public struct SettingsShell<Page: View>: View {
         #else
         .background(TLColor.bg)
         #endif
-        .onDisappear { studio.revertTheme() }
+        .onDisappear { studio.applyLook() }
     }
 
     private var line: some View { Rectangle().fill(TLColor.line).frame(height: 1) }
@@ -113,7 +113,7 @@ public struct SettingsShell<Page: View>: View {
     private func tab(_ item: SettingsPage) -> some View {
         let on = current == item
         return Button {
-            studio.revertTheme()
+            studio.applyLook()
             studio.settingsTab = item.rawValue
         } label: {
             HStack(spacing: 8) {
@@ -187,7 +187,7 @@ public struct SettingRow<Control: View>: View {
     }
 }
 
-/// Aba "Aparência & Temas": modo, superfície, carrossel de temas com prévia ao vivo e ícone Vela.
+/// Aba "Aparência & Temas": o mesmo leque do ⌘K, embutido.
 public struct AppearanceSettings<Host: StudioHost>: View {
     @ObservedObject private var studio: StudioModel
     @ObservedObject private var host: Host
@@ -198,172 +198,48 @@ public struct AppearanceSettings<Host: StudioHost>: View {
         self.host = host
     }
 
-    private var themes: [AeliraTheme] { ThemeCatalog.all }
-    private var index: Int { themes.firstIndex { $0.id == Appearance.themeID } ?? 0 }
+    private var deck: ThemeDeck<Host> { ThemeDeck(studio: studio, host: host) }
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            SettingGroup("Modo e superfície") {
-                SettingRow("Modo") {
-                    PillSegments("Modo", selection: Binding(
-                        get: { host.schemeName == "Sistema" ? (scheme == .dark ? "Escuro" : "Claro") : host.schemeName },
-                        set: { host.schemeName = $0 }), options: ["Escuro", "Claro"]) { $0 }
-                }
-                SettingRow("Seguir o sistema") {
+            SettingGroup("Modo") {
+                SettingRow("Seguir o sistema", divider: false) {
                     Toggle("Seguir o sistema", isOn: Binding(
                         get: { host.schemeName == "Sistema" },
                         set: { host.schemeName = $0 ? "Sistema" : (scheme == .dark ? "Escuro" : "Claro") }))
-                        .labelsHidden().toggleStyle(.switch)
-                }
-                SettingRow("Superfície", detail: "Vidro vale na barra lateral e na barra do iPhone", divider: false) {
-                    PillSegments("Superfície", selection: Binding(get: { Appearance.surface }, set: { studio.setSurface($0) }),
-                                 options: SurfaceStyle.allCases) { $0.title }
+                        .toggleStyle(.kuroeHidden)
                 }
             }
-            carousel
-            SettingGroup("Ícone Vela") {
-                HStack(spacing: 10) {
-                    ForEach(VelaIcon.allCases) { thumb($0) }
+            SettingGroup("Temas") {
+                VStack(alignment: .leading, spacing: 12) {
+                    deck
+                    HStack(spacing: 8) {
+                        // as setas valem no teclado sem ocupar a tela
+                        HStack(spacing: 0) {
+                            Button("Tema anterior") { deck.step(-1) }.keyboardShortcut(.upArrow, modifiers: [])
+                            Button("Próximo tema") { deck.step(1) }.keyboardShortcut(.downArrow, modifiers: [])
+                        }
+                        .opacity(0.001)
+                        .frame(width: 1, height: 1)
+                        .clipped()
+                        .accessibilityHidden(true)
+                        Spacer()
+                        if studio.lookBefore != nil {
+                            Button("Desfazer") { studio.cancelLook() }
+                                .buttonStyle(AeliraButtonStyle())
+                                .keyboardShortcut(.cancelAction)
+                            Button("Aplicar tema") { studio.applyLook() }
+                                .buttonStyle(AeliraButtonStyle(.primary))
+                                .keyboardShortcut(.defaultAction)
+                        }
+                    }
+                    #if os(macOS)
+                    Text("↑↓ navegar · Enter aplica · Esc cancela").font(.caption2).foregroundStyle(TLColor.faint)
+                    #endif
                 }
                 .padding(12)
             }
         }
-    }
-
-    private var carousel: some View {
-        SettingGroup("Temas") {
-            HStack(spacing: 10) {
-                ZStack {
-                    ForEach(window, id: \.self) { i in
-                        let d = i - index
-                        themeRow(themes[i], distance: abs(d))
-                            .background(TLColor.card, in: RoundedRectangle(cornerRadius: 10))
-                            .scaleEffect(1 - CGFloat(abs(d)) * 0.09)
-                            .offset(y: CGFloat(d) * 40)
-                            .zIndex(Double(-abs(d)))
-                    }
-                }
-                .frame(maxWidth: .infinity)
-                .frame(height: 220)
-                dots
-            }
-            .padding(12)
-            Rectangle().fill(TLColor.line).frame(height: 1)
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 8) {
-                    // as setas valem no teclado e no leitor de tela, sem ocupar a tela
-                    HStack(spacing: 0) {
-                        Button("Tema anterior") { step(-1) }.keyboardShortcut(.upArrow, modifiers: [])
-                        Button("Próximo tema") { step(1) }.keyboardShortcut(.downArrow, modifiers: [])
-                    }
-                    .opacity(0.001)
-                    .frame(width: 1, height: 1)
-                    .clipped()
-                    Text("\(index + 1) de \(themes.count)").font(.caption).foregroundStyle(TLColor.muted)
-                    Spacer()
-                    Button { studio.revertTheme() } label: { Text("Desfazer").lineLimit(1).fixedSize() }
-                        .buttonStyle(AeliraButtonStyle())
-                        .keyboardShortcut(.cancelAction)
-                        .disabled(studio.themeBeforePreview == nil)
-                        .opacity(studio.themeBeforePreview == nil ? 0.45 : 1)
-                    Button { studio.applyTheme() } label: { Text("Aplicar tema").lineLimit(1).fixedSize() }
-                        .buttonStyle(AeliraButtonStyle(filled: true))
-                        .keyboardShortcut(.defaultAction)
-                }
-                #if os(macOS)
-                Text("↑↓ navegar · Enter aplica · Esc cancela").font(.caption2).foregroundStyle(TLColor.faint)
-                #endif
-            }
-            .padding(12)
-        }
-    }
-
-    /// O tema em foco fica no meio, com até dois de cada lado.
-    private var window: [Int] {
-        themes.indices.filter { abs($0 - index) <= 2 }
-    }
-
-    /// Pontos ao lado: onde o foco está na lista.
-    private var dots: some View {
-        VStack(spacing: 2) {
-            ForEach(themes.indices, id: \.self) { i in
-                Button { studio.previewTheme(themes[i].id) } label: {
-                    Circle().fill(i == index ? TLColor.accent : TLColor.edge)
-                        .frame(width: 6, height: 6)
-                        .frame(width: 18, height: 12)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Tema " + themes[i].name)
-            }
-        }
-    }
-
-    private func step(_ by: Int) {
-        studio.previewTheme(themes[(index + by + themes.count) % themes.count].id)
-    }
-
-    private func themeRow(_ theme: AeliraTheme, distance: Int) -> some View {
-        let on = Appearance.themeID == theme.id
-        return Button { studio.previewTheme(theme.id) } label: {
-            HStack(spacing: 10) {
-                HStack(spacing: -4) {
-                    ForEach(theme.dots.indices, id: \.self) { i in
-                        Circle().fill(TLColor.swatch(theme.dots[i])).frame(width: 16, height: 16)
-                            .overlay(Circle().strokeBorder(TLColor.edge))
-                    }
-                }
-                .frame(width: 56, alignment: .leading)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(theme.name).font(.callout.weight(.bold)).lineLimit(1)
-                    Text(theme.subtitle).font(.caption2).foregroundStyle(TLColor.muted).lineLimit(1)
-                }
-                Spacer(minLength: 0)
-                if on { Image(systemName: "checkmark.circle.fill").foregroundStyle(TLColor.accentText) }
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, on ? 10 : 6)
-            .background(on ? TLColor.accentSoft : Color.clear, in: RoundedRectangle(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(on ? TLColor.accent : Color.clear))
-            .opacity(on ? 1 : distance > 1 ? 0.65 : 0.85)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(on ? .isSelected : [])
-    }
-
-    private func thumb(_ icon: VelaIcon) -> some View {
-        VelaThumb(icon: icon, selected: studio.icon == icon) { studio.setIcon(icon, host: host) }
-    }
-}
-
-/// O ícone da família Vela, do tamanho que a tela pedir.
-public struct VelaMark: View {
-    private let icon: VelaIcon
-    private let size: CGFloat
-
-    public init(_ icon: VelaIcon, size: CGFloat) {
-        self.icon = icon
-        self.size = size
-    }
-
-    private var image: Image {
-        let text: String
-        switch icon {
-        case .aurora: text = VelaThumbs.aurora
-        case .peach: text = VelaThumbs.peach
-        case .waves: text = VelaThumbs.waves
-        }
-        let data = Data(base64Encoded: text) ?? Data()
-        #if os(macOS)
-        return Image(nsImage: NSImage(data: data) ?? NSImage())
-        #else
-        return Image(uiImage: UIImage(data: data) ?? UIImage())
-        #endif
-    }
-
-    public var body: some View {
-        image.resizable().scaledToFit().frame(width: size, height: size).accessibilityHidden(true)
     }
 }
 
@@ -393,30 +269,6 @@ public struct AdvancedSection<Content: View>: View {
             .accessibilityValue(open ? "aberto" : "fechado")
             if open { content }
         }
-    }
-}
-
-/// Miniatura clicável de um ícone da família Vela.
-struct VelaThumb: View {
-    let icon: VelaIcon
-    let selected: Bool
-    let pick: () -> Void
-
-    var body: some View {
-        Button(action: pick) {
-            VStack(spacing: 6) {
-                VelaMark(icon, size: 56)
-                Text(icon.title).font(.caption.weight(selected ? .bold : .medium)).lineLimit(1).minimumScaleFactor(0.8)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 10)
-            .background(selected ? TLColor.accentSoft : Color.clear, in: RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(selected ? TLColor.accent : TLColor.line))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Ícone \(icon.title)")
-        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 

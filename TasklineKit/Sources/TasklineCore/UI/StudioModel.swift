@@ -41,7 +41,6 @@ public protocol StudioHost: HabitHost, ObservableObject {
     func startNewTask()
     /// Claro ↔ Escuro na hora.
     func toggleScheme()
-    func useVelaIcon(_ icon: VelaIcon)
     /// Sai do Demo e passa a usar a sua pasta.
     func useMyFiles()
     func useDemo()
@@ -60,8 +59,14 @@ public final class StudioModel: ObservableObject {
     /// Pasta ou projeto aberto como coleção, quando não há documento aberto.
     @Published public var openFolder: String?
     @Published public var collectionLens: CollectionLens = .list
-    @Published public var paletteOpen = false
-    @Published public var settingsOpen = false
+    /// Abrir o ⌘K com o painel de temas na tela desfaz a prévia.
+    @Published public var paletteOpen = false { didSet { if paletteOpen, themeHudOpen { closeThemeHud(apply: false) } } }
+    /// Fechar as Configurações (fora do Esc) guarda o que está na tela.
+    @Published public var settingsOpen = false { didSet { if !settingsOpen { applyLook() } } }
+    @Published public var themeHudOpen = false
+    @Published public var themeQuery = ""
+    @Published public var deckFront: String?
+    @Published public var lookBefore: ThemeLook?
     @Published public var showProperties = false
     @Published public var graphMode: GraphMode = .xray
     @Published public var graphSelection: String?
@@ -83,7 +88,6 @@ public final class StudioModel: ObservableObject {
     /// Aba aberta nas Configurações (`aparencia`, `sync`, `agentes`, `calendarios`, `atalhos`).
     @Published public var settingsTab = "aparencia"
     @Published public var onboardingOpen = false
-    @Published public var icon = VelaIcon(rawValue: UserDefaults.standard.string(forKey: "aelira.icon") ?? "") ?? .aurora
 
     public private(set) var vault: Vault
     /// Os arquivos mudaram: quem guarda as tarefas em memória relê.
@@ -449,20 +453,9 @@ public final class StudioModel: ObservableObject {
 
     public func applyTheme() { themeBeforePreview = nil }
 
-    public func revertTheme() {
-        guard let original = themeBeforePreview else { return }
-        setTheme(original)
-    }
-
     public func setSurface(_ surface: SurfaceStyle) {
         Appearance.surface = surface
         stamp = Appearance.stamp
-    }
-
-    public func setIcon<H: StudioHost>(_ icon: VelaIcon, host: H) {
-        self.icon = icon
-        UserDefaults.standard.set(icon.rawValue, forKey: "aelira.icon")
-        host.useVelaIcon(icon)
     }
 
     // MARK: ⌘K

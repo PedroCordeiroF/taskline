@@ -142,17 +142,14 @@ struct TaskMenu: View {
     let task: TaskItem
 
     var body: some View {
-        Menu {
-            Button("Lembrar em 1 hora") { remind(Date().addingTimeInterval(3600)) }
-            Button("Lembrar amanhã às 9h") { remind(model.today.adding(days: 1).date(minute: 540)) }
-            Button("Arquivar") { model.archive(task) }
-            Divider()
-            Button("Excluir", role: .destructive) { model.delete(task) }
+        KMenu("Mais ações") {
+            [KItem("Lembrar em 1 hora") { remind(Date().addingTimeInterval(3600)) },
+             KItem("Lembrar amanhã às 9h") { remind(model.today.adding(days: 1).date(minute: 540)) },
+             KItem("Arquivar") { model.archive(task) },
+             KItem("Excluir", destructive: true) { model.delete(task) }]
         } label: {
-            Image(systemName: "ellipsis")
+            Image(systemName: "ellipsis").frame(width: 28, height: 24)
         }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
         .fixedSize()
     }
 

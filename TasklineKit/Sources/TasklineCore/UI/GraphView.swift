@@ -332,26 +332,21 @@ public struct MapView<Host: StudioHost>: View {
         HStack(spacing: 8) {
             PillSegments("Lente", selection: $studio.graphMode, options: GraphMode.allCases) { $0.title }
                 .help(studio.graphMode.help)
-            Menu {
-                Button("Todos os projetos") { project = nil }
-                ForEach(studio.projects) { p in Button(p.name) { project = p.name } }
-            } label: {
-                Label(project ?? "Todos", systemImage: "folder").lineLimit(1)
-            }
-            .fixedSize()
-            Menu {
-                ForEach([GraphNode.Kind.doc, .knowledge, .skill, .task, .project], id: \.self) { kind in
-                    Toggle(kind.title, isOn: Binding(get: { !hidden.contains(kind) },
-                                                     set: { on in if on { hidden.remove(kind) } else { hidden.insert(kind) } }))
-                }
-                Divider()
-                Toggle("Camadas", isOn: $layered)
-                Button("Reorganizar") { studio.pinned = []; reorganize += 1 }
+            KDropdown("Projeto", selection: $project,
+                      options: [KOption<String?>(nil, "Todos os projetos")]
+                        + studio.projects.map { KOption<String?>($0.name, $0.name) })
+            KMenu("Filtros do mapa") {
+                [GraphNode.Kind.doc, .knowledge, .skill, .task, .project].map { kind in
+                    KItem(kind.title, checked: !hidden.contains(kind)) {
+                        if hidden.remove(kind) == nil { hidden.insert(kind) }
+                    }
+                } + [KItem("Camadas", checked: layered) { layered.toggle() },
+                     KItem("Reorganizar") { studio.pinned = []; reorganize += 1 }]
             } label: {
                 Image(systemName: hidden.isEmpty ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
+                    .frame(width: KMetrics.control, height: KMetrics.control)
             }
             .fixedSize()
-            .accessibilityLabel("Filtros do mapa")
         }
     }
 

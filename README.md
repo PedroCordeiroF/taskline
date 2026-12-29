@@ -1,4 +1,4 @@
-# Aelira
+# Kuroe
 
 Tarefas, agenda e notas num só lugar (antes chamado taskline), em SwiftUI nativo para macOS 14+ e iOS 17+. Interface em português.
 
@@ -7,11 +7,11 @@ Início (o dia e o que pede atenção), Agenda (Hoje, Semana, Mês, Hábitos), T
 ## Instalar no Mac (Apple Silicon)
 
 1. No GitHub, abra **Releases** e baixe o `taskline-macos.zip` mais recente. Antes da primeira Release, use o artifact **taskline-macos** em **Actions > macOS**.
-2. Descompacte e arraste `Aelira.app` para **Aplicativos**. Quem tinha o `taskline.app` pode apagá-lo depois; os dados continuam.
+2. Descompacte e arraste `Kuroe.app` para **Aplicativos**. Quem tinha o `taskline.app` pode apagá-lo depois; os dados continuam.
 3. O app tem assinatura *ad-hoc* (sem conta paga da Apple), então o macOS bloqueia a primeira abertura. Libere em **Ajustes do Sistema > Privacidade e Segurança > Abrir Mesmo Assim**, ou rode:
 
    ```sh
-   xattr -dr com.apple.quarantine /Applications/Aelira.app
+   xattr -dr com.apple.quarantine /Applications/Kuroe.app
    ```
 
 A cada nova versão o macOS pode pedir de novo acesso ao Calendário e às Chaves.

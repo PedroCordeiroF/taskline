@@ -888,7 +888,7 @@ private struct HabitEditor<Host: HabitHost & ObservableObject>: View {
             }
             if habit.kind == .count {
                 HStack {
-                    Stepper("Meta: \(habit.target)", value: $habit.target, in: 1...1000)
+                    KStepper("Meta: \(habit.target)", value: $habit.target, in: 1...1000)
                     TextField("Unidade", text: $unit).textFieldStyle(.roundedBorder).frame(width: 120)
                 }
             }
@@ -901,7 +901,7 @@ private struct HabitEditor<Host: HabitHost & ObservableObject>: View {
             }
             if habit.frequency == .days { weekdayPicker }
             if habit.frequency == .weekly {
-                Stepper("\(times)× na semana", value: $times, in: 1...7)
+                KStepper("\(times)× na semana", value: $times, in: 1...7)
             }
             field("Cor") { colorPicker }
             field("Evento da agenda (opcional)") {

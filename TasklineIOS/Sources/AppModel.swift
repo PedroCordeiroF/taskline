@@ -357,13 +357,4 @@ final class AppModel: ObservableObject, StudioHost {
         studio.paletteOpen = false
         captureOpen = true
     }
-
-    func useVelaIcon(_ icon: VelaIcon) {
-        let app = UIApplication.shared
-        guard app.supportsAlternateIcons, app.alternateIconName != icon.asset else { return }
-        app.setAlternateIconName(icon.asset) { [weak self] error in
-            guard error != nil else { return }
-            Task { @MainActor in self?.toast = Toast(text: "O iPhone não deixou trocar o ícone.") }
-        }
-    }
 }

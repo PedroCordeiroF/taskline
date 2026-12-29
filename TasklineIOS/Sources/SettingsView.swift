@@ -15,7 +15,7 @@ struct SettingsView: View {
                     AppearanceSettings(studio: studio, host: model)
                     SettingGroup("Tarefas") {
                         SettingRow("Card vivo", detail: "O card muda conforme o andamento", divider: false) {
-                            Toggle("Card vivo", isOn: $model.livingCards).labelsHidden()
+                            Toggle("Card vivo", isOn: $model.livingCards).toggleStyle(.kuroeHidden)
                         }
                     }
                 case .sync:
@@ -56,7 +56,7 @@ struct SettingsView: View {
                     SettingRow(item.name, detail: item.account + " · " + item.kind.rawValue) {
                         Toggle(item.name, isOn: Binding(get: { !model.hiddenCalendars.contains(item.id) },
                                                         set: { model.setCalendar(item.id, visible: $0) }))
-                            .labelsHidden()
+                            .toggleStyle(.kuroeHidden)
                     }
                 }
                 SettingRow("Atualizar a lista", divider: false) {

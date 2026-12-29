@@ -77,26 +77,6 @@ public enum SurfaceStyle: String, CaseIterable, Sendable {
     public var title: String { self == .glass ? "Vidro" : "Sólido" }
 }
 
-/// Ícones da família Vela. `asset` é o nome do ícone alternativo no iPhone.
-public enum VelaIcon: String, CaseIterable, Identifiable, Sendable {
-    case aurora, peach, waves
-    public var id: String { rawValue }
-    public var title: String {
-        switch self {
-        case .aurora: return "Aurora"
-        case .peach: return "Pêssego · Índigo"
-        case .waves: return "Cool Waves"
-        }
-    }
-    public var asset: String? {
-        switch self {
-        case .aurora: return nil
-        case .peach: return "AppIconPeach"
-        case .waves: return "AppIconWaves"
-        }
-    }
-}
-
 public enum ThemeCatalog {
     public static let fallbackID = "blue"
     public static func theme(_ id: String?) -> AeliraTheme {

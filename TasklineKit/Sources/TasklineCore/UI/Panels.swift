@@ -57,13 +57,12 @@ struct ReviewView: View {
             Button("Descartar") { studio.discard(proposal) }.buttonStyle(AeliraButtonStyle())
             #else
             Spacer(minLength: 8)
-            Menu {
-                Button(adjusting ? "Ver diferenças" : "Ajustar") { adjust() }
-                Button("Descartar", role: .destructive) { studio.discard(proposal) }
+            KMenu("Mais ações da sugestão") {
+                [KItem(adjusting ? "Ver diferenças" : "Ajustar") { adjust() },
+                 KItem("Descartar", destructive: true) { studio.discard(proposal) }]
             } label: {
-                Image(systemName: "ellipsis").frame(width: 44, height: 32)
+                Image(systemName: "ellipsis").frame(width: 44, height: 44)
             }
-            .accessibilityLabel("Mais ações da sugestão")
             #endif
         }
     }
@@ -129,8 +128,10 @@ struct OutputActions: View {
                 .foregroundStyle(TLColor.ai)
             HStack {
                 Button("Aceitar") { studio.keep(doc) }.buttonStyle(AeliraButtonStyle(filled: true))
-                Menu("Sugerir incluir em…") {
-                    ForEach(targets) { target in Button(target.title) { studio.suggest(doc, into: target) } }
+                KMenu("Sugerir incluir em…") {
+                    targets.map { target in KItem(target.title, id: target.id) { studio.suggest(doc, into: target) } }
+                } label: {
+                    KCapsule("Sugerir incluir em…")
                 }
                 .fixedSize()
                 Button("Descartar") { try? studio.remove(doc) }.buttonStyle(AeliraButtonStyle())
