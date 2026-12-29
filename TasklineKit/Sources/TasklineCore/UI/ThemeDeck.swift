@@ -34,6 +34,9 @@ extension StudioModel {
         guard let look = lookBefore else { return }
         lookBefore = nil
         deckFront = nil
+        #if os(macOS)
+        WheelMonitor.inside = false
+        #endif
         setSurface(look.surface)
         setTheme(look.theme)
         look.restoreScheme()
@@ -43,7 +46,8 @@ extension StudioModel {
         paletteOpen = false
         beginLook(host)
         themeQuery = query
-        deckFront = nil
+        // a frente fica fixa: passar o ponteiro mostra outro tema sem girar o leque
+        deckFront = Appearance.themeID
         themeHudOpen = true
         focusDeck(filtered: query)
     }
@@ -92,18 +96,22 @@ public struct ThemeDeck<Host: StudioHost>: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            PillSegments("Modo", selection: Binding(
-                get: { host.schemeName == "Sistema" ? (scheme == .dark ? "Escuro" : "Claro") : host.schemeName },
-                set: { studio.beginLook(host); host.schemeName = $0 }), options: ["Escuro", "Claro"], expands: true) { $0 }
-                .id(studio.stamp)
-            PillSegments("Superfície", selection: Binding(
-                get: { Appearance.surface },
-                set: { studio.beginLook(host); studio.setSurface($0) }),
-                options: SurfaceStyle.allCases, expands: true) { $0.title }
-                .id(studio.stamp)
+            row("Modo") {
+                PillSegments("Modo", selection: Binding(
+                    get: { host.schemeName == "Sistema" ? (scheme == .dark ? "Escuro" : "Claro") : host.schemeName },
+                    set: { studio.beginLook(host); host.schemeName = $0 }), options: ["Escuro", "Claro"]) { $0 }
+                    .id(studio.stamp)
+            }
+            row("Superfície") {
+                PillSegments("Superfície", selection: Binding(
+                    get: { Appearance.surface },
+                    set: { studio.beginLook(host); studio.setSurface($0) }),
+                    options: SurfaceStyle.allCases) { $0.title }
+                    .id(studio.stamp)
+            }
             if themes.isEmpty {
                 Text("Nenhum tema com esse nome.").font(.callout).foregroundStyle(TLColor.muted)
-                    .frame(maxWidth: .infinity, minHeight: 176)
+                    .frame(maxWidth: .infinity, minHeight: fanHeight)
             } else {
                 fan
                 HStack {
@@ -115,6 +123,23 @@ public struct ThemeDeck<Host: StudioHost>: View {
             }
         }
     }
+
+    private func row<Control: View>(_ label: String, @ViewBuilder control: () -> Control) -> some View {
+        HStack {
+            Text(label).font(.caption).foregroundStyle(TLColor.muted).accessibilityHidden(true)
+            Spacer(minLength: 8)
+            control()
+        }
+    }
+
+    #if os(macOS)
+    private var cardHeight: CGFloat { 150 }
+    #else
+    private var cardHeight: CGFloat { 128 }
+    #endif
+
+    /// A terceira carta termina em 92 + 80% da altura.
+    private var fanHeight: CGFloat { 92 + cardHeight * 0.8 }
 
     private var fan: some View {
         let themes = themes
@@ -130,11 +155,15 @@ public struct ThemeDeck<Host: StudioHost>: View {
                     .zIndex(Double(-depth))
             }
         }
-        .frame(maxWidth: .infinity, minHeight: 176, alignment: .top)
+        .frame(maxWidth: .infinity, minHeight: fanHeight, alignment: .top)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: front)
         #if os(macOS)
         // o ponteiro vale mesmo que a tela se redesenhe com o tema novo
-        .onHover { WheelMonitor.inside = $0 }
+        .onHover { inside in
+            WheelMonitor.inside = inside
+            // saiu do leque: volta o tema da carta da frente
+            if !inside, studio.lookBefore != nil, themes.indices.contains(front) { studio.previewTheme(themes[front].id) }
+        }
         .onAppear { wheel.start { step($0) } }
         .onDisappear { wheel.stop() }
         #else
@@ -142,8 +171,11 @@ public struct ThemeDeck<Host: StudioHost>: View {
         #endif
     }
 
+    /// Cada carta é uma miniatura do tema, com o nome embaixo: é o pedaço que aparece nas de trás.
     private func card(_ theme: AeliraTheme, depth: Int) -> some View {
         let on = Appearance.themeID == theme.id
+        let palette = scheme == .dark ? theme.dark : theme.light
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
         return Button {
             if depth == 0 {
                 show(theme.id)
@@ -153,36 +185,48 @@ public struct ThemeDeck<Host: StudioHost>: View {
                 show(theme.id)
             }
         } label: {
-            HStack(spacing: 10) {
-                HStack(spacing: -4) {
-                    ForEach(theme.dots.indices, id: \.self) { i in
-                        Circle().fill(TLColor.swatch(theme.dots[i])).frame(width: 18, height: 18)
-                            .overlay(Circle().strokeBorder(TLColor.edge))
+            VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Capsule().fill(TLColor.swatch(palette.tx3)).frame(width: 120, height: 7)
+                    Spacer(minLength: 8)
+                    HStack(spacing: 6) {
+                        Capsule().fill(TLColor.swatch(palette.acc)).frame(width: 72, height: 18)
+                        Spacer(minLength: 0)
+                        ForEach(theme.dots.indices, id: \.self) { i in
+                            Circle().fill(TLColor.swatch(theme.dots[i])).frame(width: 12, height: 12)
+                        }
                     }
                 }
-                .frame(width: 62, alignment: .leading)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(theme.name).font(.callout.weight(.bold)).lineLimit(1)
-                    Text(theme.subtitle).font(.caption2).foregroundStyle(TLColor.muted).lineLimit(1)
+                .padding(10)
+                .background(TLColor.swatch(palette.s1), in: RoundedRectangle(cornerRadius: 8))
+                HStack(spacing: 6) {
+                    Text(theme.name).font(.callout.weight(.bold)).lineLimit(1).layoutPriority(1)
+                    Text(theme.subtitle).font(.caption2).lineLimit(1)
+                        .foregroundStyle(TLColor.swatch(palette.tx2))
+                    Spacer(minLength: 0)
+                    if on {
+                        Image(systemName: "checkmark.circle.fill")
+                            .foregroundStyle(TLColor.swatch(palette.accText))
+                    }
                 }
-                Spacer(minLength: 0)
-                if on { Image(systemName: "checkmark.circle.fill").foregroundStyle(TLColor.accentText) }
+                .frame(height: 18)
             }
-            .foregroundStyle(TLColor.text)
-            // os cartões de trás não mostram texto, para o da frente não cortar o nome
-            .opacity(depth == 0 ? 1 : 0)
-            .padding(.horizontal, 14)
-            .frame(height: 76)
-            .background(TLColor.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(on ? TLColor.accent : TLColor.edge))
-            .shadow(color: Color.black.opacity(0.2), radius: 10, y: 5)
+            .foregroundStyle(TLColor.swatch(palette.tx))
+            .padding([.horizontal, .top], 12)
+            .padding(.bottom, 8)
+            .frame(height: cardHeight)
+            // sombra só no fundo da carta da frente, nunca no texto
+            .background(shape.fill(TLColor.swatch(palette.bg))
+                .shadow(color: Color.black.opacity(depth == 0 ? 0.12 : 0), radius: 8, y: 4))
+            .overlay(shape.strokeBorder(on ? TLColor.accent : TLColor.edge))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .onHover { inside in
-            // passar o ponteiro mostra o tema sem girar o leque
-            guard studio.lookBefore != nil else { return }
-            if inside { studio.previewTheme(theme.id) } else if themes.indices.contains(front) { studio.previewTheme(themes[front].id) }
+            // só a entrada: a saída é tratada no leque, para a tela redesenhada não piscar
+            guard inside, studio.lookBefore != nil else { return }
+            if studio.deckFront == nil { studio.deckFront = themes[front].id }
+            studio.previewTheme(theme.id)
         }
         .accessibilityLabel("Tema " + theme.name)
         .accessibilityHint(depth == 0 ? "Aplica este tema" : "Traz para a frente")
@@ -224,12 +268,38 @@ public struct ThemeDeck<Host: StudioHost>: View {
         monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
             MainActor.assumeIsolated {
                 guard let self, WheelMonitor.inside else { return event }
-                self.travel += event.scrollingDeltaY * (event.hasPreciseScrollingDeltas ? 1 : 24)
-                if abs(self.travel) >= 24 {
+                // o embalo do trackpad não passa temas sozinho
+                guard event.momentumPhase.isEmpty else { return nil }
+                if event.phase == .began { self.travel = 0 }
+                self.travel += event.scrollingDeltaY * (event.hasPreciseScrollingDeltas ? 1 : 40)
+                if abs(self.travel) >= 40 {
                     step(self.travel < 0 ? 1 : -1)
                     self.travel = 0
                 }
                 return nil
+            }
+        }
+    }
+
+    func stop() {
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+    }
+}
+#endif
+
+#if os(macOS)
+/// ↑↓, Enter e Esc valem com o foco na busca ou fora dela: o campo de texto engole as setas.
+@MainActor private final class HudKeys {
+    private var monitor: Any?
+
+    func start(_ handle: @escaping @MainActor (UInt16) -> Bool) {
+        stop()
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            MainActor.assumeIsolated {
+                if let editor = event.window?.firstResponder as? NSTextView, editor.hasMarkedText() { return event }
+                guard event.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return event }
+                return handle(event.keyCode) ? nil : event
             }
         }
     }
@@ -246,6 +316,9 @@ public struct ThemeHud<Host: StudioHost>: View {
     @ObservedObject private var studio: StudioModel
     @ObservedObject private var host: Host
     @FocusState private var focused: Bool
+    #if os(macOS)
+    @State private var keys = HudKeys()
+    #endif
 
     public init(studio: StudioModel, host: Host) {
         self.studio = studio
@@ -270,10 +343,12 @@ public struct ThemeHud<Host: StudioHost>: View {
                 .frame(height: KMetrics.control)
                 .background(TLColor.card2, in: RoundedRectangle(cornerRadius: 8))
                 .onChange(of: studio.themeQuery) { _, query in studio.focusDeck(filtered: query) }
+                #if os(iOS)
                 .onKeyPress(.upArrow) { deck.step(-1); return .handled }
                 .onKeyPress(.downArrow) { deck.step(1); return .handled }
                 .onKeyPress(.escape) { studio.closeThemeHud(apply: false); return .handled }
                 .onSubmit { studio.closeThemeHud(apply: true) }
+                #endif
             deck
             #if os(macOS)
             Text("↑↓ troca · Enter aplica · Esc cancela").font(.caption2).foregroundStyle(TLColor.faint)
@@ -283,10 +358,25 @@ public struct ThemeHud<Host: StudioHost>: View {
         .foregroundStyle(TLColor.text)
         #if os(macOS)
         .frame(width: 316)
-        .background(TLColor.bg, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        // a sombra é do painel: no conjunto, ela borrava a busca e os botões
+        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(TLColor.bg)
+            .shadow(color: Color.black.opacity(0.18), radius: 20, y: 8))
         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(TLColor.edge).allowsHitTesting(false))
-        .shadow(color: Color.black.opacity(0.3), radius: 28, y: 12)
-        .onAppear { focused = true }
+        .onAppear {
+            // o campo do ⌘K ainda está saindo da tela neste instante
+            Task { @MainActor in focused = true }
+            keys.start { code in
+                switch code {
+                case 126: deck.step(-1)
+                case 125: deck.step(1)
+                case 36, 76: studio.closeThemeHud(apply: true)
+                case 53: studio.closeThemeHud(apply: false)
+                default: return false
+                }
+                return true
+            }
+        }
+        .onDisappear { keys.stop() }
         #else
         .frame(maxHeight: .infinity, alignment: .top)
         .clipped()
