@@ -219,7 +219,7 @@ public struct HabitStrip<Host: HabitHost & ObservableObject>: View {
     }
 }
 
-/// Início do iPhone: pílulas numa faixa leve; um toque marca, toque longo abre as opções.
+/// Início (Mac e iPhone): pílulas numa faixa leve; um toque marca, toque longo abre as opções.
 public struct HabitPillRow<Host: HabitHost & ObservableObject>: View {
     @ObservedObject private var host: Host
     private let seeAll: () -> Void
@@ -247,79 +247,6 @@ public struct HabitPillRow<Host: HabitHost & ObservableObject>: View {
             .habitSheet(host: host, route: $route)
         } else {
             Button("Hábitos · ver todos", action: seeAll).buttonStyle(AeliraButtonStyle(.quiet))
-        }
-    }
-}
-
-/// Início do Mac: os últimos 7 dias de cada hábito de hoje.
-public struct HabitWeek<Host: HabitHost & ObservableObject>: View {
-    @ObservedObject private var host: Host
-    private let fill: Bool
-    private let seeAll: () -> Void
-    @State private var route: HabitRoute?
-
-    public init(host: Host, fill: Bool, seeAll: @escaping () -> Void) {
-        self.host = host
-        self.fill = fill
-        self.seeAll = seeAll
-    }
-
-    public var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            let data = host.habitData
-            let list = data?.todays(host.today) ?? []
-            HStack(spacing: 8) {
-                Text("Hábitos").font(.system(size: 14, weight: .bold))
-                if let summary = data?.summary(host.today), summary.total > 0 {
-                    Text("hoje: \(summary.done) de \(summary.total)")
-                        .font(.system(size: 12)).foregroundStyle(TLColor.muted)
-                }
-                Spacer()
-                Button("Ver todos", action: seeAll)
-                    .buttonStyle(.plain)
-                    .font(.system(size: 12, weight: .semibold))
-            }
-            if let data, !list.isEmpty {
-                ForEach(list.prefix(3)) { habit in line(data, habit) }
-            } else {
-                Text("Nenhum hábito para hoje.").font(.callout).foregroundStyle(TLColor.muted).frame(minHeight: 40)
-            }
-        }
-        .foregroundStyle(TLColor.text)
-        .padding(16)
-        .frame(maxWidth: .infinity, maxHeight: fill ? .infinity : nil, alignment: .topLeading)
-        .glass()
-        .habitSheet(host: host, route: $route)
-    }
-
-    private func line(_ data: HabitData, _ habit: Habit) -> some View {
-        let days = (0..<7).reversed().map { host.today.adding(days: -$0) }
-        let count = days.filter { data.isDone(habit, $0) }.count
-        let color = TLColor.project(habit.color)
-        return HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(habit.name).font(.system(size: 13, weight: .semibold)).lineLimit(1)
-                Text("\(count) de 7 dias").font(.system(size: 11)).foregroundStyle(TLColor.muted)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
-            .contextMenu { HabitMenu(host: host, habit: habit) { route = $0 } }
-            ForEach(days, id: \.value) { day in
-                let done = data.isDone(habit, day)
-                let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
-                Button { host.tapHabitCell(habit, on: day) } label: {
-                    Text(String(day.value.suffix(2)))
-                        .font(.system(size: 11, weight: done ? .bold : .regular).monospacedDigit())
-                        .foregroundStyle(done ? TLColor.text : TLColor.muted)
-                        .frame(width: 28, height: 28)
-                        .background(done ? color.opacity(0.2) : TLColor.card2, in: shape)
-                        .overlay(shape.strokeBorder(done ? color.opacity(0.6)
-                                                    : day == host.today ? TLColor.faint : Color.clear))
-                        .contentShape(shape)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("\(habit.name), dia \(day.value.suffix(2)), \(done ? "feito" : "pendente")")
-            }
         }
     }
 }

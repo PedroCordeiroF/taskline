@@ -42,10 +42,10 @@ public struct HomeView<Host: StudioHost>: View {
                     phoneHome(attention)
                 } else {
                     title(attention.count)
+                    HabitPillRow(host: host, seeAll: seeHabits)
                     actions.padding(.bottom, wide ? 8 : 0)
                     row { attentionCard(attention) } right: { day }
-                    row { habits } right: { recent }
-                    projects
+                    row { projects } right: { recent }
                     favorites
                     briefing
                 }
@@ -88,7 +88,7 @@ public struct HomeView<Host: StudioHost>: View {
             Text(headline(attention.count)).serifTitle().foregroundStyle(TLColor.text)
                 .fixedSize(horizontal: false, vertical: true).reportsTitleOffset()
         }
-        HabitPillRow(host: host) { studio.section = .agenda; studio.agendaTab = .habits }
+        HabitPillRow(host: host, seeAll: seeHabits)
         if !attention.isEmpty {
             VStack(spacing: 0) {
                 ForEach(Array(attention.prefix(allAttention ? attention.count : 3).enumerated()), id: \.element.id) { index, item in
@@ -252,9 +252,9 @@ public struct HomeView<Host: StudioHost>: View {
         return f.string(from: date)
     }
 
-    /// O bloco aparece sempre, mesmo sem hábito marcado para hoje.
-    private var habits: some View {
-        HabitWeek(host: host, fill: wide) { studio.section = .agenda; studio.agendaTab = .habits }
+    private func seeHabits() {
+        studio.section = .agenda
+        studio.agendaTab = .habits
     }
 
     // MARK: hoje
@@ -402,7 +402,7 @@ public struct HomeView<Host: StudioHost>: View {
         let active = pulses.filter { !$0.isIdle }
         let idle = pulses.filter(\.isIdle)
         let colors = Dictionary(list.map { ($0.name, $0.color) }, uniquingKeysWith: { a, _ in a })
-        return Card("Projetos ativos", count: active.count, spacing: 0) {
+        return Card("Projetos ativos", count: active.count, spacing: 0, fill: wide) {
             ForEach(Array(active.enumerated()), id: \.element.id) { index, pulse in
                 if index > 0 { Hairline() }
                 projectRow(pulse, color: colors[pulse.name])
@@ -433,14 +433,14 @@ public struct HomeView<Host: StudioHost>: View {
         let dot = Circle().fill(TLColor.project(color ?? "slate")).frame(width: 9, height: 9)
         return Button { studio.run(.project(pulse.name), host: host) } label: {
             Group {
-                if wide {
-                    HStack(spacing: 12) {
+                if width >= 900 {
+                    HStack(spacing: 10) {
                         dot
                         Text(pulse.name).font(.callout.weight(.semibold)).lineLimit(1)
                         Spacer(minLength: 8)
-                        progress(pulse).frame(width: 200, alignment: .leading)
-                        Text(notes).font(.caption).foregroundStyle(TLColor.muted).frame(width: 70, alignment: .trailing)
-                        state.frame(width: 120, alignment: .trailing)
+                        progress(pulse).frame(width: 170, alignment: .leading)
+                        Text(notes).font(.caption).foregroundStyle(TLColor.muted).frame(width: 56, alignment: .trailing)
+                        state.frame(width: 105, alignment: .trailing)
                     }
                 } else {
                     VStack(alignment: .leading, spacing: 6) {
@@ -479,7 +479,7 @@ public struct HomeView<Host: StudioHost>: View {
                         Capsule().fill(TLColor.accent).frame(width: 110 * CGFloat(pulse.done) / CGFloat(total))
                     }
                     .accessibilityHidden(true)
-                Text(wide ? "\(pulse.done) de \(total)" : "\(pulse.done) de \(total) feitas")
+                Text(width >= 900 ? "\(pulse.done) de \(total)" : "\(pulse.done) de \(total) feitas")
                     .font(.caption.monospacedDigit()).foregroundStyle(TLColor.muted).lineLimit(1)
             }
         }
