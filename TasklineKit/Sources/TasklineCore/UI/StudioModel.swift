@@ -124,6 +124,22 @@ public final class StudioModel: ObservableObject {
         openDoc = nil
         openFolder = nil
         reload()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.smoke() }
+    }
+
+    private func smoke() {
+        let d = UserDefaults.standard
+        if let v = d.string(forKey: "smokeSection").flatMap(AeliraSection.init(rawValue:)) { section = v }
+        if let v = d.string(forKey: "smokeAgenda").flatMap(AgendaTab.init(rawValue:)) { section = .agenda; agendaTab = v }
+        if d.bool(forKey: "smokeExpand") { expanded.insert("projects"); expanded.insert("projects/kuroe") }
+        if let v = d.string(forKey: "smokeFolder") { show(folder: v) }
+        if let v = d.string(forKey: "smokeLens").flatMap(CollectionLens.init(rawValue:)) { collectionLens = v }
+        if let v = d.string(forKey: "smokeDoc") { open(v) }
+        if d.bool(forKey: "smokeProps") { showProperties = true }
+        if let v = d.string(forKey: "smokeGraph").flatMap(GraphMode.init(rawValue:)) { graphMode = v }
+        if let v = d.string(forKey: "smokeSelect") { graphSelection = v }
+        if d.bool(forKey: "smokePalette") { paletteOpen = true }
+        if let v = d.string(forKey: "smokeTab") { settingsTab = v; settingsOpen = true }
     }
 
     public func reload() {

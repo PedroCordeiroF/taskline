@@ -122,9 +122,12 @@ final class AppModel: ObservableObject, StudioHost {
             Task { @MainActor in self?.tick() }
         }
         Task {
-            await Notifications.requestPermission()
-            await setUpCalendar()
+            if false { await Notifications.requestPermission() }
+            if false { await setUpCalendar() }
             refresh()
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            if UserDefaults.standard.bool(forKey: "smokeThemes") { studio.openThemeHud("", host: self) }
+            if UserDefaults.standard.bool(forKey: "smokeCapture") { openCapture() }
         }
     }
 
