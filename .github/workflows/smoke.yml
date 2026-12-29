@@ -23,14 +23,20 @@ jobs:
           swift .github/smoke/wallpaper.swift
       - name: Capturas Mac
         run: |
+          set +e
           . .github/smoke/list.sh
           mkdir -p /tmp/shots
           shot() {
             name=$1; shift
             pkill -x taskline || true; sleep 1
-            open -n dist/Aelira.app --args -prefersDemo YES -aelira.onboarded YES -smokeWindow YES -sidebarCollapsed NO "$@"
+            open -n "$PWD/dist/Aelira.app" --args -prefersDemo YES -aelira.onboarded YES -smokeWindow YES -sidebarCollapsed NO "$@"
             sleep 11
-            screencapture -x -R100,100,1240,800 "/tmp/shots/mac-$name.png"
+            if ! screencapture -x -R100,100,1240,800 "/tmp/shots/mac-$name.png" 2>/tmp/sc.err; then
+              screencapture -x /tmp/full.png 2>>/tmp/sc.err
+              test -z "$told" && echo "::warning::$name: $(tr '\n' ' ' </tmp/sc.err) $(sips -g pixelWidth -g pixelHeight /tmp/full.png | tr '\n' ' ')"
+              told=1
+              sips -c 1600 2480 --cropOffset 200 200 /tmp/full.png --out "/tmp/shots/mac-$name.png" >/dev/null
+            fi
             pgrep -x taskline >/dev/null || echo "::error::app fechou em $name"
           }
           for theme in Claro Escuro; do
@@ -39,6 +45,7 @@ jobs:
               shot "$name-$t" $args -theme $theme < /dev/null
             done
           done
+          ls /tmp/shots | grep -q png || { echo "::error::nenhuma captura"; exit 1; }
           echo "::notice title=mac::$(ls /tmp/shots | wc -l) capturas, $(sips -g pixelWidth /tmp/shots/mac-inicio-claro.png | tail -1)"
       - name: Publicar
         if: always()
