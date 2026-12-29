@@ -4,6 +4,9 @@ on:
     branches: [tmp/tl13-shots]
 permissions:
   contents: write
+concurrency:
+  group: smoke-tl13
+  cancel-in-progress: true
 jobs:
   mac:
     runs-on: macos-15-intel
@@ -53,6 +56,9 @@ jobs:
           defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
           id=$(xcrun simctl list devices available | grep -E "iPhone 1[567]" | head -1 | grep -oE "[0-9A-F-]{36}")
           xcrun simctl boot "$id"; xcrun simctl bootstatus "$id" -b
+          for k in DidShowContinuousPathIntroduction KeyboardDidShowProductivityTutorial; do
+            xcrun simctl spawn booted defaults write com.apple.keyboard.preferences $k -bool true
+          done
           xcrun simctl status_bar booted override --time 9:41 --batteryState charged --batteryLevel 100
           xcrun simctl install booted build/Build/Products/Debug-iphonesimulator/TasklineIOS.app
           sleep 30
