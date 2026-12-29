@@ -16,7 +16,6 @@ public struct NoteView<Host: StudioHost>: View {
     @State private var lens = Lens.note
     @State private var editing = false
     @State private var draft = ""
-    @State private var properties = false
     @State private var connections = false
     @State private var sending = false
     @State private var history = false
@@ -92,10 +91,10 @@ public struct NoteView<Host: StudioHost>: View {
                     .buttonStyle(AeliraButtonStyle())
                     .accessibilityLabel("Enviar ao agente")
             }
-            Button { properties.toggle() } label: { chips(doc) }
+            Button { studio.showProperties.toggle() } label: { chips(doc) }
                 .buttonStyle(.plain)
-                .accessibilityLabel(properties ? "Fechar propriedades" : "Abrir propriedades")
-            if properties { PropertiesEditor(studio: studio, doc: doc).id(doc.id) }
+                .accessibilityLabel(studio.showProperties ? "Fechar propriedades" : "Abrir propriedades")
+            if studio.showProperties { PropertiesEditor(studio: studio, doc: doc).id(doc.id) }
         }
     }
 
@@ -106,7 +105,7 @@ public struct NoteView<Host: StudioHost>: View {
             if let scope = doc.scope.first { Chip(scope) }
             if let review = doc.review { Chip("rever em \(review.value)") }
             ForEach(doc.tags.prefix(2), id: \.self) { Chip("#" + $0) }
-            Image(systemName: properties ? "chevron.up" : "chevron.down").font(.caption).foregroundStyle(TLColor.muted)
+            Image(systemName: studio.showProperties ? "chevron.up" : "chevron.down").font(.caption).foregroundStyle(TLColor.muted)
         }
     }
 

@@ -55,6 +55,7 @@ public final class StudioModel: ObservableObject {
     @Published public var openDoc: String?
     @Published public var paletteOpen = false
     @Published public var settingsOpen = false
+    @Published public var showProperties = false
     @Published public var graphMode: GraphMode = .xray
     @Published public var graphSelection: String?
     @Published public var pinned: Set<String> = []

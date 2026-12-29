@@ -3,8 +3,6 @@ import SwiftUI
 import TasklineCalendar
 import TasklineCore
 
-enum Screen: String { case today, week, list, metrics, habits }
-enum ListTab: String, CaseIterable { case open = "Abertas", proposals = "Propostas", archive = "Arquivo" }
 enum CaptureOrigin { case plus, center }
 
 enum ThemeChoice: String, CaseIterable, Identifiable {
@@ -26,15 +24,14 @@ struct Toast: Identifiable {
 }
 
 @MainActor
-final class AppModel: ObservableObject, HabitHost {
+final class AppModel: ObservableObject, StudioHost {
+    /// Estúdio (.md) e navegação.
+    let studio = StudioModel()
     /// Sugestões de hábito recusadas neste aparelho.
     @Published var habitDismissed = HabitDismissals.load() {
         didSet { HabitDismissals.save(habitDismissed) }
     }
     @Published var snapshot = Snapshot() { didSet { rebuildDisplay() } }
-    @Published var screen: Screen = .today
-    @Published var listTab: ListTab = .open
-    @Published var showBriefing = false
     @Published var inspected: UUID?
     /// Evento do Calendário com a ficha aberta (`event:<chave>`).
     @Published var openedMeeting: String?
@@ -95,7 +92,7 @@ final class AppModel: ObservableObject, HabitHost {
     private var checkEmpty = false
 
     private var configFile: URL { folder.appendingPathComponent("config.json") }
-    private var cacheFile: URL { folder.appendingPathComponent(isDemo ? "demo.json" : "cache.json") }
+    private var cacheFile: URL { folder.appendingPathComponent(isDemo ? "demo-aelira.json" : "cache.json") }
 
     var today: Day { Day(date: now) }
 
@@ -128,6 +125,8 @@ final class AppModel: ObservableObject, HabitHost {
         started = true
         restoreConnection()
         loadCache()
+        studio.configure(demo: isDemo, today: today)
+        applyVelaIcon(studio.icon)
         registerHotKey()
         installKeyMonitor()
         timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
@@ -169,6 +168,7 @@ final class AppModel: ObservableObject, HabitHost {
     func perform(_ mutations: [Mutation]) {
         for mutation in mutations { snapshot.apply(mutation) }
         saveCache()
+        studio.mirror(snapshot.tasks)
         Notifications.schedule(snapshot)
         guard client != nil else { return }
         let previous = chain
@@ -221,6 +221,7 @@ final class AppModel: ObservableObject, HabitHost {
             snapshot = fresh
             runHabitAutoComplete()
             saveCache()
+            studio.mirror(snapshot.tasks)
             needsLogin = false
             status = ""
             let empty = fresh.projects.isEmpty && fresh.tasks.isEmpty
@@ -299,6 +300,7 @@ final class AppModel: ObservableObject, HabitHost {
         status = ""
         inspected = nil
         loadCache()
+        studio.configure(demo: false, today: today)
         refresh()
         return nil
     }
@@ -322,6 +324,7 @@ final class AppModel: ObservableObject, HabitHost {
         status = ""
         inspected = nil
         loadCache()
+        studio.configure(demo: true, today: today)
     }
 
     // MARK: calendário
@@ -390,9 +393,10 @@ final class AppModel: ObservableObject, HabitHost {
 
     // MARK: ações
 
-    func go(_ screen: Screen) {
-        self.screen = screen
-        showBriefing = false
+    func go(_ section: AeliraSection, agenda: AgendaTab? = nil) {
+        studio.section = section
+        if let agenda { studio.agendaTab = agenda }
+        studio.paletteOpen = false
         inspected = nil
         openedMeeting = nil
     }
@@ -408,12 +412,46 @@ final class AppModel: ObservableObject, HabitHost {
                 self.capturePanel.show(model: self)
             }
         }
+        // ⌘⇧L vale no Mac inteiro
+        hotKeyCenter.registerThemeToggle { [weak self] in
+            Task { @MainActor in self?.toggleScheme() }
+        }
+    }
+
+    // MARK: Estúdio
+
+    var syncStatus: String { status.isEmpty ? "Sincronizado com o seu Supabase." : status }
+
+    var schemeName: String {
+        get { theme.rawValue }
+        set { theme = ThemeChoice(rawValue: newValue) ?? .system }
+    }
+
+    func toggleScheme() {
+        let dark = theme.scheme.map { $0 == .dark }
+            ?? (NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua)
+        theme = dark ? .light : .dark
+    }
+
+    func showTask(_ id: UUID) {
+        studio.paletteOpen = false
+        inspected = id
+    }
+
+    func startNewTask() { openCapture(.center) }
+
+    func useVelaIcon(_ icon: VelaIcon) { applyVelaIcon(icon) }
+
+    private func applyVelaIcon(_ icon: VelaIcon) {
+        // nil volta ao ícone do pacote (Aurora)
+        NSApp.applicationIconImage = icon.asset.flatMap { Bundle.main.url(forResource: $0, withExtension: "png") }
+            .flatMap(NSImage.init(contentsOf:))
     }
 
     /// N abre a captura, Esc fecha os Detalhes (no popup, mesmo digitando), Espaço abre/fecha.
     private func installKeyMonitor() {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard let self, !self.showLogin, !(NSApp.keyWindow is NSPanel), self.openedMeeting == nil,
+            guard let self, !self.showLogin, !self.studio.paletteOpen, !(NSApp.keyWindow is NSPanel), self.openedMeeting == nil,
                   event.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return event }
             let popupOpen = self.inspected != nil && self.detailPresentation == .popup
             let editor = NSApp.keyWindow?.firstResponder as? NSTextView
@@ -424,6 +462,11 @@ final class AppModel: ObservableObject, HabitHost {
             guard !(NSApp.keyWindow?.firstResponder is NSText), !popupOpen else { return event }
             if event.charactersIgnoringModifiers?.lowercased() == "n" {
                 self.openCapture(.center)
+                return nil
+            }
+            if self.studio.section == .agenda,
+               let index = ["1", "2", "3"].firstIndex(of: event.charactersIgnoringModifiers ?? "") {
+                self.studio.agendaTab = AgendaTab.allCases[index]
                 return nil
             }
             if event.keyCode == 53, self.inspected != nil {

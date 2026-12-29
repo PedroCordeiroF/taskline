@@ -3,22 +3,55 @@ import TasklineCalendar
 import TasklineCore
 
 struct SettingsView: View {
-    @AppStorage("settingsTab") private var tab = "conexao"
+    @EnvironmentObject private var model: AppModel
+    @ObservedObject var studio: StudioModel
+    @AppStorage("settingsTab") private var tab = "aparencia"
 
     var body: some View {
         TabView(selection: $tab) {
-            ConnectionForm()
-                .padding(20)
-                .tabItem { Label("Conexão", systemImage: "network") }
-                .tag("conexao")
+            page {
+                AppearanceSettings(studio: studio, host: model)
+                Picker("Detalhes da tarefa", selection: $model.detailPresentation) {
+                    ForEach(DetailPresentation.allCases) { Text($0.title).tag($0) }
+                }
+                Toggle("Card vivo", isOn: $model.livingCards)
+            }
+            .tabItem { Label("Aparência & Temas", systemImage: "paintpalette") }
+            .tag("aparencia")
+            page {
+                SyncSettings(studio: studio, host: model)
+                Divider()
+                ConnectionForm()
+                Form { UpdateSettings() }.formStyle(.grouped).frame(minHeight: 220)
+            }
+            .tabItem { Label("Sync / GitHub", systemImage: "arrow.triangle.2.circlepath") }
+            .tag("sync")
+            page { AgentSettings() }
+                .tabItem { Label("Agentes & Webhooks", systemImage: "sparkles") }
+                .tag("agentes")
             CalendarSettings()
-                .tabItem { Label("Calendários", systemImage: "calendar") }
+                .tabItem { Label("Calendário", systemImage: "calendar") }
                 .tag("calendarios")
-            GeneralSettings()
-                .tabItem { Label("Geral", systemImage: "gearshape") }
-                .tag("geral")
+            page {
+                Picker("Atalho global da captura", selection: $model.hotKey) {
+                    ForEach(HotKeyChoice.allCases) { Text($0.rawValue).tag($0) }
+                }
+                ShortcutSettings()
+            }
+            .tabItem { Label("Atalhos", systemImage: "keyboard") }
+            .tag("atalhos")
         }
-        .frame(width: 460, height: 420)
+        .id(studio.stamp)
+        .frame(width: 640, height: 540)
+    }
+
+    private func page<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) { content() }
+                .padding(20)
+                .padding(.trailing, TLLayout.scrollGutter)
+        }
+        .background(TLColor.bg)
     }
 }
 
@@ -28,7 +61,6 @@ struct ConnectionForm: View {
     @State private var changing = false
 
     var body: some View {
-        ScrollView {
             VStack(spacing: 12) {
                 if model.isDemo || model.needsLogin || changing {
                     Text(model.needsLogin ? "Entre de novo para sincronizar." : "Entrar no seu Supabase")
@@ -50,7 +82,6 @@ struct ConnectionForm: View {
                 }
             }
             .frame(maxWidth: .infinity)
-        }
     }
 }
 
@@ -96,26 +127,5 @@ struct CalendarSettings: View {
     private func binding(_ info: CalendarInfo) -> Binding<CalendarMode?> {
         Binding(get: { model.snapshot.calendarPrefs.first { $0.calendarKey == info.id }?.mode },
                 set: { model.setCalendar(info, mode: $0) })
-    }
-}
-
-struct GeneralSettings: View {
-    @EnvironmentObject private var model: AppModel
-
-    var body: some View {
-        Form {
-            Picker("Atalho global da captura", selection: $model.hotKey) {
-                ForEach(HotKeyChoice.allCases) { Text($0.rawValue).tag($0) }
-            }
-            Picker("Detalhes da tarefa", selection: $model.detailPresentation) {
-                ForEach(DetailPresentation.allCases) { Text($0.title).tag($0) }
-            }
-            Picker("Tema", selection: $model.theme) {
-                ForEach(ThemeChoice.allCases) { Text($0.rawValue).tag($0) }
-            }
-            Toggle("Card vivo", isOn: $model.livingCards)
-            UpdateSettings()
-        }
-        .formStyle(.grouped)
     }
 }

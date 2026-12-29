@@ -3,7 +3,10 @@ import TasklineCore
 
 struct RootView: View {
     @EnvironmentObject private var model: AppModel
+    @ObservedObject var studio: StudioModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.openSettings) private var openSettings
+    @AppStorage("sidebarCollapsed") private var collapsed = false
 
     var body: some View {
         if model.showLogin {
@@ -26,7 +29,7 @@ struct RootView: View {
 
     private var main: some View {
         HStack(spacing: 0) {
-            Dock()
+            Sidebar(studio: studio, collapsed: $collapsed)
             VStack(spacing: 0) {
                 banner
                 screen.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -36,13 +39,37 @@ struct RootView: View {
                 Color.clear.frame(width: TLLayout.inspectorWidth)
             }
         }
-        .background(TLColor.bg)
+        // redesenha quando o tema ou o vidro mudam
+        .id(studio.stamp)
+        .background(AmbientBackground().id(studio.stamp))
         .overlay { detailOverlay }
         .overlay { captureOverlay }
+        .overlay { paletteOverlay }
         .overlay(alignment: .bottom) { toast }
         .sheet(item: meetingShown) { detail in
             MeetingDetailView(detail, join: { Open.web($0) }, copy: { Open.copy($0) },
                               maps: { Open.maps($0) }, close: { model.openedMeeting = nil })
+        }
+        .onChange(of: studio.settingsOpen) { _, open in
+            if open {
+                openSettings()
+                studio.settingsOpen = false
+            }
+        }
+        .onChange(of: studio.message) { _, text in
+            if !text.isEmpty {
+                model.toast = Toast(text: text)
+                studio.message = ""
+            }
+        }
+    }
+
+    @ViewBuilder private var paletteOverlay: some View {
+        if studio.paletteOpen {
+            ZStack(alignment: .top) {
+                Color.black.opacity(0.35).onTapGesture { studio.paletteOpen = false }
+                PaletteView(studio: studio, host: model).padding(.top, 80)
+            }
         }
     }
 
@@ -78,19 +105,33 @@ struct RootView: View {
     }
 
     @ViewBuilder private var screen: some View {
-        if model.showBriefing {
-            BriefingView()
-        } else {
-            switch model.screen {
-            case .today: TodayView()
-            case .week: WeekView()
-            case .list: ListsView()
-            case .metrics: MetricsView()
-            case .habits:
-                ScrollView {
-                    HabitsBoard(host: model)
-                        .padding(20)
-                        .padding(.trailing, TLLayout.scrollGutter)
+        switch studio.section {
+        case .home: HomeView(studio: studio, host: model, trailing: TLLayout.scrollGutter)
+        case .tasks: TasksView(host: model, trailing: TLLayout.scrollGutter)
+        case .map: MapView(studio: studio, host: model)
+        case .studio:
+            if let id = studio.openDoc {
+                NoteView(studio: studio, host: model, id: id, trailing: TLLayout.scrollGutter).id(id)
+            } else {
+                Text("Escolha um arquivo na barra lateral ou use ⌘K.")
+                    .foregroundStyle(TLColor.muted)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        case .agenda:
+            VStack(alignment: .leading, spacing: 0) {
+                PillSegments("Agenda", selection: $studio.agendaTab, options: AgendaTab.allCases) { $0.rawValue }
+                    .padding(.horizontal, 20)
+                    .padding(.top, 12)
+                switch studio.agendaTab {
+                case .today: TodayView()
+                case .week: WeekView(showsMonth: false)
+                case .month: WeekView(showsMonth: true)
+                case .habits:
+                    ScrollView {
+                        HabitsBoard(host: model)
+                            .padding(20)
+                            .padding(.trailing, TLLayout.scrollGutter)
+                    }
                 }
             }
         }
@@ -148,73 +189,79 @@ struct RootView: View {
     }
 }
 
-struct Dock: View {
+/// Barra lateral: destinos, pastas com permissão e atalhos. `⌘\\` recolhe.
+struct Sidebar: View {
     @EnvironmentObject private var model: AppModel
+    @ObservedObject var studio: StudioModel
+    @Binding var collapsed: Bool
 
     var body: some View {
-        VStack(spacing: 6) {
-            Button {
-                withAnimation(.spring(response: 0.35, dampingFraction: 0.72)) { model.openCapture(.plus) }
-            } label: {
-                Image(systemName: "plus")
-                    .font(.system(size: 20, weight: .bold))
-                    .foregroundStyle(TLColor.bg)
-                    .frame(width: 46, height: 46)
-                    .background(TLColor.text, in: Circle())
+        VStack(alignment: .leading, spacing: 4) {
+            item("Buscar ou agir", "magnifyingglass", hint: "⌘K", active: false) { studio.paletteOpen = true }
+            ForEach([AeliraSection.home, .agenda, .tasks, .map]) { section in
+                item(section.title, section.symbol,
+                     badge: section == .home ? model.snapshot.pendingProposals.count + studio.proposals.count : 0,
+                     active: studio.section == section) { model.go(section) }
             }
-            .buttonStyle(.plain)
-            .help("Nova tarefa (N)")
-            .padding(.bottom, 8)
-
-            item("Hoje", "sun.max", active: model.screen == .today) { model.go(.today) }
-            item("Semana", "calendar", active: model.screen == .week) { model.go(.week) }
-            item("Lista", "list.bullet", active: model.screen == .list && model.listTab != .archive,
-                 badge: model.snapshot.pendingProposals.count) {
-                model.go(.list)
-                model.listTab = .open
-            }
-            if model.habitData != nil {
-                item("Hábitos", "repeat", active: model.screen == .habits) { model.go(.habits) }
-            }
-            item("Métricas", "chart.bar", active: model.screen == .metrics) { model.go(.metrics) }
-            item("Arquivo", "archivebox", active: model.screen == .list && model.listTab == .archive) {
-                model.go(.list)
-                model.listTab = .archive
-            }
-            Spacer()
-            UpdateBadge()
-            item("Tema", "circle.lefthalf.filled", active: false) {
-                let all = ThemeChoice.allCases
-                let index = all.firstIndex(of: model.theme) ?? 0
-                model.theme = all[(index + 1) % all.count]
-            }
-        }
-        .padding(.top, 40)
-        .padding(.bottom, 14)
-        .frame(width: TLLayout.dockWidth)
-        .background(TLColor.dock)
-    }
-
-    private func item(_ title: String, _ icon: String, active: Bool, badge: Int = 0, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 4) {
-                Image(systemName: icon).font(.system(size: 17))
-                Text(title).font(.system(size: 10, weight: .semibold))
-            }
-            .foregroundStyle(active ? TLColor.text : TLColor.muted)
-            .frame(width: 62, height: 50)
-            .background(active ? TLColor.card2 : Color.clear, in: RoundedRectangle(cornerRadius: 14))
-            .overlay(alignment: .topTrailing) {
-                if badge > 0 {
-                    Text("\(badge)")
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(TLColor.ink)
-                        .padding(4)
-                        .background(TLColor.butter, in: Circle())
+            if collapsed {
+                item("Estúdio", "folder", active: studio.section == .studio) { model.go(.studio) }
+                Spacer()
+            } else {
+                Divider().padding(.vertical, 6)
+                HStack {
+                    Text("Estúdio").font(.caption.weight(.bold)).foregroundStyle(TLColor.muted)
+                    Spacer()
+                    NewDocMenu(studio: studio, host: model)
+                        .menuStyle(.borderlessButton)
+                        .font(.caption)
+                }
+                .padding(.horizontal, 8)
+                ScrollView {
+                    FolderTree(studio: studio).padding(.horizontal, 4)
                 }
             }
+            UpdateBadge()
+            item("Nova tarefa", "plus.circle.fill", hint: "N", active: false) { model.openCapture(.plus) }
+            item("Claro ↔ Escuro", "circle.lefthalf.filled", hint: "⌘⇧L", active: false) { model.toggleScheme() }
+            item("Configurações", "gearshape", hint: "⌘,", active: false) { studio.settingsOpen = true }
+            item(collapsed ? "Abrir barra" : "Recolher", "sidebar.left", hint: "⌘\\", active: false) { collapsed.toggle() }
+        }
+        .foregroundStyle(TLColor.text)
+        .padding(.top, 40)
+        .padding(.bottom, 12)
+        .padding(.horizontal, 8)
+        .frame(width: collapsed ? TLLayout.dockWidth : 240)
+        .background(TLColor.dock.opacity(Appearance.surface == .glass ? 0.7 : 1))
+        .overlay(alignment: .trailing) { Rectangle().fill(TLColor.line).frame(width: 1) }
+    }
+
+    private func item(_ title: String, _ icon: String, hint: String = "", badge: Int = 0, active: Bool,
+                      action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: icon).font(.system(size: 15)).frame(width: 22)
+                if !collapsed {
+                    Text(title).font(.system(size: 13, weight: .semibold))
+                    Spacer(minLength: 0)
+                    if badge > 0 { badgeView(badge) } else { Text(hint).font(.caption2).foregroundStyle(TLColor.faint) }
+                }
+            }
+            .foregroundStyle(active ? TLColor.text : TLColor.muted)
+            .padding(.horizontal, 8)
+            .frame(maxWidth: .infinity, minHeight: 30, alignment: collapsed ? .center : .leading)
+            .background(active ? TLColor.accentSoft : Color.clear, in: RoundedRectangle(cornerRadius: 9))
+            .overlay(alignment: .topTrailing) { if collapsed, badge > 0 { badgeView(badge) } }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .help(hint.isEmpty ? title : "\(title) (\(hint))")
+    }
+
+    private func badgeView(_ count: Int) -> some View {
+        Text("\(count)")
+            .font(.system(size: 9, weight: .bold))
+            .foregroundStyle(TLColor.ink)
+            .padding(4)
+            .background(TLColor.butter, in: Circle())
     }
 }

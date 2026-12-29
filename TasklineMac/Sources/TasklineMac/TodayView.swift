@@ -15,8 +15,7 @@ struct TodayView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             topBar
-            BriefingCard()
-            HabitStrip(host: model) { model.go(.habits) }
+            HabitStrip(host: model) { model.go(.agenda, agenda: .habits) }
             GeometryReader { geo in
                 HStack(alignment: .top, spacing: 20) {
                     leftColumn.frame(width: max((geo.size.width - 20) * 0.54, 200))
@@ -56,8 +55,7 @@ struct TodayView: View {
             let pending = model.snapshot.pendingProposals.count
             if pending > 0 {
                 Button("\(pending) propostas") {
-                    model.go(.list)
-                    model.listTab = .proposals
+                    model.go(.home)
                 }
                 .buttonStyle(PillStyle())
             }
@@ -195,7 +193,7 @@ struct TodayView: View {
                     .help("Voltar ao horário atual")
                 }
                 if model.calendarDenied {
-                    Text("Reuniões ocultas: o taskline não tem acesso ao Calendário.")
+                    Text("Reuniões ocultas: o Aelira não tem acesso ao Calendário.")
                         .font(.system(size: 11)).foregroundStyle(TLColor.muted)
                 }
                 ScrollView {
@@ -213,33 +211,5 @@ struct TodayView: View {
         }
         .padding(14)
         .panel()
-    }
-}
-
-struct BriefingCard: View {
-    @EnvironmentObject private var model: AppModel
-
-    var body: some View {
-        if let briefing = model.snapshot.briefing(model.today) {
-            Button { model.showBriefing = true } label: {
-                HStack(spacing: 10) {
-                    Text("Briefing 07:00").font(.system(size: 14, weight: .bold))
-                    Text(briefing.isNew ? "novo" : "lido")
-                        .font(.system(size: 11, weight: .bold))
-                        .padding(.horizontal, 8).padding(.vertical, 3)
-                        .foregroundStyle(briefing.isNew ? TLColor.ink : TLColor.muted)
-                        .background(briefing.isNew ? TLColor.butter : TLColor.card2, in: Capsule())
-                    Text(briefing.payload.summary ?? "").font(.system(size: 12)).foregroundStyle(TLColor.muted).lineLimit(1)
-                    Spacer()
-                    Text("Abrir →").font(.system(size: 12, weight: .semibold))
-                }
-                .foregroundStyle(TLColor.text)
-                .padding(.horizontal, 16).padding(.vertical, 12)
-                .background(TLColor.butter.opacity(0.14), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(TLColor.butter.opacity(0.7)))
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-        }
     }
 }

@@ -3,7 +3,7 @@ import TasklineCore
 
 struct WeekView: View {
     @EnvironmentObject private var model: AppModel
-    @AppStorage("weekShowsMonth") private var showsMonth = false
+    let showsMonth: Bool
     @State private var offset = 0
     @State private var fullWeek = false
     @State private var suggestions: [Planner.Suggestion] = []
@@ -16,7 +16,6 @@ struct WeekView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if showsMonth {
-                period
                 MonthView(snapshot: model.display, today: model.today, actions: monthActions)
             } else {
                 toolbar
@@ -30,10 +29,6 @@ struct WeekView: View {
         .padding(20)
     }
 
-    private var period: some View {
-        PillSegments("Período", selection: $showsMonth, options: [false, true]) { $0 ? "Mês" : "Semana" }
-    }
-
     private var monthActions: MonthActions {
         MonthActions(
             open: { model.inspected = $0 },
@@ -45,7 +40,6 @@ struct WeekView: View {
 
     private var toolbar: some View {
         HStack(spacing: 8) {
-            period
             Text("Semana de " + Format.short(monday)).font(.system(size: 22, weight: .heavy))
             Spacer()
             Button { move(-1) } label: { Image(systemName: "chevron.left") }.buttonStyle(PillStyle())

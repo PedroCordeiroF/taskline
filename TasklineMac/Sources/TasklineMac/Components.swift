@@ -38,8 +38,7 @@ enum Format {
 
 extension View {
     func panel(_ radius: CGFloat = TLLayout.cardRadius) -> some View {
-        background(TLColor.card, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(TLColor.line))
+        glass(radius)
     }
 }
 

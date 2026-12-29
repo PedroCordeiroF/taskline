@@ -271,7 +271,7 @@ struct MoreButton: View {
                     Button {
                         open = false
                         if item.id.hasPrefix("habit:") {
-                            model.go(.habits)
+                            model.go(.agenda, agenda: .habits)
                         } else if item.kind == .meeting {
                             model.openedMeeting = item.id
                         } else {

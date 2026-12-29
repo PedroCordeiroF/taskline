@@ -21,7 +21,7 @@ public struct LoginDraft: Equatable, Sendable {
     }
 }
 
-/// Ícone "Blocos t", desenhado em vetor (igual a `assets/icon`).
+/// Marca Aelira "Vela · Aurora", desenhada em vetor (igual a `assets/icon`).
 public struct TasklineMark: View {
     private let size: CGFloat
 
@@ -29,36 +29,37 @@ public struct TasklineMark: View {
 
     public var body: some View {
         Canvas { context, canvas in
-            context.scaleBy(x: canvas.width / 1024, y: canvas.height / 1024)
-            var top = Path()
-            top.move(to: CGPoint(x: 372, y: 222))
-            top.addQuadCurve(to: CGPoint(x: 394, y: 188), control: CGPoint(x: 372, y: 198))
-            top.addLine(to: CGPoint(x: 526, y: 132))
-            top.addQuadCurve(to: CGPoint(x: 564, y: 156), control: CGPoint(x: 564, y: 116))
-            top.addLine(to: CGPoint(x: 564, y: 312))
-            top.addQuadCurve(to: CGPoint(x: 536, y: 340), control: CGPoint(x: 564, y: 340))
-            top.addLine(to: CGPoint(x: 400, y: 340))
-            top.addQuadCurve(to: CGPoint(x: 372, y: 312), control: CGPoint(x: 372, y: 340))
-            top.closeSubpath()
-            var foot = Path()
-            foot.move(to: CGPoint(x: 372, y: 544))
-            foot.addLine(to: CGPoint(x: 564, y: 544))
-            foot.addLine(to: CGPoint(x: 564, y: 640))
-            foot.addQuadCurve(to: CGPoint(x: 628, y: 696), control: CGPoint(x: 564, y: 696))
-            foot.addLine(to: CGPoint(x: 712, y: 696))
-            foot.addQuadCurve(to: CGPoint(x: 764, y: 748), control: CGPoint(x: 764, y: 696))
-            foot.addLine(to: CGPoint(x: 764, y: 836))
-            foot.addQuadCurve(to: CGPoint(x: 712, y: 888), control: CGPoint(x: 764, y: 888))
-            foot.addLine(to: CGPoint(x: 560, y: 888))
-            foot.addQuadCurve(to: CGPoint(x: 372, y: 700), control: CGPoint(x: 372, y: 888))
-            foot.closeSubpath()
-            let middle = Path(roundedRect: CGRect(x: 260, y: 358, width: 456, height: 168), cornerRadius: 48)
-            context.fill(top, with: .color(TLColor.project("lilac")))
-            context.fill(middle, with: .color(TLColor.butter))
-            context.fill(foot, with: .color(TLColor.project("blue")))
+            context.scaleBy(x: canvas.width / 1000, y: canvas.height / 1000)
+            context.translateBy(x: 500, y: 506)
+            context.scaleBy(x: 0.94, y: 0.94)
+            context.translateBy(x: -505, y: -500)
+            func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x, y: y) }
+            var sail = Path()
+            sail.move(to: p(150, 778))
+            sail.addCurve(to: p(566, 148), control1: p(158, 520), control2: p(318, 250))
+            sail.addCurve(to: p(724, 222), control1: p(640, 118), control2: p(706, 146))
+            sail.addLine(to: p(858, 758))
+            sail.addCurve(to: p(764, 864), control1: p(876, 830), control2: p(834, 868))
+            sail.addLine(to: p(220, 848))
+            sail.addCurve(to: p(150, 778), control1: p(172, 846), control2: p(149, 822))
+            var light = Path()
+            light.move(to: p(218, 758))
+            light.addCurve(to: p(564, 232), control1: p(236, 552), control2: p(362, 334))
+            light.addCurve(to: p(616, 274), control1: p(602, 213), control2: p(630, 236))
+            light.addCurve(to: p(548, 748), control1: p(552, 446), control2: p(530, 612))
+            light.addCurve(to: p(500, 799), control1: p(553, 784), control2: p(532, 800))
+            light.addLine(to: p(258, 792))
+            light.addCurve(to: p(218, 758), control1: p(230, 791), control2: p(216, 782))
+            context.fill(sail, with: .color(Color(red: 0.97, green: 0.96, blue: 0.95)))
+            let aurora = Gradient(stops: [
+                .init(color: Color(red: 247 / 255, green: 227 / 255, blue: 166 / 255), location: 0.1),
+                .init(color: Color(red: 79 / 255, green: 111 / 255, blue: 224 / 255), location: 0.55),
+                .init(color: Color(red: 63 / 255, green: 176 / 255, blue: 216 / 255), location: 1),
+            ])
+            context.fill(light, with: .linearGradient(aurora, startPoint: p(218, 225), endPoint: p(278, 800)))
         }
         .frame(width: size, height: size)
-        .background(Color(red: 13 / 255, green: 14 / 255, blue: 18 / 255),
+        .background(Color(red: 22 / 255, green: 22 / 255, blue: 24 / 255),
                     in: RoundedRectangle(cornerRadius: size * 0.23, style: .continuous))
         .accessibilityHidden(true)
     }
@@ -302,7 +303,7 @@ public struct LoginScreen: View {
                 VStack(spacing: 20) {
                     VStack(spacing: 8) {
                         TasklineMark(size: 72)
-                        Text("taskline").font(.title.weight(.heavy))
+                        Text("Aelira").font(.title.weight(.heavy))
                         Text(notice ?? "Entre para ver suas tarefas e sua agenda.")
                             .font(.footnote)
                             .foregroundStyle(TLColor.muted)

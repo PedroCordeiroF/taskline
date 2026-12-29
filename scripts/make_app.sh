@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Compila o app (Apple Silicon), monta o taskline.app com assinatura ad-hoc e gera dist/taskline-macos.zip.
+# Compila o app (Apple Silicon), monta o Aelira.app com assinatura ad-hoc e gera dist/taskline-macos.zip.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -13,24 +13,19 @@ flags=(-c release --arch arm64 --package-path TasklineMac)
 swift build "${flags[@]}"
 bin="$(swift build "${flags[@]}" --show-bin-path)/TasklineMac"
 
-app=dist/taskline.app
+app=dist/Aelira.app
 rm -rf dist
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin" "$app/Contents/MacOS/taskline"
 
-# Gera AppIcon.icns (usando o desenho simplificado em 16 e 32 px).
+# Gera AppIcon.icns (Vela · Aurora) e copia os ícones alternativos.
 iconset=dist/AppIcon.iconset
 mkdir -p "$iconset"
-sips -z 16 16     assets/icon/mac-small-1024.png --out "$iconset/icon_16x16.png" >/dev/null
-sips -z 32 32     assets/icon/mac-small-1024.png --out "$iconset/icon_16x16@2x.png" >/dev/null
-sips -z 32 32     assets/icon/mac-small-1024.png --out "$iconset/icon_32x32.png" >/dev/null
-sips -z 64 64     assets/icon/mac-1024.png       --out "$iconset/icon_32x32@2x.png" >/dev/null
-sips -z 128 128   assets/icon/mac-1024.png       --out "$iconset/icon_128x128.png" >/dev/null
-sips -z 256 256   assets/icon/mac-1024.png       --out "$iconset/icon_128x128@2x.png" >/dev/null
-sips -z 256 256   assets/icon/mac-1024.png       --out "$iconset/icon_256x256.png" >/dev/null
-sips -z 512 512   assets/icon/mac-1024.png       --out "$iconset/icon_256x256@2x.png" >/dev/null
-sips -z 512 512   assets/icon/mac-1024.png       --out "$iconset/icon_512x512.png" >/dev/null
-sips -z 1024 1024 assets/icon/mac-1024.png       --out "$iconset/icon_512x512@2x.png" >/dev/null
+for px in 16 32 128 256 512; do
+  sips -z "$px" "$px" assets/icon/mac-1024.png --out "$iconset/icon_${px}x${px}.png" >/dev/null
+  sips -z "$((px * 2))" "$((px * 2))" assets/icon/mac-1024.png --out "$iconset/icon_${px}x${px}@2x.png" >/dev/null
+done
+cp assets/icon/AppIconPeach.png assets/icon/AppIconWaves.png "$app/Contents/Resources/"
 iconutil -c icns "$iconset" -o "$app/Contents/Resources/AppIcon.icns"
 rm -rf "$iconset"
 
@@ -41,7 +36,8 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>CFBundleExecutable</key><string>taskline</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundleIdentifier</key><string>app.taskline.mac</string>
-  <key>CFBundleName</key><string>taskline</string>
+  <key>CFBundleName</key><string>Aelira</string>
+  <key>CFBundleDisplayName</key><string>Aelira</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>${VERSION}</string>
   <key>CFBundleVersion</key><string>${BUILD_NUMBER}</string>
@@ -49,7 +45,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSCalendarsFullAccessUsageDescription</key>
-  <string>O taskline mostra suas reuniões na agenda. Só horário e título (ou "Ocupado") podem sincronizar.</string>
+  <string>O Aelira mostra suas reuniões na agenda. Só horário e título (ou "Ocupado") podem sincronizar.</string>
 </dict></plist>
 PLIST
 bash ./scripts/embed_config.sh "$app/Contents/Info.plist"
@@ -60,9 +56,9 @@ ditto -c -k --keepParent "$app" dist/taskline-macos.zip
 # Gera dist/taskline-macos.dmg (com atalho para Aplicativos, para arrastar e instalar).
 dmg_stage=dist/dmg
 mkdir -p "$dmg_stage"
-cp -R "$app" "$dmg_stage/taskline.app"
+cp -R "$app" "$dmg_stage/Aelira.app"
 ln -s /Applications "$dmg_stage/Applications"
-hdiutil create -volname "taskline" -srcfolder "$dmg_stage" -ov -format UDZO dist/taskline-macos.dmg
+hdiutil create -volname "Aelira" -srcfolder "$dmg_stage" -ov -format UDZO dist/taskline-macos.dmg
 rm -rf "$dmg_stage"
 
 echo "Pronto: dist/taskline-macos.zip e dist/taskline-macos.dmg"
