@@ -34,7 +34,7 @@ public enum Palette {
         ("home", "Ir para Início", "house", "⌘1"),
         ("agenda", "Ir para Agenda", "calendar", "⌘2"),
         ("tasks", "Ir para Tarefas", "checklist", "⌘3"),
-        ("habits", "Ir para Hábitos", "flame", "⌘⇧H"),
+        ("habits", "Ir para Hábitos", "flame", ""),
         ("settings", "Configurações", "gearshape", "⌘,"),
     ]
 

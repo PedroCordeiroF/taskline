@@ -79,6 +79,8 @@ public enum TLColor {
         }
     }
 
+    public static func swatch(_ rgba: UInt32) -> Color { tl(RGBA(rgba), RGBA(rgba)) }
+
     public static func project(_ name: String?) -> Color {
         let value = TLPalette.hex[name ?? ""] ?? TLPalette.hex["slate"]!
         return tl(value, value)

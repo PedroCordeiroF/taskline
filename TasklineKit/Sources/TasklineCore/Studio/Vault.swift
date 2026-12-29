@@ -51,6 +51,13 @@ public struct Vault: Sendable {
 
     public func write(_ doc: StudioDoc, now: Date = Date()) throws { try write(doc.id, doc.source, now: now) }
 
+    /// Tira o documento das pastas; a última versão fica no histórico.
+    public func remove(_ path: String, now: Date = Date()) throws {
+        let file = try url(path)
+        if let old = source(path) { try snapshot(path, old, now: now) }
+        try fm.removeItem(at: file)
+    }
+
     /// Primeiro nome livre para um título numa pasta.
     public func newPath(in folder: String, title: String) -> String {
         let slug = StudioDoc.slug(title)
