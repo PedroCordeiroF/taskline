@@ -133,8 +133,8 @@ final class AppModel: ObservableObject, StudioHost {
             Task { @MainActor in self?.tick() }
         }
         Task {
-            await Notifications.requestPermission()
-            await setUpCalendar()
+            if false { await Notifications.requestPermission() }
+            if false { await setUpCalendar() }
             refresh()
         }
     }

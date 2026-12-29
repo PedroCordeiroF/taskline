@@ -112,6 +112,15 @@ public final class StudioModel: ObservableObject {
         openDoc = nil
         openFolder = nil
         reload()
+        let d = UserDefaults.standard
+        if let raw = d.string(forKey: "smokeSection"), let value = AeliraSection(rawValue: raw) { section = value }
+        if let doc = d.string(forKey: "smokeDoc") { openDoc = docs.first { $0.id.hasPrefix(doc) }?.id; section = .studio }
+        if let folder = d.string(forKey: "smokeFolder") { openDoc = nil; openFolder = folder; section = .studio }
+        if let raw = d.string(forKey: "smokeLens"), let lens = CollectionLens(rawValue: raw) { collectionLens = lens }
+        if d.bool(forKey: "smokeHabits") { section = .agenda; agendaTab = .habits }
+        if d.bool(forKey: "smokeProps") { showProperties = true }
+        if d.bool(forKey: "smokePalette") { paletteOpen = true }
+        if let tab = d.string(forKey: "smokeTab") { settingsTab = tab; settingsOpen = true }
     }
 
     public func reload() {

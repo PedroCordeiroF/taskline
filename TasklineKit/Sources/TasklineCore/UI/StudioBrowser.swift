@@ -336,7 +336,7 @@ public struct NewDocMenu<Host: StudioHost>: View {
 public struct PaletteView<Host: StudioHost>: View {
     @ObservedObject private var studio: StudioModel
     @ObservedObject private var host: Host
-    @State private var query = ""
+    @State private var query = UserDefaults.standard.string(forKey: "smokeQuery") ?? ""
     @State private var selected = 0
     @State private var peek: String?
     @State private var tag: String?
