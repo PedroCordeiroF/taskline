@@ -40,7 +40,7 @@ struct SettingsView: View {
     private var calendarList: some View {
         VStack(alignment: .leading, spacing: 14) {
             SettingGroup("Permissão") {
-                SettingRow("Acesso ao calendário", detail: model.calendarAccess.title, divider: false) {
+                SettingRow("Acesso ao calendário", detail: model.calendarError ?? model.calendarAccess.title, divider: false) {
                     if model.calendarAccess == .notDetermined {
                         Button("Permitir acesso") { model.allowCalendar() }.buttonStyle(AeliraButtonStyle(filled: true))
                     } else if !model.calendarAccess.canRead {

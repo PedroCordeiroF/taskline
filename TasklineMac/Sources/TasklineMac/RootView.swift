@@ -44,6 +44,10 @@ struct RootView: View {
         .onAppear {
             if !UserDefaults.standard.bool(forKey: OnboardingView<AppModel>.doneKey) { studio.onboardingOpen = true }
         }
+        // a permissão do calendário pode ter mudado nos Ajustes do sistema
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            model.reloadCalendars()
+        }
         .sheet(item: meetingShown) { detail in
             MeetingDetailView(detail, join: { Open.web($0) }, copy: { Open.copy($0) },
                               maps: { Open.maps($0) }, close: { model.openedMeeting = nil })
@@ -147,7 +151,7 @@ struct RootView: View {
         if studio.onboardingOpen {
             ZStack {
                 Color.black.opacity(0.45)
-                OnboardingView(studio: studio, host: model, calendarStatus: model.calendarAccess.title,
+                OnboardingView(studio: studio, host: model, calendarAccess: model.calendarAccess, calendarError: model.calendarError,
                                allowCalendar: { model.allowCalendar() }, close: { studio.onboardingOpen = false })
                     .frame(width: 560)
                     .fixedSize(horizontal: false, vertical: true)

@@ -57,7 +57,7 @@ struct RootView: View {
         }
         .background {
             Color.clear.sheet(isPresented: $studio.onboardingOpen) {
-                OnboardingView(studio: studio, host: model, calendarStatus: model.calendarAccess.title,
+                OnboardingView(studio: studio, host: model, calendarAccess: model.calendarAccess, calendarError: model.calendarError,
                                allowCalendar: { model.allowCalendar() }, close: { studio.onboardingOpen = false })
                     .preferredColorScheme(model.theme.scheme)
                     .interactiveDismissDisabled()
