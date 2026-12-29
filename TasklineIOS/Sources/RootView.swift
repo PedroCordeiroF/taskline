@@ -3,6 +3,11 @@ import TasklineCore
 
 struct RootView: View {
     @EnvironmentObject private var model: AppModel
+    @ObservedObject var studio: StudioModel
+    @State private var typing = false
+    /// Fim do título grande na tela: quando ele sobe, o nome aparece na barra.
+    @State private var titleBottom = CGFloat.greatestFiniteMagnitude
+    @State private var barBottom: CGFloat = 0
 
     var body: some View {
         Group {
@@ -28,29 +33,47 @@ struct RootView: View {
 
     private var main: some View {
         ZStack(alignment: .bottom) {
-            TLColor.bg.ignoresSafeArea()
-            // conteúdo e barra empilhados: a rolagem termina onde a barra começa
             VStack(spacing: 0) {
+                if !(studio.section == .studio && (studio.openDoc != nil || studio.openFolder != nil)) { topBar }
                 content
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .contentShape(Rectangle())
                     .clipped()
-                bottomChrome
-                    .zIndex(10) // os toques nas abas nunca passam para o conteúdo
+                    .onPreferenceChange(ScreenTitleOffset.self) { titleBottom = $0 }
+                // com o teclado aberto a barra sai, para sobrar espaço de escrita
+                if !typing { FloatingBar(studio: studio).zIndex(10) }
             }
-            .ignoresSafeArea(.keyboard, edges: .bottom)
-            DragOverlay()
+            if studio.paletteOpen {
+                PaletteView(studio: studio, host: model)
+                    .background(TLColor.bg.ignoresSafeArea())
+                    .transition(.opacity)
+            }
             ToastView()
             CaptureLayer()
         }
-        .background(screenReader)
+        // redesenha quando o tema ou o vidro mudam
+        .id(studio.stamp)
+        .background(AmbientBackground().ignoresSafeArea().id(studio.stamp))
         .sheet(isPresented: detailShown) {
             if let id = model.inspected {
                 DetailView(taskID: id).id(id)
             }
         }
         .background {
-            Color.clear.sheet(isPresented: $model.showSettings) { SettingsView() }
+            Color.clear.sheet(isPresented: $studio.settingsOpen) { SettingsView(studio: studio) }
+        }
+        .background {
+            Color.clear.sheet(isPresented: $studio.onboardingOpen) {
+                OnboardingView(studio: studio, host: model, calendarStatus: model.calendarAccess.title,
+                               allowCalendar: { model.allowCalendar() }, close: { studio.onboardingOpen = false })
+                    .preferredColorScheme(model.theme.scheme)
+                    .interactiveDismissDisabled()
+            }
+        }
+        .onAppear {
+            if !model.showLogin, !UserDefaults.standard.bool(forKey: OnboardingView<AppModel>.doneKey) {
+                studio.onboardingOpen = true
+            }
         }
         .background {
             Color.clear.sheet(item: meetingShown) { detail in
@@ -59,17 +82,49 @@ struct RootView: View {
                     .presentationDetents([.medium, .large])
             }
         }
-        .sensoryFeedback(.selection, trigger: model.drag?.start)
         .sensoryFeedback(.success, trigger: model.createdCount)
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in typing = true }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in typing = false }
+        .onChange(of: studio.message) { _, text in
+            if !text.isEmpty {
+                model.toast = Toast(text: text)
+                studio.message = ""
+            }
+        }
     }
 
-    private var screenReader: some View {
-        GeometryReader { geo in
-            Color.clear
-                .onAppear { model.screen = geo.size }
-                .onChange(of: geo.size) { _, size in model.screen = size }
+    /// O nome da tela aparece quando o título grande sai; + e ajustes à direita.
+    private var topBar: some View {
+        let collapsed = titleBottom < barBottom
+        return HStack(spacing: 0) {
+            Text(studio.section.title)
+                .font(.headline)
+                .foregroundStyle(TLColor.text)
+                .opacity(collapsed ? 1 : 0)
+                .accessibilityHidden(!collapsed)
+            Spacer()
+            Button { model.captureOpen = true } label: { barIcon("plus") }
+                .accessibilityLabel("Nova tarefa")
+            Button { studio.settingsOpen = true } label: { barIcon("gearshape") }
+                .accessibilityLabel("Configurações")
         }
-        .ignoresSafeArea()
+        .padding(.leading, 20)
+        .padding(.trailing, 8)
+        .overlay(alignment: .bottom) { if collapsed { Hairline() } }
+        .background(GeometryReader { geo in
+            Color.clear
+                .onAppear { barBottom = geo.frame(in: .global).maxY }
+                .onChange(of: geo.frame(in: .global).maxY) { _, value in barBottom = value }
+        })
+        .animation(.easeOut(duration: 0.15), value: collapsed)
+    }
+
+    private func barIcon(_ name: String) -> some View {
+        Image(systemName: name)
+            .font(.body.weight(.semibold))
+            .foregroundStyle(TLColor.muted)
+            .frame(width: 44, height: 36)
+            .contentShape(Rectangle())
     }
 
     private var detailShown: Binding<Bool> {
@@ -81,34 +136,183 @@ struct RootView: View {
     }
 
     @ViewBuilder private var content: some View {
-        switch model.tab {
-        case .today: TodayView()
-        case .week: WeekView()
-        case .list: ListsView()
-        case .metrics: MetricsView()
+        switch studio.section {
+        case .home: HomeView(studio: studio, host: model)
+        case .agenda: agenda
+        case .studio: StudioScreen(studio: studio)
+        case .tasks: TasksView(host: model)
+        case .map: MapView(studio: studio, host: model)
         }
     }
 
-    private var hasTray: Bool { model.tab == .today || model.tab == .week }
-
-    /// Bandeja e abas numa peça só, com um fundo e uma borda.
-    @ViewBuilder private var bottomChrome: some View {
-        if !(model.tab == .today && model.showBriefing) {
-            let shape = UnevenRoundedRectangle(topLeadingRadius: 24, topTrailingRadius: 24, style: .continuous)
-            VStack(spacing: 0) {
-                if hasTray {
-                    TrayView()
-                    Rectangle().fill(TLColor.line).frame(height: 1)
-                }
-                TabBar()
-            }
-            .background {
-                shape.fill(TLColor.dock)
-                    .overlay(shape.stroke(TLColor.line))
-                    .shadow(color: .black.opacity(0.18), radius: 10, y: -3)
-                    .ignoresSafeArea(edges: .bottom)
+    private var agenda: some View {
+        VStack(spacing: 0) {
+            PillSegments("Agenda", selection: $studio.agendaTab, options: AgendaTab.allCases, expands: true) { $0.rawValue }
+                .padding(.horizontal, 16)
+                .padding(.top, 4)
+            switch studio.agendaTab {
+            case .today: TodayView()
+            case .week: WeekView(showsMonth: false)
+            case .month: WeekView(showsMonth: true)
+            case .habits:
+                ScrollView { HabitsBoard(host: model).padding(16) }
             }
         }
+    }
+}
+
+/// Estúdio no iPhone: pastas recolhíveis e o documento com o "voltar" do sistema.
+private struct StudioScreen: View {
+    @EnvironmentObject private var model: AppModel
+    @ObservedObject var studio: StudioModel
+
+    private var path: Binding<[String]> {
+        Binding(get: { [studio.openFolder.map { "pasta:" + $0 }, studio.openDoc].compactMap { $0 } },
+                set: { values in
+                    studio.openFolder = values.first { $0.hasPrefix("pasta:") }.map { String($0.dropFirst(6)) }
+                    studio.openDoc = values.last { !$0.hasPrefix("pasta:") }
+                })
+    }
+
+    var body: some View {
+        NavigationStack(path: path) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        Text("Estúdio").screenTitle()
+                        Spacer()
+                        NewDocMenu(studio: studio, host: model)
+                    }
+                    Button { studio.paletteOpen = true } label: {
+                        Label("Buscar no Estúdio", systemImage: "magnifyingglass")
+                            .foregroundStyle(TLColor.muted)
+                            .frame(maxWidth: .infinity, minHeight: TLShape.row, alignment: .leading)
+                            .padding(.horizontal, 12)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .glass()
+                    Button { model.go(.tasks) } label: {
+                        HStack {
+                            Label("Todas as tarefas", systemImage: "checklist")
+                            Spacer()
+                            Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(TLColor.faint)
+                        }
+                        .frame(minHeight: TLShape.row)
+                        .padding(.horizontal, 12)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .glass()
+                    ForEach(StudioFolder.allCases) { folder in
+                        FolderTree(studio: studio, host: model, folders: [folder])
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 4)
+                            .glass()
+                    }
+                }
+                .foregroundStyle(TLColor.text)
+                .padding(16)
+                .padding(.bottom, 16)
+            }
+            .background(ScreenBackdrop())
+            .navigationTitle("Estúdio")
+            .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(for: String.self) { id in
+                Group {
+                    if id.hasPrefix("pasta:") {
+                        CollectionView(studio: studio, host: model, folder: String(id.dropFirst(6)))
+                    } else {
+                        NoteView(studio: studio, host: model, id: id)
+                    }
+                }
+                    .id(id)
+                    .background(ScreenBackdrop())
+                    .navigationBarTitleDisplayMode(.inline)
+            }
+        }
+    }
+}
+
+/// O fundo do tema dentro da navegação, alinhado com o da tela inteira para não aparecer emenda.
+private struct ScreenBackdrop: View {
+    var body: some View {
+        GeometryReader { geo in
+            let frame = geo.frame(in: .global), screen = UIScreen.main.bounds
+            AmbientBackground()
+                .frame(width: screen.width, height: screen.height)
+                .offset(x: -frame.minX, y: -frame.minY)
+        }
+        .clipped()
+        .ignoresSafeArea()
+    }
+}
+
+/// Barra flutuante: Início, Agenda, Estúdio, Grafo e a busca (o ⌘K do iPhone).
+private struct FloatingBar: View {
+    @EnvironmentObject private var model: AppModel
+    @ObservedObject var studio: StudioModel
+
+    private var badge: Int { model.snapshot.pendingProposals.count + studio.proposals.count }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            HStack(spacing: 2) {
+                item(.home, "Início", "house", badge: badge)
+                item(.agenda, "Agenda", "calendar")
+                item(.studio, "Estúdio", "folder")
+                item(.map, "Grafo", "point.3.connected.trianglepath.dotted")
+            }
+            .padding(6)
+            .glass(30, floating: true)
+            Button { studio.paletteOpen = true } label: {
+                Image(systemName: "magnifyingglass")
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(TLColor.accentText)
+                    .frame(width: 56, height: 56)
+                    .glass(28, floating: true)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Buscar ou agir")
+        }
+        .shadow(color: .black.opacity(0.18), radius: 10, y: 3)
+        .padding(.horizontal, 12)
+        .padding(.top, 6)
+        .padding(.bottom, 4)
+        .sensoryFeedback(.selection, trigger: studio.section)
+    }
+
+    private func item(_ section: AeliraSection, _ label: String, _ icon: String, badge: Int = 0) -> some View {
+        let active = studio.section == section
+        return Button {
+            // tocar de novo em Estúdio volta para as pastas
+            if section == .studio && active { studio.openDoc = nil; studio.openFolder = nil }
+            model.go(section)
+        } label: {
+            VStack(spacing: 2) {
+                Image(systemName: icon)
+                    .font(.body.weight(.semibold))
+                    .overlay(alignment: .topTrailing) {
+                        if badge > 0 {
+                            Text("\(badge)")
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundStyle(TLColor.accentText)
+                                .padding(.horizontal, 5)
+                                .background(TLColor.card, in: Capsule())
+                                .overlay(Capsule().strokeBorder(TLColor.edge))
+                                .offset(x: 12, y: -6)
+                        }
+                    }
+                Text(label).font(.caption2.weight(.semibold))
+            }
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .foregroundStyle(active ? TLColor.text : TLColor.muted)
+            .background(active ? TLColor.accentSoft : Color.clear, in: Capsule())
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(active ? .isSelected : [])
     }
 }
 
@@ -127,10 +331,10 @@ struct ToastView: View {
                     .font(.footnote.weight(.heavy))
                 }
             }
-            .foregroundStyle(TLColor.ink)
+            .foregroundStyle(TLColor.text)
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
-            .background(TLColor.butter, in: Capsule())
+            .glass(24, floating: true)
             .padding(.horizontal, 16)
             .padding(.bottom, TLMetrics.chromeHeight)
             .transition(.opacity)

@@ -161,7 +161,7 @@ public struct TaskDetailView<Accessory: View>: View {
         VStack(alignment: .leading, spacing: 10) {
             TextField("Título", text: $draft.title, axis: .vertical)
                 .textFieldStyle(.plain)
-                .font(.title3.weight(.heavy))
+                .font(.title3.weight(.semibold))
                 .onChange(of: draft.title) { old, new in
                     let line = CaptureText.singleLine(old: old, new: new)
                     if line.text != new { draft.title = line.text }
@@ -477,40 +477,6 @@ private struct ChipLook: ViewModifier {
             .background(selected ? TLColor.text : TLColor.card, in: Capsule())
             .overlay(Capsule().strokeBorder(selected ? Color.clear : TLColor.edge))
             .contentShape(Capsule())
-    }
-}
-
-/// Pílulas que quebram linha.
-private struct TLChipFlow: Layout {
-    var spacing: CGFloat = 6
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let width = proposal.width ?? 320
-        return CGSize(width: width, height: frames(width: width, subviews: subviews).map(\.maxY).max() ?? 0)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        for (index, frame) in frames(width: bounds.width, subviews: subviews).enumerated() {
-            subviews[index].place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),
-                                  proposal: ProposedViewSize(frame.size))
-        }
-    }
-
-    private func frames(width: CGFloat, subviews: Subviews) -> [CGRect] {
-        var x: CGFloat = 0, y: CGFloat = 0, row: CGFloat = 0
-        return subviews.map { subview in
-            var size = subview.sizeThatFits(.unspecified)
-            size.width = min(size.width, width)
-            if x > 0, x + size.width > width {
-                x = 0
-                y += row + spacing
-                row = 0
-            }
-            let frame = CGRect(origin: CGPoint(x: x, y: y), size: size)
-            x += size.width + spacing
-            row = max(row, size.height)
-            return frame
-        }
     }
 }
 #endif

@@ -24,8 +24,8 @@ struct TaskCard: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .foregroundStyle(TLColor.ink)
-        .background(color, in: RoundedRectangle(cornerRadius: TLLayout.blockRadius, style: .continuous))
+        .foregroundStyle(TLColor.text)
+        .projectSurface(color, radius: TLLayout.blockRadius)
         .contentShape(Rectangle())
         .onTapGesture { model.inspected = task.id }
         .draggable("task:" + task.id.uuidString)
@@ -44,7 +44,7 @@ struct TaskCard: View {
             Text(when).font(.system(size: 11, weight: .semibold)).lineLimit(1)
             Spacer()
             Button { model.inspected = task.id } label: { Image(systemName: "arrow.up.right") }
-                .buttonStyle(PillStyle(onPastel: true))
+                .buttonStyle(PillStyle())
                 .help("Abrir")
             TaskMenu(task: task)
         }
@@ -96,7 +96,7 @@ struct TaskCard: View {
                 Text(location).font(.system(size: 12)).lineLimit(1)
                 Spacer()
                 if let address = PhysicalPlace.clean(location) {
-                    Button("Abrir no Mapas") { Open.maps(address) }.buttonStyle(PillStyle(onPastel: true))
+                    Button("Abrir no Mapas") { Open.maps(address) }.buttonStyle(PillStyle())
                 }
             }
         }
@@ -109,9 +109,9 @@ struct TaskCard: View {
                 Text(link).font(.system(size: 12)).lineLimit(1).truncationMode(.middle)
                 Spacer()
                 Button { Open.copy(link) } label: { Image(systemName: "doc.on.doc") }
-                    .buttonStyle(PillStyle(onPastel: true))
+                    .buttonStyle(PillStyle())
                     .help("Copiar link")
-                Button("Entrar") { Open.web(link) }.buttonStyle(PillStyle(filled: true, onPastel: true))
+                Button("Entrar") { Open.web(link) }.buttonStyle(PillStyle())
             }
         }
     }
@@ -123,8 +123,8 @@ struct TaskCard: View {
                     .font(.system(size: 11, weight: .semibold))
                     .padding(.horizontal, 10)
                     .padding(.vertical, 4)
-                    .foregroundStyle(Color.white)
-                    .background(TLColor.ink, in: Capsule())
+                    .foregroundStyle(TLColor.text)
+                    .background(TLColor.card2, in: Capsule())
             }
             Text(model.snapshot.project(task.projectID)?.name ?? "Sem projeto").font(.system(size: 11))
         }

@@ -2,23 +2,51 @@ import SwiftUI
 import TasklineCalendar
 import TasklineCore
 
+/// Configurações em janela própria do app, sobre a tela principal.
 struct SettingsView: View {
-    @AppStorage("settingsTab") private var tab = "conexao"
+    @EnvironmentObject private var model: AppModel
+    @ObservedObject var studio: StudioModel
 
     var body: some View {
-        TabView(selection: $tab) {
-            ConnectionForm()
-                .padding(20)
-                .tabItem { Label("Conexão", systemImage: "network") }
-                .tag("conexao")
-            CalendarSettings()
-                .tabItem { Label("Calendários", systemImage: "calendar") }
-                .tag("calendarios")
-            GeneralSettings()
-                .tabItem { Label("Geral", systemImage: "gearshape") }
-                .tag("geral")
+        SettingsShell(studio: studio, close: { studio.settingsOpen = false }) { page in
+            VStack(alignment: .leading, spacing: 18) {
+                switch page {
+                case .aparencia:
+                    AppearanceSettings(studio: studio, host: model)
+                    SettingGroup("Tarefas") {
+                        SettingRow("Detalhes da tarefa") {
+                            PillSegments("Detalhes da tarefa", selection: $model.detailPresentation,
+                                         options: Array(DetailPresentation.allCases)) { $0.title }
+                        }
+                        SettingRow("Card vivo", detail: "O card muda conforme o andamento", divider: false) {
+                            Toggle("Card vivo", isOn: $model.livingCards).labelsHidden().toggleStyle(.switch)
+                        }
+                    }
+                case .sync:
+                    SyncSettings(studio: studio, host: model)
+                    SettingGroup("Versão") {
+                        Form { UpdateSettings() }
+                            .formStyle(.grouped)
+                            .scrollContentBackground(.hidden)
+                            .frame(minHeight: 200)
+                    }
+                    AdvancedSection(open: model.needsLogin) {
+                        SettingGroup("Sync com Supabase") { ConnectionForm().padding(14) }
+                    }
+                case .agentes:
+                    AgentSettings()
+                case .calendarios:
+                    CalendarSettings()
+                case .atalhos:
+                    SettingGroup("Atalho global da captura") {
+                        PillSegments("Atalho global da captura", selection: $model.hotKey,
+                                     options: Array(HotKeyChoice.allCases), expands: true) { $0.rawValue }
+                            .padding(12)
+                    }
+                    ShortcutSettings { model.toggleScheme() }
+                }
+            }
         }
-        .frame(width: 460, height: 420)
     }
 }
 
@@ -28,7 +56,6 @@ struct ConnectionForm: View {
     @State private var changing = false
 
     var body: some View {
-        ScrollView {
             VStack(spacing: 12) {
                 if model.isDemo || model.needsLogin || changing {
                     Text(model.needsLogin ? "Entre de novo para sincronizar." : "Entrar no seu Supabase")
@@ -50,7 +77,6 @@ struct ConnectionForm: View {
                 }
             }
             .frame(maxWidth: .infinity)
-        }
     }
 }
 
@@ -58,64 +84,59 @@ struct CalendarSettings: View {
     @EnvironmentObject private var model: AppModel
 
     var body: some View {
-        Form {
-            Text("Só horário e título (ou \"Ocupado\") sobem para a nuvem. Local, link e notas nunca saem do Mac.")
-                .font(.system(size: 12))
-            LabeledContent("Permissão", value: model.calendarAccess.title)
-            if model.calendarAccess == .notDetermined {
-                Button("Permitir acesso") { model.allowCalendar() }
-            } else if !model.calendarAccess.canRead {
-                Text("Libere o Acesso Completo em Ajustes do Sistema > Privacidade e Segurança > Calendários.")
-                    .font(.system(size: 12))
-                Button("Abrir Ajustes") {
-                    if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars") {
-                        NSWorkspace.shared.open(url)
+        VStack(alignment: .leading, spacing: 14) {
+            SettingGroup("Permissão") {
+                SettingRow("Acesso ao calendário", detail: model.calendarAccess.title, divider: false) {
+                    if model.calendarAccess == .notDetermined {
+                        Button("Permitir acesso") { model.allowCalendar() }.buttonStyle(AeliraButtonStyle(filled: true))
+                    } else if !model.calendarAccess.canRead {
+                        Button("Abrir Ajustes") {
+                            if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars") {
+                                NSWorkspace.shared.open(url)
+                            }
+                        }
+                        .buttonStyle(AeliraButtonStyle())
                     }
                 }
             }
-            ForEach(model.calendars) { info in
-                Picker(selection: binding(info)) {
-                    Text("Não usar").tag(CalendarMode?.none)
-                    Text("Só \"Ocupado\"").tag(CalendarMode?.some(.busy))
-                    Text("Mostrar título").tag(CalendarMode?.some(.title))
-                } label: {
-                    Text(info.name + " · " + info.account)
-                    Text(info.kind.rawValue)
+            SettingGroup("Calendários deste Mac") {
+                if model.calendars.isEmpty {
+                    SettingRow("Nenhum calendário", detail: "Libere o Acesso Completo para listar.") { EmptyView() }
+                }
+                ForEach(model.calendars) { info in
+                    SettingRow(info.name, detail: info.account + " · " + info.kind.rawValue) { picker(info) }
+                }
+                SettingRow("Atualizar a lista", divider: false) {
+                    Button("Recarregar") { model.reloadCalendars() }.buttonStyle(AeliraButtonStyle())
                 }
             }
-            Button("Recarregar calendários") { model.reloadCalendars() }
+            Text("Só horário e título (ou \"Ocupado\") sobem para a nuvem. Local, link e notas nunca saem do Mac.")
+                .font(.caption).foregroundStyle(TLColor.muted)
             if let sources = model.calendarSources {
-                Text(sources).font(.system(size: 11)).foregroundStyle(TLColor.muted).textSelection(.enabled)
+                Text(sources).font(.caption).foregroundStyle(TLColor.muted).textSelection(.enabled)
             }
-            Text(CalendarAccess.missingAccountHint).font(.system(size: 11)).foregroundStyle(TLColor.muted)
+            Text(CalendarAccess.missingAccountHint).font(.caption).foregroundStyle(TLColor.muted)
         }
-        .formStyle(.grouped)
         .onAppear { model.reloadCalendars() }
     }
 
-    private func binding(_ info: CalendarInfo) -> Binding<CalendarMode?> {
-        Binding(get: { model.snapshot.calendarPrefs.first { $0.calendarKey == info.id }?.mode },
-                set: { model.setCalendar(info, mode: $0) })
-    }
-}
-
-struct GeneralSettings: View {
-    @EnvironmentObject private var model: AppModel
-
-    var body: some View {
-        Form {
-            Picker("Atalho global da captura", selection: $model.hotKey) {
-                ForEach(HotKeyChoice.allCases) { Text($0.rawValue).tag($0) }
+    private func picker(_ info: CalendarInfo) -> some View {
+        let mode = model.snapshot.calendarPrefs.first { $0.calendarKey == info.id }?.mode
+        return Menu(title(mode)) {
+            ForEach([nil, CalendarMode.busy, CalendarMode.title], id: \.self) { option in
+                Button(title(option)) { model.setCalendar(info, mode: option) }
             }
-            Picker("Detalhes da tarefa", selection: $model.detailPresentation) {
-                ForEach(DetailPresentation.allCases) { Text($0.title).tag($0) }
-            }
-            Picker("Tema", selection: $model.theme) {
-                ForEach(ThemeChoice.allCases) { Text($0.rawValue).tag($0) }
-            }
-            Toggle("Card vivo", isOn: $model.livingCards)
-            UpdateSettings()
         }
-        .formStyle(.grouped)
+        .menuStyle(.button)
+        .buttonStyle(AeliraButtonStyle())
+        .fixedSize()
+    }
+
+    private func title(_ mode: CalendarMode?) -> String {
+        switch mode {
+        case .busy: return "Só \"Ocupado\""
+        case .title: return "Mostrar título"
+        default: return "Não usar"
+        }
     }
 }

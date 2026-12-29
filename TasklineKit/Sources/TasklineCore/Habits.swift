@@ -129,10 +129,13 @@ public enum HabitCellState: String, Sendable {
 public struct HabitData: Codable, Hashable, Sendable {
     public var habits: [Habit]
     public var logs: [HabitLog]
+    /// Guardados só neste aparelho: o banco conectado não tem as tabelas de Hábitos.
+    public var localOnly: Bool?
 
-    public init(habits: [Habit] = [], logs: [HabitLog] = []) {
+    public init(habits: [Habit] = [], logs: [HabitLog] = [], localOnly: Bool? = nil) {
         self.habits = habits
         self.logs = logs
+        self.localOnly = localOnly
     }
 
     public static let weekdayNames = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"]
@@ -336,5 +339,20 @@ public struct HabitData: Codable, Hashable, Sendable {
             result.ruleSince = today
         }
         return result
+    }
+}
+
+/// Hábitos de quem está conectado a um banco sem a migração 002: ficam neste aparelho.
+public enum HabitLocalStore {
+    public static let key = "habits.local"
+
+    public static func load(_ defaults: UserDefaults = .standard) -> HabitData {
+        var data = defaults.data(forKey: key).flatMap { try? TLJSON.decoder.decode(HabitData.self, from: $0) } ?? HabitData()
+        data.localOnly = true
+        return data
+    }
+
+    public static func save(_ data: HabitData, to defaults: UserDefaults = .standard) {
+        if let encoded = try? TLJSON.encoder.encode(data) { defaults.set(encoded, forKey: key) }
     }
 }

@@ -9,8 +9,8 @@ struct TasklineApp: App {
     @StateObject private var updater = Updater()
 
     var body: some Scene {
-        Window("taskline", id: "main") {
-            RootView()
+        Window("Aelira", id: "main") {
+            RootView(studio: model.studio)
                 .environmentObject(model)
                 .environmentObject(updater)
                 .frame(minWidth: 900, minHeight: 600)
@@ -27,22 +27,23 @@ struct TasklineApp: App {
                 Button("Nova tarefa") { model.openCapture(.center) }
                     .keyboardShortcut("n", modifiers: .command)
             }
-            CommandMenu("Ir") {
-                Button("Hoje") { model.go(.today) }.keyboardShortcut("1", modifiers: .command)
-                Button("Semana") { model.go(.week) }.keyboardShortcut("2", modifiers: .command)
-                Button("Lista") { model.go(.list) }.keyboardShortcut("3", modifiers: .command)
-                Button("Métricas") { model.go(.metrics) }.keyboardShortcut("4", modifiers: .command)
-                Divider()
-                Button("Atualizar") { model.refresh() }.keyboardShortcut("r", modifiers: .command)
-            }
+            CommandGroup(replacing: .appSettings) { SettingsCommand(studio: model.studio) }
+            AeliraCommands(model: model, studio: model.studio)
         }
+    }
+}
 
-        Settings {
-            SettingsView()
-                .environmentObject(model)
-                .environmentObject(updater)
-                .preferredColorScheme(model.theme.scheme)
+/// ⌘, abre as Configurações dentro da janela principal.
+struct SettingsCommand: View {
+    let studio: StudioModel
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button("Configurações…") {
+            openWindow(id: "main")
+            studio.settingsOpen = true
         }
+        .keyboardShortcut(",", modifiers: .command)
     }
 }
 
@@ -54,4 +55,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Fechar a janela não encerra: o atalho global continua valendo.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+}
+
+/// Menus e atalhos.
+struct AeliraCommands: Commands {
+    let model: AppModel
+    let studio: StudioModel
+    @AppStorage("sidebarCollapsed") private var collapsed = false
+
+    var body: some Commands {
+        CommandMenu("Ir") {
+            Button("Buscar ou agir") { studio.paletteOpen.toggle() }.keyboardShortcut("k", modifiers: .command)
+            Divider()
+            Button("Início") { model.go(.home) }.keyboardShortcut("1", modifiers: .command)
+            Button("Agenda") { model.go(.agenda) }.keyboardShortcut("2", modifiers: .command)
+            Button("Tarefas") { model.go(.tasks) }.keyboardShortcut("3", modifiers: .command)
+            Button("Mapa Geral") { model.go(.map) }.keyboardShortcut("4", modifiers: .command)
+            Button("Grafo") { model.go(.map) }.keyboardShortcut("g", modifiers: [.command, .shift])
+            Button("Diário de hoje") { studio.daily(host: model) }.keyboardShortcut("d", modifiers: [.command, .shift])
+            Divider()
+            Button("Atualizar") { model.refresh() }.keyboardShortcut("r", modifiers: .command)
+        }
+        CommandMenu("Aparência") {
+            Button("Claro ↔ Escuro") { model.toggleScheme() }.keyboardShortcut("l", modifiers: [.command, .shift])
+            Button("Temas…") {
+                studio.settingsTab = "aparencia"
+                studio.settingsOpen = true
+            }
+            .keyboardShortcut("t", modifiers: [.command, .shift])
+            Button("Recolher barra lateral") { collapsed.toggle() }.keyboardShortcut("\\", modifiers: .command)
+            Button("Propriedades da nota") { studio.showProperties.toggle() }.keyboardShortcut("p", modifiers: [.command, .shift])
+        }
+    }
 }

@@ -15,8 +15,7 @@ struct TodayView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             topBar
-            BriefingCard()
-            HabitStrip(host: model) { model.go(.habits) }
+            HabitStrip(host: model) { model.go(.agenda, agenda: .habits) }
             GeometryReader { geo in
                 HStack(alignment: .top, spacing: 20) {
                     leftColumn.frame(width: max((geo.size.width - 20) * 0.54, 200))
@@ -46,7 +45,7 @@ struct TodayView: View {
 
     private var topBar: some View {
         HStack(alignment: .center, spacing: 14) {
-            Text(Format.number(today)).font(.system(size: 46, weight: .heavy))
+            Text(Format.number(today)).font(.system(size: 46, weight: .semibold, design: .serif))
             VStack(alignment: .leading, spacing: 4) {
                 Text(Format.monthLine(today)).font(.system(size: 15, weight: .bold))
                 Text(summary).font(.system(size: 11)).foregroundStyle(TLColor.muted).lineLimit(1)
@@ -56,8 +55,7 @@ struct TodayView: View {
             let pending = model.snapshot.pendingProposals.count
             if pending > 0 {
                 Button("\(pending) propostas") {
-                    model.go(.list)
-                    model.listTab = .proposals
+                    model.go(.home)
                 }
                 .buttonStyle(PillStyle())
             }
@@ -94,6 +92,13 @@ struct TodayView: View {
 
     private var urgent: (visible: [TaskItem], hidden: [TaskItem]) {
         Urgency.urgent(model.snapshot.tasks, today: today)
+    }
+
+    /// A tarefa já destacada em "Agora · livre" não se repete logo abaixo.
+    private var featured: TaskItem? {
+        guard let current else { return urgent.visible.first }
+        guard current.kind == .task else { return nil }
+        return (urgent.visible + urgent.hidden).first { "task:" + $0.id.uuidString == current.id }
     }
 
     private var noTime: [TaskItem] {
@@ -140,10 +145,12 @@ struct TodayView: View {
 
     private var urgentSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            SectionTitle(text: "Urgentes e aguardando você", count: urgent.visible.count + urgent.hidden.count)
-            if urgent.visible.isEmpty { EmptyNote(text: "Nada urgente hoje.") }
+            let list = (showAll ? urgent.visible + urgent.hidden : urgent.visible).filter { $0.id != featured?.id }
+            SectionTitle(text: "Urgentes e aguardando você",
+                         count: urgent.visible.count + urgent.hidden.count - (featured == nil ? 0 : 1))
+            if list.isEmpty { EmptyNote(text: featured == nil ? "Nada urgente hoje." : "Nada além da tarefa acima.") }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 210), spacing: 10, alignment: .top)], spacing: 10) {
-                ForEach(showAll ? urgent.visible + urgent.hidden : urgent.visible) { TaskCard(task: $0) }
+                ForEach(list) { TaskCard(task: $0) }
             }
             if !urgent.hidden.isEmpty {
                 Button(showAll ? "ver menos" : "ver todas") { showAll.toggle() }.buttonStyle(PillStyle())
@@ -184,7 +191,7 @@ struct TodayView: View {
                     SectionTitle(text: "Onde cabe · hoje")
                     Spacer()
                     let conflicts = OverlapLayout.conflictCount(agenda)
-                    if conflicts > 0 { Text("\(conflicts) conflitos").font(.system(size: 12, weight: .bold)).foregroundStyle(TLColor.red) }
+                    if conflicts > 0 { Text(conflicts == 1 ? "1 conflito" : "\(conflicts) conflitos").font(.system(size: 12, weight: .bold)).foregroundStyle(TLColor.red) }
                     if outside > 0 { Text("\(outside) fora de 08–19h").font(.system(size: 11)).foregroundStyle(TLColor.muted) }
                     Button("Agora") {
                         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) {
@@ -195,7 +202,7 @@ struct TodayView: View {
                     .help("Voltar ao horário atual")
                 }
                 if model.calendarDenied {
-                    Text("Reuniões ocultas: o taskline não tem acesso ao Calendário.")
+                    Text("Reuniões ocultas: o Aelira não tem acesso ao Calendário.")
                         .font(.system(size: 11)).foregroundStyle(TLColor.muted)
                 }
                 ScrollView {
@@ -207,39 +214,12 @@ struct TodayView: View {
                 .task {
                     // espera o primeiro layout, senão o macOS ignora o scrollTo
                     try? await Task.sleep(nanoseconds: 50_000_000)
-                    proxy.scrollTo(NowAnchor.id, anchor: NowAnchor.unit)
+                    // abre numa hora cheia, sem cortar o primeiro bloco
+                    proxy.scrollTo(NowAnchor.startID, anchor: .top)
                 }
             }
         }
         .padding(14)
         .panel()
-    }
-}
-
-struct BriefingCard: View {
-    @EnvironmentObject private var model: AppModel
-
-    var body: some View {
-        if let briefing = model.snapshot.briefing(model.today) {
-            Button { model.showBriefing = true } label: {
-                HStack(spacing: 10) {
-                    Text("Briefing 07:00").font(.system(size: 14, weight: .bold))
-                    Text(briefing.isNew ? "novo" : "lido")
-                        .font(.system(size: 11, weight: .bold))
-                        .padding(.horizontal, 8).padding(.vertical, 3)
-                        .foregroundStyle(briefing.isNew ? TLColor.ink : TLColor.muted)
-                        .background(briefing.isNew ? TLColor.butter : TLColor.card2, in: Capsule())
-                    Text(briefing.payload.summary ?? "").font(.system(size: 12)).foregroundStyle(TLColor.muted).lineLimit(1)
-                    Spacer()
-                    Text("Abrir →").font(.system(size: 12, weight: .semibold))
-                }
-                .foregroundStyle(TLColor.text)
-                .padding(.horizontal, 16).padding(.vertical, 12)
-                .background(TLColor.butter.opacity(0.14), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(TLColor.butter.opacity(0.7)))
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-        }
     }
 }

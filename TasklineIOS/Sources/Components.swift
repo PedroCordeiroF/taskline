@@ -8,8 +8,8 @@ enum TLMetrics {
     static let blockRadius: CGFloat = 16
     /// Respiro no fim da rolagem.
     static let bottomSpace: CGFloat = 24
-    /// Altura aproximada da bandeja fechada mais as abas, para o aviso ficar acima.
-    static let chromeHeight: CGFloat = 130
+    /// Altura aproximada da barra flutuante, para o aviso ficar acima.
+    static let chromeHeight: CGFloat = 88
 }
 
 enum Format {
@@ -29,7 +29,10 @@ enum Format {
     static func range(_ interval: DateInterval) -> String { time(interval.start) + "–" + time(interval.end) }
     static func weekday(_ day: Day) -> String { weekdayShort.string(from: day.date(minute: 720)).capitalized }
     static func number(_ day: Day) -> String { String(Int(day.value.suffix(2)) ?? 0) }
-    static func longDay(_ day: Day) -> String { long.string(from: day.date(minute: 720)).capitalized }
+    static func longDay(_ day: Day) -> String {
+        let text = long.string(from: day.date(minute: 720))
+        return text.prefix(1).uppercased() + text.dropFirst()
+    }
     static func short(_ day: Day) -> String { dayMonth.string(from: day.date(minute: 720)) }
     static func hours(_ minutes: Int) -> String {
         if minutes < 60 { return "\(minutes)min" }
@@ -138,14 +141,14 @@ struct StripedBar: View {
     var body: some View {
         GeometryReader { geo in
             ZStack(alignment: .leading) {
-                Capsule().fill(Color.white.opacity(0.55))
+                Capsule().fill(TLColor.card2)
                 Canvas { context, size in
                     var x = -size.height
                     while x < size.width {
                         var path = Path()
                         path.move(to: CGPoint(x: x, y: size.height))
                         path.addLine(to: CGPoint(x: x + size.height, y: 0))
-                        context.stroke(path, with: .color(TLColor.ink), lineWidth: 3)
+                        context.stroke(path, with: .color(TLColor.muted), lineWidth: 3)
                         x += 7
                     }
                 }
@@ -218,7 +221,6 @@ struct FlowLayout: Layout {
 
 /// Rolagem das telas. A barra fica fora dela, então nada passa por baixo.
 struct ScreenScroll<Content: View>: View {
-    @EnvironmentObject private var model: AppModel
     @ViewBuilder var content: () -> Content
 
     var body: some View {
@@ -226,6 +228,5 @@ struct ScreenScroll<Content: View>: View {
             content()
                 .padding(.bottom, TLMetrics.bottomSpace)
         }
-        .scrollDisabled(model.drag != nil)
     }
 }

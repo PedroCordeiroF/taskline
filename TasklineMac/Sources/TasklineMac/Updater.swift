@@ -41,7 +41,6 @@ final class Updater: ObservableObject {
                 release = found
                 defaults.set(Date(), forKey: "lastUpdateCheck")
                 defaults.set(found.flatMap { try? JSONEncoder().encode($0) }, forKey: "availableUpdate")
-                if found != nil { defaults.set("geral", forKey: "settingsTab") }
                 phase = found == nil ? .upToDate : .idle
             } catch {
                 if !silent { self.error = error.localizedDescription }
@@ -75,7 +74,7 @@ private enum InstallError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .readOnly:
-            return "O app está numa pasta só de leitura. Mova o taskline para Aplicativos, abra de novo e atualize."
+            return "O app está numa pasta só de leitura. Mova o Aelira para Aplicativos, abra de novo e atualize."
         case .noPackage: return "Esta Release não tem o pacote para Mac. Abra a Release no navegador."
         case .download: return "O download falhou. Tente de novo."
         case .invalidApp: return "O app baixado não passou na conferência. Nada foi instalado."
@@ -112,7 +111,9 @@ private enum Installer {
 
         let unpacked = work.appendingPathComponent("unpacked")
         try tool("/usr/bin/ditto", ["-x", "-k", zip.path, unpacked.path])
-        let new = unpacked.appendingPathComponent("taskline.app")
+        // releases antigas traziam taskline.app
+        let named = unpacked.appendingPathComponent("Aelira.app")
+        let new = files.fileExists(atPath: named.path) ? named : unpacked.appendingPathComponent("taskline.app")
         try validate(new, version: release.version)
         // Cópia ao lado do app atual: a troca vira um simples renomear no mesmo disco.
         try tool("/usr/bin/ditto", [new.path, staged.path])
@@ -200,10 +201,14 @@ struct UpdateSettings: View {
 /// Selo discreto na barra lateral, só quando há versão nova.
 struct UpdateBadge: View {
     @EnvironmentObject private var updater: Updater
+    @ObservedObject var studio: StudioModel
 
     var body: some View {
         if let release = updater.release {
-            SettingsLink {
+            Button {
+                studio.settingsTab = "sync"
+                studio.settingsOpen = true
+            } label: {
                 VStack(spacing: 4) {
                     Image(systemName: "arrow.down.circle.fill").font(.system(size: 17))
                     Text("Atualizar").font(.system(size: 10, weight: .semibold))

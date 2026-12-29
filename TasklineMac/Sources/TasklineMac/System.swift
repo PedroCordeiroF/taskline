@@ -27,6 +27,16 @@ final class HotKey {
     private static var action: (() -> Void)?
     private var reference: EventHotKeyRef?
     private var handler: EventHandlerRef?
+    private static var themeAction: (() -> Void)?
+    private var themeReference: EventHotKeyRef?
+
+    /// ⌘⇧L: claro ↔ escuro de qualquer lugar. Chamar depois de `register`.
+    func registerThemeToggle(_ action: @escaping () -> Void) {
+        HotKey.themeAction = action
+        guard themeReference == nil else { return }
+        let id = EventHotKeyID(signature: OSType(0x544C_4E45), id: 2)
+        RegisterEventHotKey(UInt32(kVK_ANSI_L), UInt32(cmdKey | shiftKey), id, GetApplicationEventTarget(), 0, &themeReference)
+    }
 
     func register(_ choice: HotKeyChoice, action: @escaping () -> Void) {
         HotKey.action = action
@@ -34,8 +44,12 @@ final class HotKey {
         reference = nil
         if handler == nil {
             var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-            InstallEventHandler(GetApplicationEventTarget(), { _, _, _ -> OSStatus in
-                DispatchQueue.main.async { HotKey.action?() }
+            InstallEventHandler(GetApplicationEventTarget(), { _, event, _ -> OSStatus in
+                var id = EventHotKeyID()
+                GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
+                                  nil, MemoryLayout<EventHotKeyID>.size, nil, &id)
+                let theme = id.id == 2
+                DispatchQueue.main.async { theme ? HotKey.themeAction?() : HotKey.action?() }
                 return noErr
             }, 1, &spec, nil, &handler)
         }

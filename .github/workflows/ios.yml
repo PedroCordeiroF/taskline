@@ -19,7 +19,8 @@ jobs:
           swift --version
           xcodebuild -version
       - name: Testes do TasklineKit
-        run: swift test --package-path TasklineKit
+        shell: bash
+        run: swift test --package-path TasklineKit 2>&1 | tee build.log
       - name: XcodeGen
         run: command -v xcodegen || brew install xcodegen
       - name: Configuração padrão (opcional)
@@ -30,6 +31,7 @@ jobs:
       - name: Gerar o projeto
         run: cd TasklineIOS && xcodegen generate
       - name: Compilar para o simulador
+        shell: bash
         run: >
           xcodebuild
           -project TasklineIOS/TasklineIOS.xcodeproj
@@ -38,7 +40,7 @@ jobs:
           -configuration Debug
           -derivedDataPath build
           CODE_SIGNING_ALLOWED=NO
-          build
+          build 2>&1 | tee build.log
       - name: Empacotar
         run: |
           mkdir -p dist
@@ -48,3 +50,10 @@ jobs:
           name: taskline-ios-simulator
           path: dist/taskline-ios-simulator.zip
           if-no-files-found: error
+      - name: Resumo dos erros de compilação
+        if: failure()
+        shell: bash
+        run: |
+          test -f build.log || exit 0
+          resumo=$(grep -E "error:" build.log | sed "s|$GITHUB_WORKSPACE/||" | sort -u | head -40 | awk '{printf "%s%%0A", $0}')
+          echo "::error title=Erros de compilação::$resumo"

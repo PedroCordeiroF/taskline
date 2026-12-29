@@ -155,7 +155,7 @@ public struct MonthView: View {
     private func header(_ month: Day) -> some View {
         HStack(spacing: 4) {
             Text(MonthText.month(month) + " " + String(MonthText.parts(month).year))
-                .font(.title3.weight(.heavy))
+                .font(.title3.weight(.semibold))
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
             Spacer(minLength: 4)
@@ -189,7 +189,7 @@ public struct MonthView: View {
             }
         }
         .padding(6)
-        .background(TLColor.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .background(TLColor.card, in: RoundedRectangle(cornerRadius: TLShape.card, style: .continuous))
         .padding(.horizontal, MonthMetrics.mac ? 0 : 10)
         .frame(maxHeight: .infinity)
         .focusable()
@@ -211,7 +211,7 @@ public struct MonthView: View {
                 HStack(spacing: 3) {
                     ForEach(colors.prefix(limit), id: \.self) { name in
                         Circle().fill(TLColor.project(name))
-                            .overlay(Circle().strokeBorder(TLColor.ink.opacity(isSelected ? 1 : 0.25)))
+                            .overlay(Circle().strokeBorder(TLColor.text.opacity(0.2)))
                             .frame(width: MonthMetrics.mac ? 9 : 7, height: MonthMetrics.mac ? 9 : 7)
                     }
                     if colors.count > limit { Text("+\(colors.count - limit)").font(.system(size: 9, weight: .bold)) }
@@ -221,9 +221,9 @@ public struct MonthView: View {
             .padding(.horizontal, MonthMetrics.mac ? 10 : 0)
             .padding(.vertical, MonthMetrics.mac ? 4 : 0)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: MonthMetrics.mac ? .topLeading : .center)
-            .foregroundStyle(isSelected ? TLColor.ink : (out ? TLColor.muted.opacity(0.6) : TLColor.text))
-            .background(isSelected ? TLColor.butter : Color.clear, in: shape)
-            .overlay(shape.strokeBorder(day == today && !isSelected ? TLColor.edge : Color.clear, lineWidth: 2))
+            .foregroundStyle(out && !isSelected ? TLColor.muted.opacity(0.6) : TLColor.text)
+            .background(isSelected ? TLColor.card2 : Color.clear, in: shape)
+            .overlay(shape.strokeBorder(isSelected ? TLColor.text.opacity(0.5) : (day == today ? TLColor.edge : Color.clear), lineWidth: isSelected ? 1 : 2))
             .clipShape(shape)
             .contentShape(shape)
         }
@@ -256,7 +256,7 @@ public struct MonthView: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 4) {
                     Text((MonthMetrics.mac ? name : String(name.prefix(3))) + ", " + MonthText.short(selected))
-                        .font(.subheadline.weight(.heavy))
+                        .font(.subheadline.weight(.bold))
                         .lineLimit(1)
                         .fixedSize()
                     Text(meta(day)).font(.caption).foregroundStyle(TLColor.muted).lineLimit(1)
@@ -349,8 +349,8 @@ public struct MonthView: View {
         }
         .padding(10)
         .frame(width: MonthMetrics.card, height: MonthMetrics.cardHeight)
-        .foregroundStyle(TLColor.ink)
-        .background(TLColor.project(entry.color), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .foregroundStyle(TLColor.text)
+        .projectSurface(TLColor.project(entry.color), radius: 16)
         .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .onTapGesture { show(entry) }
     }
@@ -367,8 +367,9 @@ public struct MonthView: View {
                 .fixedSize()
                 .padding(.horizontal, 10)
                 .frame(minHeight: MonthMetrics.mac ? 26 : 34)
-                .foregroundStyle(filled ? Color.white : TLColor.ink)
-                .background(filled ? TLColor.ink : Color.white.opacity(0.6), in: Capsule())
+                .foregroundStyle(TLColor.text)
+                .background(TLColor.card2, in: Capsule())
+                .overlay(Capsule().strokeBorder(filled ? TLColor.edge : Color.clear))
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)

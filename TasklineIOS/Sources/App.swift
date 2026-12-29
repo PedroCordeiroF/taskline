@@ -10,7 +10,7 @@ struct TasklineApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView()
+            RootView(studio: model.studio)
                 .environmentObject(model)
                 .environment(\.timeZone, .app)
                 .environment(\.locale, Locale(identifier: "pt_BR"))

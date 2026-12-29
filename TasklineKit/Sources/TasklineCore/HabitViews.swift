@@ -119,17 +119,13 @@ private struct HabitPill<Host: HabitHost & ObservableObject>: View {
             if event != nil { host.acceptSuggestion(habit) } else { host.tapHabit(habit) }
         } label: {
             label(data, event: event, ink: TLColor.text)
-                .background(TLColor.card, in: Capsule())
-                .overlay {
-                    // a mesma linha por cima, com tinta escura, recortada até onde encheu
-                    label(data, event: event, ink: TLColor.ink)
-                        .background(color)
-                        .mask(alignment: .leading) {
-                            GeometryReader { geo in Rectangle().frame(width: geo.size.width * progress) }
-                        }
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
+                // um só desenho: o preenchimento suave fica atrás do texto, recortado pela cápsula (M11)
+                .background(alignment: .leading) {
+                    GeometryReader { geo in
+                        Rectangle().fill(color.opacity(0.42)).frame(width: geo.size.width * progress)
+                    }
                 }
+                .background(TLColor.card)
                 .clipShape(Capsule())
                 .overlay(Capsule().strokeBorder(event == nil ? TLColor.edge : TLColor.butter, lineWidth: event == nil ? 1 : 2))
                 .contentShape(Capsule())
@@ -181,6 +177,12 @@ public struct HabitStrip<Host: HabitHost & ObservableObject>: View {
         }
     }
 
+    #if os(iOS)
+    private static var hint: String { "Segure: opções" }
+    #else
+    private static var hint: String { "Clique direito: horário, folga e mais" }
+    #endif
+
     private func strip(_ data: HabitData) -> some View {
         let list = data.todays(host.today)
         let summary = data.summary(host.today)
@@ -190,7 +192,7 @@ public struct HabitStrip<Host: HabitHost & ObservableObject>: View {
                 Text("\(summary.done) de \(summary.total)").font(.system(size: 12)).foregroundStyle(TLColor.muted)
                 Spacer()
                 Text(summary.total > 0 && summary.done == summary.total
-                     ? "Tudo marcado por hoje. Bom ritmo." : "Clique direito: horário, folga e mais")
+                     ? "Tudo marcado por hoje. Bom ritmo." : Self.hint)
                     .font(.system(size: 11)).foregroundStyle(TLColor.muted).lineLimit(1)
                 Button("Ver todos", action: seeAll)
                     .buttonStyle(.plain)
@@ -221,7 +223,7 @@ public struct HabitStrip<Host: HabitHost & ObservableObject>: View {
 public struct HabitFold<Host: HabitHost & ObservableObject>: View {
     @ObservedObject private var host: Host
     private let seeAll: () -> Void
-    @AppStorage("habits.folded") private var folded = false
+    @AppStorage("habits.folded") private var folded = true
     @State private var route: HabitRoute?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -276,8 +278,8 @@ public struct HabitFold<Host: HabitHost & ObservableObject>: View {
             }
         }
         .foregroundStyle(TLColor.text)
-        .background(TLColor.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(TLColor.line))
+        .background(TLColor.card, in: RoundedRectangle(cornerRadius: TLShape.card, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: TLShape.card, style: .continuous).strokeBorder(TLColor.line))
     }
 
     private func dot(_ habit: Habit, _ data: HabitData) -> some View {
@@ -424,7 +426,7 @@ private struct HabitCell: View {
             case .blank: shape.fill(TLColor.card2)
             case .off: Color.clear
             }
-            if state == .blank { shape.strokeBorder(TLColor.edge) }
+            if state != .off { shape.strokeBorder(state == .done ? color : TLColor.edge) }
             if let number {
                 Text(number)
                     .font(.system(size: 10, weight: .semibold))
@@ -433,6 +435,68 @@ private struct HabitCell: View {
         }
         .aspectRatio(1, contentMode: .fit)
         .contentShape(shape)
+    }
+}
+
+/// Uma linha da semana: nome e ritmo à esquerda, "N de 7 dias" à direita, quadrados embaixo (M16).
+private struct HabitWeekRow<Host: HabitHost & ObservableObject>: View {
+    @ObservedObject var host: Host
+    let habit: Habit
+    let open: (HabitRoute) -> Void
+    @State private var hover = false
+
+    var body: some View {
+        if let data = host.habitData {
+            row(data)
+        }
+    }
+
+    private func row(_ data: HabitData) -> some View {
+        let days = (0..<7).map { host.today.adding(days: $0 - 6) }
+        let done = days.filter { data.isDone(habit, $0) }.count
+        let booked = data.log(habit.id, host.today)?.blockStart != nil
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Button { open(.day(habit.id)) } label: {
+                    HStack(spacing: 6) {
+                        Text(habit.name).font(.system(size: 14, weight: .semibold)).lineLimit(1)
+                        Text(data.rhythm(habit, today: host.today))
+                            .font(.system(size: 11)).foregroundStyle(TLColor.muted).lineLimit(1)
+                        Spacer(minLength: 0)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                if hover {
+                    Button(data.isSkipped(habit, host.today) ? "Tirar folga" : "Folga") { host.toggleSkip(habit) }
+                    Button(booked ? "Tirar horário" : "Reservar") { host.toggleBooking(habit) }
+                }
+                Text("\(done) de 7 dias").font(.system(size: 12).monospacedDigit()).foregroundStyle(TLColor.muted).fixedSize()
+            }
+            .buttonStyle(.borderless)
+            .font(.system(size: 12, weight: .semibold))
+            .frame(minHeight: 20)
+            HStack(spacing: 5) {
+                ForEach(days, id: \.value) { day in
+                    let state = data.state(habit, day, today: host.today)
+                    let name = HabitData.weekdayNames[HabitData.weekday(day) - 1]
+                    Button { host.tapHabitCell(habit, on: day) } label: {
+                        HabitCell(state: state, color: TLColor.project(habit.color),
+                                  number: String(Int(day.value.suffix(2)) ?? 0))
+                    }
+                    .buttonStyle(.plain)
+                    .frame(maxWidth: 30)
+                    .help(name)
+                    .accessibilityLabel("\(name), \(state.label)")
+                }
+                Spacer(minLength: 0)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .contentShape(Rectangle())
+        .onHover { hover = $0 }
+        .contextMenu { HabitMenu(host: host, habit: habit, open: open) }
     }
 }
 
@@ -529,8 +593,8 @@ public struct HabitMonthCards<Host: HabitHost & ObservableObject>: View {
             HabitMonthGrid(host: host, habit: habit)
         }
         .padding(14)
-        .background(TLColor.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(TLColor.line))
+        .background(TLColor.card, in: RoundedRectangle(cornerRadius: TLShape.card, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: TLShape.card, style: .continuous).strokeBorder(TLColor.line))
     }
 }
 
@@ -546,19 +610,24 @@ public struct HabitsBoard<Host: HabitHost & ObservableObject>: View {
         if let data = host.habitData {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 10) {
-                    Text("Hábitos").font(.system(size: 22, weight: .heavy))
+                    Text("Hábitos").font(.system(size: 22, weight: .bold)).tracking(-0.4)
                     Spacer(minLength: 4)
                     PillSegments("Período", selection: $month, options: [false, true]) { $0 ? "Mês" : "7 dias" }
                     Button { route = .new } label: {
                         Text("+ Novo hábito")
                             .font(.system(size: 12, weight: .bold))
                             .lineLimit(1)
-                            .foregroundStyle(TLColor.bg)
+                            .foregroundStyle(TLColor.onAccent)
                             .padding(.horizontal, 12)
                             .padding(.vertical, 8)
-                            .background(TLColor.text, in: Capsule())
+                            .background(TLColor.accent, in: Capsule())
                     }
                     .buttonStyle(.plain)
+                }
+                if data.localOnly == true {
+                    Label("Guardados só neste aparelho: o seu banco ainda não tem a parte de Hábitos (migração 002).",
+                          systemImage: "internaldrive")
+                        .font(.system(size: 12)).foregroundStyle(TLColor.warn)
                 }
                 if data.active.isEmpty {
                     Text("Nenhum hábito ainda. Crie o primeiro: ele volta sozinho e nunca vira atraso.")
@@ -566,7 +635,14 @@ public struct HabitsBoard<Host: HabitHost & ObservableObject>: View {
                 } else if month {
                     HabitMonthCards(host: host)
                 } else {
-                    ForEach(data.active) { week($0, data) }
+                    VStack(spacing: 0) {
+                        ForEach(Array(data.active.enumerated()), id: \.element.id) { index, habit in
+                            if index > 0 { Hairline() }
+                            HabitWeekRow(host: host, habit: habit) { route = $0 }
+                        }
+                    }
+                    .background(TLColor.card, in: RoundedRectangle(cornerRadius: TLShape.card, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: TLShape.card, style: .continuous).strokeBorder(TLColor.line).allowsHitTesting(false))
                     HabitLegend()
                 }
                 Text("Toque num dia para corrigir. Folga não conta contra você e nada vira atraso.")
@@ -574,43 +650,12 @@ public struct HabitsBoard<Host: HabitHost & ObservableObject>: View {
             }
             .foregroundStyle(TLColor.text)
             .habitSheet(host: host, route: $route)
-        }
-    }
-
-    private func week(_ habit: Habit, _ data: HabitData) -> some View {
-        let days = (0..<7).map { host.today.adding(days: $0 - 6) }
-        return VStack(alignment: .leading, spacing: 8) {
-            Button { route = .day(habit.id) } label: {
-                HStack(spacing: 6) {
-                    Text(habit.name).font(.system(size: 14, weight: .bold)).lineLimit(1)
-                    Text(data.rhythm(habit, today: host.today))
-                        .font(.system(size: 11)).foregroundStyle(TLColor.muted).lineLimit(1)
-                    Spacer(minLength: 0)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            HStack(spacing: 6) {
-                ForEach(days, id: \.value) { day in
-                    let state = data.state(habit, day, today: host.today)
-                    VStack(spacing: 3) {
-                        Text(HabitData.weekdayNames[HabitData.weekday(day) - 1])
-                            .font(.system(size: 10)).foregroundStyle(TLColor.muted)
-                        Button { host.tapHabitCell(habit, on: day) } label: {
-                            HabitCell(state: state, color: TLColor.project(habit.color),
-                                      number: String(Int(day.value.suffix(2)) ?? 0))
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("\(HabitData.weekdayNames[HabitData.weekday(day) - 1]), \(state.label)")
-                    }
-                    .frame(maxWidth: 44)
-                }
+        } else {
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text("Carregando os hábitos…").font(.system(size: 13)).foregroundStyle(TLColor.muted)
             }
         }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(TLColor.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(TLColor.line))
     }
 }
 

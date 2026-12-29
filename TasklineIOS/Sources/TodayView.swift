@@ -2,22 +2,7 @@ import SwiftUI
 import TasklineCore
 
 struct TodayView: View {
-    var body: some View {
-        NavigationStack {
-            TodayScreen()
-                .toolbar(.hidden, for: .navigationBar)
-                .background(TLColor.bg)
-                .modifier(BriefingDestination())
-        }
-    }
-}
-
-private struct BriefingDestination: ViewModifier {
-    @EnvironmentObject private var model: AppModel
-
-    func body(content: Content) -> some View {
-        content.navigationDestination(isPresented: $model.showBriefing) { BriefingView() }
-    }
+    var body: some View { TodayScreen() }
 }
 
 private struct TodayScreen: View {
@@ -47,9 +32,7 @@ private struct TodayScreen: View {
         ScreenScroll {
             VStack(alignment: .leading, spacing: 14) {
                 header
-                if model.isDemo {
-                    AccountNotice(AccountNotice.demo, actionTitle: "Entrar") { model.openLogin() }
-                } else if model.needsLogin {
+                if model.needsLogin {
                     AccountNotice(AccountNotice.expired, actionTitle: "Entrar") { model.openLogin() }
                 } else if model.emptyAccount {
                     AccountNotice(AccountNotice.empty, actionTitle: "Ok") { model.emptyAccount = false }
@@ -57,7 +40,6 @@ private struct TodayScreen: View {
                 if !model.status.isEmpty {
                     Text(model.status).font(.caption).foregroundStyle(TLColor.muted)
                 }
-                BriefingCard()
                 HabitFold(host: model) { model.showHabits = true }
                 nowCard
                 HStack {
@@ -70,12 +52,12 @@ private struct TodayScreen: View {
                     }
                 }
                 if model.calendarDenied {
-                    EmptyNote(text: "Reuniões ocultas: o taskline não tem acesso ao Calendário. Libere em Ajustes do iPhone.")
+                    EmptyNote(text: "Reuniões ocultas: o Aelira não tem acesso ao Calendário. Libere em Ajustes do iPhone.")
                 }
                 timeline
                 Button("Ver amanhã →") {
                     model.weekDay = today.adding(days: 1)
-                    model.go(.week)
+                    model.go(.agenda, agenda: .week)
                 }
                 .buttonStyle(PillStyle())
                 .frame(maxWidth: .infinity)
@@ -99,14 +81,19 @@ private struct TodayScreen: View {
         let total = max(Int(window.duration / 60), 1)
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
-                Text(Format.longDay(today)).font(.title3.weight(.heavy))
+                Text(Format.longDay(today)).font(.system(.title3, design: .serif, weight: .semibold))
                 Spacer(minLength: 4)
-                Button { model.showSettings = true } label: { Image(systemName: "gearshape") }
-                    .buttonStyle(PillStyle())
-                    .accessibilityLabel("Configurações")
+                if model.isDemo {
+                    Button("Demo · Entrar") { model.openLogin() }
+                        .buttonStyle(.plain)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(TLColor.muted)
+                        .frame(minHeight: 32)
+                        .accessibilityHint("Dados de exemplo, só neste iPhone")
+                }
             }
             ProgressView(value: min(Double(busy) / Double(total), 1))
-                .tint(TLColor.butter)
+                .tint(TLColor.accent)
                 .accessibilityLabel("Capacidade do dia")
             HStack {
                 Text("\(Format.hours(busy)) ocupadas de \(Format.hours(total))")
@@ -125,6 +112,8 @@ private struct TodayScreen: View {
         if let current {
             SectionTitle(text: "Agora · até " + Format.time(current.end))
             AgendaItemView(item: current, nextID: nextID)
+                .overlay(RoundedRectangle(cornerRadius: TLMetrics.blockRadius, style: .continuous)
+                    .strokeBorder(TLColor.accent, lineWidth: 1.5).allowsHitTesting(false))
         } else if let next {
             SectionTitle(text: "Próximo · livre até " + Format.time(next.start))
             AgendaItemView(item: next, nextID: nextID)

@@ -2,7 +2,7 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
   <key>CFBundleDevelopmentRegion</key><string>pt_BR</string>
-  <key>CFBundleDisplayName</key><string>taskline</string>
+  <key>CFBundleDisplayName</key><string>Aelira</string>
   <key>CFBundleExecutable</key><string>$(EXECUTABLE_NAME)</string>
   <key>CFBundleIdentifier</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
   <key>CFBundleName</key><string>$(PRODUCT_NAME)</string>
@@ -14,5 +14,5 @@
   <key>UISupportedInterfaceOrientations</key>
   <array><string>UIInterfaceOrientationPortrait</string></array>
   <key>NSCalendarsFullAccessUsageDescription</key>
-  <string>O taskline mostra suas reuniões no dia. Local, link e notas ficam só neste iPhone.</string>
+  <string>O Aelira mostra suas reuniões no dia. Local, link e notas ficam só neste iPhone.</string>
 </dict></plist>

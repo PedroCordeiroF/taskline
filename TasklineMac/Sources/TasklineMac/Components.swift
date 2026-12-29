@@ -28,7 +28,10 @@ enum Format {
     static func time(_ date: Date) -> String { clock.string(from: date) }
     static func weekday(_ day: Day) -> String { weekdayShort.string(from: day.date(minute: 720)).capitalized }
     static func number(_ day: Day) -> String { String(Int(day.value.suffix(2)) ?? 0) }
-    static func monthLine(_ day: Day) -> String { long.string(from: day.date(minute: 720)).capitalized }
+    static func monthLine(_ day: Day) -> String {
+        let text = long.string(from: day.date(minute: 720))
+        return text.prefix(1).uppercased() + text.dropFirst()
+    }
     static func short(_ day: Day) -> String { dayMonth.string(from: day.date(minute: 720)) }
     static func hours(_ minutes: Int) -> String {
         if minutes < 60 { return "\(minutes)min" }
@@ -38,8 +41,7 @@ enum Format {
 
 extension View {
     func panel(_ radius: CGFloat = TLLayout.cardRadius) -> some View {
-        background(TLColor.card, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(TLColor.line))
+        glass(radius)
     }
 }
 
@@ -69,14 +71,14 @@ struct StripedBar: View {
     var body: some View {
         GeometryReader { geo in
             ZStack(alignment: .leading) {
-                Capsule().fill(Color.white.opacity(0.55))
+                Capsule().fill(TLColor.card2)
                 Canvas { context, size in
                     var x = -size.height
                     while x < size.width {
                         var path = Path()
                         path.move(to: CGPoint(x: x, y: size.height))
                         path.addLine(to: CGPoint(x: x + size.height, y: 0))
-                        context.stroke(path, with: .color(TLColor.ink), lineWidth: 3)
+                        context.stroke(path, with: .color(TLColor.muted), lineWidth: 3)
                         x += 7
                     }
                 }

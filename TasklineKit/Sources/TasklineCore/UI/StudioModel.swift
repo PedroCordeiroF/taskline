@@ -1,0 +1,502 @@
+#if canImport(SwiftUI)
+import SwiftUI
+
+public enum AeliraSection: String, CaseIterable, Identifiable, Sendable {
+    case home, agenda, studio, tasks, map
+    public var id: String { rawValue }
+    public var title: String {
+        switch self {
+        case .home: return "Início"
+        case .agenda: return "Agenda"
+        case .studio: return "Estúdio"
+        case .tasks: return "Tarefas"
+        case .map: return "Mapa Geral"
+        }
+    }
+    public var symbol: String {
+        switch self {
+        case .home: return "house"
+        case .agenda: return "calendar"
+        case .studio: return "folder"
+        case .tasks: return "checklist"
+        case .map: return "point.3.connected.trianglepath.dotted"
+        }
+    }
+}
+
+public enum AgendaTab: String, CaseIterable, Identifiable, Sendable {
+    case today = "Hoje", week = "Semana", month = "Mês", habits = "Hábitos"
+    public var id: String { rawValue }
+}
+
+/// O que cada app (Mac e iPhone) oferece ao Estúdio. Tarefas continuam nos AppModels.
+@MainActor
+public protocol StudioHost: HabitHost, ObservableObject {
+    var isDemo: Bool { get }
+    var syncStatus: String { get }
+    /// "Sistema", "Claro" ou "Escuro".
+    var schemeName: String { get set }
+    func toggleDone(_ task: TaskItem)
+    func showTask(_ id: UUID)
+    func startNewTask()
+    /// Claro ↔ Escuro na hora.
+    func toggleScheme()
+    func useVelaIcon(_ icon: VelaIcon)
+}
+
+/// Estado do Estúdio e da navegação, igual no Mac e no iPhone.
+@MainActor
+public final class StudioModel: ObservableObject {
+    @Published public var section: AeliraSection = .home
+    @Published public var agendaTab: AgendaTab = .today
+    @Published public private(set) var docs: [StudioDoc] = []
+    @Published public private(set) var proposals: [Proposal] = []
+    /// Documento aberto no Estúdio.
+    @Published public var openDoc: String?
+    /// Pasta ou projeto aberto como coleção, quando não há documento aberto.
+    @Published public var openFolder: String?
+    @Published public var collectionLens: CollectionLens = .list
+    @Published public var paletteOpen = false
+    @Published public var settingsOpen = false
+    @Published public var showProperties = false
+    @Published public var graphMode: GraphMode = .xray
+    @Published public var graphSelection: String?
+    @Published public var pinned: Set<String> = []
+    @Published public var expanded: Set<String> = Set(StudioFolder.allCases.map(\.rawValue))
+    @Published public var message = ""
+    /// Muda quando tema ou vidro mudam; a raiz usa como identidade.
+    @Published public private(set) var stamp = Appearance.stamp
+    /// Abertas há pouco (para o ⌘K), mais recente primeiro.
+    @Published public private(set) var recents: [String] = UserDefaults.standard.stringArray(forKey: "aelira.recents") ?? []
+    /// "Fixar no Início".
+    @Published public private(set) var favorites: [String] = UserDefaults.standard.stringArray(forKey: "aelira.favorites") ?? []
+    /// Subpastas do Estúdio, inclusive as vazias.
+    @Published public private(set) var folders: [String] = []
+    /// A lista única de projetos: uma por pasta em `projects/`.
+    @Published public private(set) var projectFolders: [StudioProject] = []
+    /// Projeto pedido ao Mapa Geral por "Ver no Mapa Geral".
+    @Published public var mapProject: String?
+    /// Aba aberta nas Configurações (`aparencia`, `sync`, `agentes`, `calendarios`, `atalhos`).
+    @Published public var settingsTab = "aparencia"
+    @Published public var onboardingOpen = false
+    @Published public var icon = VelaIcon(rawValue: UserDefaults.standard.string(forKey: "aelira.icon") ?? "") ?? .aurora
+
+    public private(set) var vault: Vault
+
+    public static func root(demo: Bool) -> URL {
+        #if os(iOS)
+        let base = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        #else
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("taskline", isDirectory: true)
+        #endif
+        return base.appendingPathComponent(demo ? "Estudio-demo" : "Estudio", isDirectory: true)
+    }
+
+    public init() {
+        vault = Vault(root: Self.root(demo: true))
+    }
+
+    /// Chamado ao abrir o app e quando entra ou sai do modo Demo.
+    public func configure(demo: Bool, today: Day) {
+        vault = Vault(root: Self.root(demo: demo))
+        do {
+            if demo {
+                try StudioDemo.seed(vault, today: today)
+            } else if vault.docs().isEmpty {
+                for (path, text) in StudioDemo.files(today: today) where path.hasPrefix("templates/") {
+                    try vault.write(path, text + "\n")
+                }
+            }
+        } catch {
+            message = "Não consegui preparar a pasta do Estúdio."
+        }
+        openDoc = nil
+        openFolder = nil
+        reload()
+    }
+
+    public func reload() {
+        docs = vault.docs()
+        folders = vault.directories()
+        projectFolders = vault.projects()
+        proposals = vault.proposals()
+    }
+
+    /// Projetos não arquivados, para Início, Mapa, busca e coleções.
+    public var projects: [Project] { projectFolders.map(\.project).filter { $0.archivedAt == nil } }
+
+    public func project(folder path: String) -> StudioProject? { projectFolders.first { $0.folder == path } }
+
+    public func folderTitle(_ path: String) -> String {
+        project(folder: path)?.project.name ?? String(path.split(separator: "/").last ?? "")
+    }
+
+    /// Projetos do banco (ou do Demo) viram `_project.md`; tarefas citadas em notas são espelhadas.
+    public func sync(_ snapshot: Snapshot, demo: Bool) {
+        guard vault.root == Self.root(demo: demo) else { return }
+        do {
+            if try vault.mirror(snapshot.projects) { reload() }
+        } catch {
+            message = "Não consegui atualizar as pastas de projetos."
+        }
+        mirror(snapshot.tasks)
+    }
+
+    public func doc(_ id: String?) -> StudioDoc? { docs.first { $0.id == id } }
+
+    public func doc(titled title: String) -> StudioDoc? {
+        let wanted = StudioDoc.slug(title)
+        return docs.first { StudioDoc.slug($0.title) == wanted || StudioDoc.slug($0.stem) == wanted }
+    }
+
+    public func open(_ id: String) {
+        if let openFolder, !id.hasPrefix(openFolder + "/") { self.openFolder = nil }
+        openDoc = id
+        section = .studio
+        paletteOpen = false
+        remember([id] + recents.filter { $0 != id })
+    }
+
+    private func remember(_ list: [String]) {
+        recents = Array(list.prefix(8))
+        UserDefaults.standard.set(recents, forKey: "aelira.recents")
+    }
+
+    private func keepFavorites(_ list: [String]) {
+        favorites = list
+        UserDefaults.standard.set(list, forKey: "aelira.favorites")
+    }
+
+    public func toggleFavorite(_ id: String) {
+        keepFavorites(favorites.contains(id) ? favorites.filter { $0 != id } : favorites + [id])
+    }
+
+    // MARK: organizar notas e pastas
+
+    /// Leva aberto, recentes e fixados para o caminho novo.
+    public func show(folder path: String) {
+        openDoc = nil
+        openFolder = path
+        section = .studio
+        expanded.insert(path)
+    }
+
+    private func moved(_ old: String, _ new: String) {
+        guard old != new else { return }
+        if openDoc == old { openDoc = new }
+        if graphSelection == old { graphSelection = new }
+        remember(recents.map { $0 == old ? new : $0 })
+        keepFavorites(favorites.map { $0 == old ? new : $0 })
+    }
+
+    private func attempt(_ failure: String, _ change: () throws -> Void) {
+        do { try change() } catch Vault.VaultError.conflict {
+            message = "Já existe algo com esse nome."
+        } catch {
+            message = failure
+        }
+        reload()
+    }
+
+    public func rename(_ id: String, to title: String) {
+        attempt("Não consegui renomear.") {
+            let new = try vault.rename(id, to: title)
+            docs = vault.docs()
+            moved(id, new)
+        }
+    }
+
+    public func duplicate(_ id: String) {
+        var copy: String?
+        attempt("Não consegui duplicar.") { copy = try vault.duplicate(id) }
+        if let copy { open(copy) }
+    }
+
+    public func move(_ id: String, to directory: String) {
+        attempt("Não consegui mover.") {
+            let new = try vault.move(id, to: directory)
+            docs = vault.docs()
+            moved(id, new)
+        }
+    }
+
+    public func delete(_ id: String) {
+        attempt("Não consegui excluir.") {
+            try remove(docs.first { $0.id == id } ?? StudioDoc(id: id))
+            remember(recents.filter { $0 != id })
+            keepFavorites(favorites.filter { $0 != id })
+        }
+    }
+
+    public func newFolder(in parent: String, name: String) {
+        attempt("Não consegui criar a pasta.") {
+            let path = try parent == "projects" ? vault.newProject(name: name) : vault.newFolder(in: parent, name: name)
+            expanded.insert(parent)
+            expanded.insert(path)
+        }
+    }
+
+    public func renameFolder(_ path: String, to name: String) {
+        if project(folder: path) != nil {
+            attempt("Não consegui renomear o projeto.") { try vault.renameProject(path, to: name) }
+            return
+        }
+        attempt("Não consegui renomear a pasta.") {
+            let new = try vault.renameFolder(path, to: name)
+            for id in docs.map(\.id) where id.hasPrefix(path + "/") { moved(id, new + id.dropFirst(path.count)) }
+            expanded.insert(new)
+            if let open = openFolder, open == path || open.hasPrefix(path + "/") { openFolder = new + open.dropFirst(path.count) }
+        }
+    }
+
+    public func removeFolder(_ path: String) {
+        attempt("Não consegui excluir a pasta.") {
+            if let open = openDoc, open.hasPrefix(path + "/") { openDoc = nil }
+            try vault.removeFolder(path)
+            if let open = openFolder, open == path || open.hasPrefix(path + "/") { openFolder = nil }
+            remember(recents.filter { !$0.hasPrefix(path + "/") })
+            keepFavorites(favorites.filter { !$0.hasPrefix(path + "/") })
+        }
+    }
+
+    public func showOnMap(project: String?) {
+        mapProject = project
+        graphSelection = project.map { StudioGraph.projectID($0) }
+        section = .map
+    }
+
+    public func xray(_ id: String) {
+        graphMode = .xray
+        graphSelection = id
+        section = .map
+    }
+
+    public func save(_ doc: StudioDoc) {
+        do {
+            try vault.write(doc)
+            if let i = docs.firstIndex(where: { $0.id == doc.id }) { docs[i] = doc } else { reload() }
+        } catch {
+            message = "Não consegui salvar \(doc.title)."
+        }
+    }
+
+    public func newNote(in folder: String = "human", title: String = "Nova nota", template: StudioDoc? = nil,
+                        today: Day) {
+        let path = vault.newPath(in: folder, title: title)
+        var meta = template?.meta ?? Frontmatter()
+        meta["type"] = meta["type"] ?? .text("note")
+        meta["title"] = .text(title)
+        meta["created"] = .text(today.value)
+        let body = template?.body.replacingOccurrences(of: "{{data}}", with: today.value) ?? "# \(title)\n\n"
+        save(StudioDoc(id: path, meta: meta, body: body))
+        reload()
+        open(path)
+    }
+
+    /// Nota do dia, privada, em Minha área. Abre a de hoje ou cria pelo modelo.
+    public func openDaily(today: Day, habits: [String], agenda: [String]) {
+        let path = "human/diario/\(today.value).md"
+        if vault.source(path) == nil {
+            var meta = Frontmatter()
+            meta["type"] = .text("note")
+            meta["title"] = .text("Diário \(today.value)")
+            meta["tags"] = .list(["diário"])
+            var body = doc("templates/diario.md")?.body.replacingOccurrences(of: "{{data}}", with: today.value)
+                ?? "# Diário de \(today.value)\n"
+            if !habits.isEmpty { body += "\n## Hábitos de hoje\n\n" + habits.map { "- [ ] \($0)" }.joined(separator: "\n") + "\n" }
+            if !agenda.isEmpty { body += "\n## Agenda do dia\n\n" + agenda.map { "- \($0)" }.joined(separator: "\n") + "\n" }
+            save(StudioDoc(id: path, meta: meta, body: body))
+            reload()
+        }
+        open(path)
+    }
+
+    // MARK: tarefas promovidas
+
+    public func task<H: StudioHost>(slug: String, host: H) -> TaskItem? {
+        host.snapshot.tasks.first { $0.externalRef == slug && $0.deletedAt == nil }
+    }
+
+    /// Item local da nota vira tarefa de verdade, no projeto da nota.
+    public func promote<H: StudioHost>(_ doc: StudioDoc, line: Int, host: H) {
+        guard let block = Markdown.blocks(doc.body).first(where: { $0.id == line }), case .check(let done) = block.kind else { return }
+        let slug = StudioDoc.slug(block.text) + "-" + String(UUID().uuidString.prefix(4)).lowercased()
+        var task = TaskItem(title: block.text, status: done ? .done : .todo)
+        task.source = "note"
+        task.externalRef = slug
+        task.createdAt = host.now
+        task.projectID = projects.first { p in doc.project.map(StudioDoc.slug) == StudioDoc.slug(p.name) }?.id
+        guard let add = Mutation.add(.tasks, task) else { return }
+        host.perform([add])
+        var changed = doc
+        changed.body = Markdown.promote(doc.body, line: line, slug: slug)
+        save(changed)
+    }
+
+    public func toggle<H: StudioHost>(_ doc: StudioDoc, block: Markdown.Block, host: H) {
+        if case .task(let slug, _) = block.kind, let task = task(slug: slug, host: host) {
+            host.toggleDone(task)
+            mirror(host.snapshot.tasks)
+        } else {
+            var changed = doc
+            changed.body = Markdown.toggle(doc.body, line: block.id)
+            save(changed)
+        }
+    }
+
+    /// O estado da tarefa aparece igual em toda nota que a cita.
+    public func mirror(_ tasks: [TaskItem]) {
+        var done: [String: Bool] = [:]
+        for task in tasks where task.source == "note" {
+            if let ref = task.externalRef { done[ref] = task.status == .done }
+        }
+        guard !done.isEmpty else { return }
+        for doc in docs {
+            let body = Markdown.mirror(doc.body, done: done)
+            if body != doc.body {
+                var changed = doc
+                changed.body = body
+                save(changed)
+            }
+        }
+    }
+
+    // MARK: propostas e outputs
+
+    public func accept(_ proposal: Proposal, edited: String? = nil, force: Bool = false) {
+        do {
+            try vault.accept(proposal, edited: edited, force: force)
+            message = "Mudança aceita. A versão anterior está no histórico."
+        } catch Vault.VaultError.conflict {
+            message = "Você mexeu neste texto depois da IA. Revise antes de aceitar."
+        } catch {
+            message = "Não consegui aplicar a mudança."
+        }
+        reload()
+    }
+
+    public func discard(_ proposal: Proposal) {
+        vault.discard(proposal)
+        reload()
+    }
+
+    /// Rascunho de IA sugerido para dentro de um documento: vira proposta, nada muda sem OK.
+    public func suggest(_ output: StudioDoc, into target: StudioDoc) {
+        guard let base = vault.source(target.id) else { return }
+        var changed = target
+        changed.body = target.body.trimmingCharacters(in: .newlines) + "\n\n" + output.body
+        do {
+            try vault.save(Proposal(target: target.id, author: output.author, reason: "Incluir \(output.title)",
+                                    base: base, proposed: changed.source))
+            reload()
+            open(target.id)
+        } catch {
+            message = "Não consegui criar a sugestão."
+        }
+    }
+
+    /// Rascunho aceito vai para o projeto dele.
+    public func keep(_ output: StudioDoc) {
+        let folder = output.project.map { "projects/" + StudioDoc.slug($0) } ?? "human"
+        let path = vault.newPath(in: folder, title: output.title)
+        do {
+            try vault.write(path, output.source)
+            try remove(output)
+            reload()
+            open(path)
+        } catch {
+            message = "Não consegui mover o rascunho."
+        }
+    }
+
+    /// Descartar não apaga: vai para `.aelira/history`.
+    public func remove(_ doc: StudioDoc) throws {
+        try vault.remove(doc.id)
+        if openDoc == doc.id { openDoc = nil }
+        reload()
+    }
+
+    public func send(subject: String, request: String, pack: ContextPack) {
+        do {
+            _ = try vault.send(subject: subject, request: request, pack: pack)
+            message = "Guardado na caixa de saída (simulado: nenhum agente foi chamado)."
+        } catch {
+            message = "Não consegui montar o pedido."
+        }
+    }
+
+    // MARK: aparência
+
+    /// Tema que valia antes da prévia; nil quando não há prévia aberta.
+    @Published public private(set) var themeBeforePreview: String?
+
+    public func setTheme(_ id: String) {
+        themeBeforePreview = nil
+        Appearance.themeID = id
+        stamp = Appearance.stamp
+    }
+
+    /// Mostra o tema no app inteiro sem gravar a escolha como definitiva.
+    public func previewTheme(_ id: String) {
+        let original = themeBeforePreview ?? Appearance.themeID
+        Appearance.themeID = id
+        themeBeforePreview = id == original ? nil : original
+        stamp = Appearance.stamp
+    }
+
+    public func applyTheme() { themeBeforePreview = nil }
+
+    public func revertTheme() {
+        guard let original = themeBeforePreview else { return }
+        setTheme(original)
+    }
+
+    public func setSurface(_ surface: SurfaceStyle) {
+        Appearance.surface = surface
+        stamp = Appearance.stamp
+    }
+
+    public func setIcon<H: StudioHost>(_ icon: VelaIcon, host: H) {
+        self.icon = icon
+        UserDefaults.standard.set(icon.rawValue, forKey: "aelira.icon")
+        host.useVelaIcon(icon)
+    }
+
+    // MARK: ⌘K
+
+    public func run<H: StudioHost>(_ action: PaletteItem.Action, host: H) {
+        paletteOpen = false
+        switch action {
+        case .open(let doc): open(doc)
+        case .task(let id): host.showTask(id)
+        case .project(let name):
+            graphSelection = StudioGraph.projectID(name)
+            graphMode = .pulse
+            section = .map
+        case .tag: break
+        case .theme(let id): setTheme(id)
+        case .command(let id):
+            switch id {
+            case "newNote": newNote(today: host.today)
+            case "newTask": host.startNewTask()
+            case "daily": daily(host: host)
+            case "map": section = .map
+            case "theme": host.toggleScheme()
+            case "home": section = .home
+            case "agenda": section = .agenda
+            case "tasks": section = .tasks
+            case "habits": section = .agenda; agendaTab = .habits
+            case "settings": settingsTab = "aparencia"; settingsOpen = true
+            default: break
+            }
+        }
+    }
+
+    public func daily<H: StudioHost>(host: H) {
+        let habits = host.habitData?.active.filter { host.habitData?.isDue($0, host.today) == true }.map(\.name) ?? []
+        let agenda = host.display.agenda(on: host.today).map { host.habitTime($0.start) + " " + $0.title }
+        openDaily(today: host.today, habits: habits, agenda: agenda)
+    }
+}
+#endif
