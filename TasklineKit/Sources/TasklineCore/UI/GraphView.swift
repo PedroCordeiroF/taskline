@@ -6,6 +6,8 @@ struct GraphCanvas<Host: StudioHost>: View {
     @ObservedObject var studio: StudioModel
     @ObservedObject var host: Host
     var focus: String? = nil
+    /// Só estes itens (grafo de uma pasta ou projeto).
+    var only: Set<String>? = nil
     var project: String? = nil
     var kinds: Set<GraphNode.Kind> = []
     var layered = false
@@ -21,7 +23,9 @@ struct GraphCanvas<Host: StudioHost>: View {
     private var graph: StudioGraph {
         var g = StudioGraph(docs: studio.docs, projects: host.snapshot.projects, tasks: host.snapshot.tasks)
         var keep = Set(g.nodes.map(\.id))
-        if let focus {
+        if let only {
+            keep = only
+        } else if let focus {
             keep = g.neighbors(focus).union([focus])
         } else {
             if let project {

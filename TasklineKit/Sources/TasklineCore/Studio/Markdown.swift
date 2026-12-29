@@ -15,6 +15,8 @@ public enum Markdown {
             case code(language: String)
             case drawing(path: String)
             case table([[String]])
+            /// `/tabela` ou `/board`: tarefas ligadas, só onde a pessoa pedir.
+            case tasks(board: Bool)
             case divider
         }
         /// Número da primeira linha no corpo (serve para marcar e promover).
@@ -76,6 +78,8 @@ public enum Markdown {
                         .map { $0.trimmingCharacters(in: .whitespaces) }
                 }.filter { row in !row.allSatisfy { !$0.isEmpty && $0.allSatisfy { "-:".contains($0) } } }
                 out.append(Block(id: start, kind: .table(cells), text: ""))
+            } else if t == "/tabela" || t == "/board" {
+                out.append(Block(id: start, kind: .tasks(board: t == "/board"), text: ""))
             } else if t == "---" {
                 out.append(Block(id: start, kind: .divider, text: ""))
             } else if t.hasPrefix("#"), let space = t.firstIndex(of: " "), t[..<space].allSatisfy({ $0 == "#" }) {

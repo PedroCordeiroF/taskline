@@ -103,6 +103,9 @@ struct RootView: View {
         if studio.section == .studio, let id = studio.openDoc {
             return studio.docs.first { $0.id == id }?.title ?? AeliraSection.studio.title
         }
+        if studio.section == .studio, let folder = studio.openFolder {
+            return StudioFolder(rawValue: folder)?.title ?? String(folder.split(separator: "/").last ?? "")
+        }
         return studio.section.title
     }
 
@@ -185,8 +188,10 @@ struct RootView: View {
         case .studio:
             if let id = studio.openDoc {
                 NoteView(studio: studio, host: model, id: id, trailing: TLLayout.scrollGutter).id(id)
+            } else if let folder = studio.openFolder {
+                CollectionView(studio: studio, host: model, folder: folder, trailing: TLLayout.scrollGutter).id(folder)
             } else {
-                Text("Escolha um arquivo na barra lateral ou use ⌘K.")
+                Text("Escolha um arquivo ou uma pasta na barra lateral, ou use ⌘K.")
                     .foregroundStyle(TLColor.muted)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }

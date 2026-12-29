@@ -53,6 +53,9 @@ public final class StudioModel: ObservableObject {
     @Published public private(set) var proposals: [Proposal] = []
     /// Documento aberto no Estúdio.
     @Published public var openDoc: String?
+    /// Pasta ou projeto aberto como coleção, quando não há documento aberto.
+    @Published public var openFolder: String?
+    @Published public var collectionLens: CollectionLens = .list
     @Published public var paletteOpen = false
     @Published public var settingsOpen = false
     @Published public var showProperties = false
@@ -107,6 +110,7 @@ public final class StudioModel: ObservableObject {
             message = "Não consegui preparar a pasta do Estúdio."
         }
         openDoc = nil
+        openFolder = nil
         reload()
     }
 
@@ -124,6 +128,7 @@ public final class StudioModel: ObservableObject {
     }
 
     public func open(_ id: String) {
+        if let openFolder, !id.hasPrefix(openFolder + "/") { self.openFolder = nil }
         openDoc = id
         section = .studio
         paletteOpen = false
@@ -147,6 +152,13 @@ public final class StudioModel: ObservableObject {
     // MARK: organizar notas e pastas
 
     /// Leva aberto, recentes e fixados para o caminho novo.
+    public func show(folder path: String) {
+        openDoc = nil
+        openFolder = path
+        section = .studio
+        expanded.insert(path)
+    }
+
     private func moved(_ old: String, _ new: String) {
         guard old != new else { return }
         if openDoc == old { openDoc = new }
@@ -207,6 +219,7 @@ public final class StudioModel: ObservableObject {
             let new = try vault.renameFolder(path, to: name)
             for id in docs.map(\.id) where id.hasPrefix(path + "/") { moved(id, new + id.dropFirst(path.count)) }
             expanded.insert(new)
+            if let open = openFolder, open == path || open.hasPrefix(path + "/") { openFolder = new + open.dropFirst(path.count) }
         }
     }
 
@@ -214,6 +227,7 @@ public final class StudioModel: ObservableObject {
         attempt("Não consegui excluir a pasta.") {
             if let open = openDoc, open.hasPrefix(path + "/") { openDoc = nil }
             try vault.removeFolder(path)
+            if let open = openFolder, open == path || open.hasPrefix(path + "/") { openFolder = nil }
             remember(recents.filter { !$0.hasPrefix(path + "/") })
             keepFavorites(favorites.filter { !$0.hasPrefix(path + "/") })
         }

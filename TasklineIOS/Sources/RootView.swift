@@ -31,7 +31,7 @@ struct RootView: View {
     private var main: some View {
         ZStack(alignment: .bottom) {
             VStack(spacing: 0) {
-                if !(studio.section == .studio && studio.openDoc != nil) { topBar }
+                if !(studio.section == .studio && (studio.openDoc != nil || studio.openFolder != nil)) { topBar }
                 content
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .contentShape(Rectangle())
@@ -147,7 +147,11 @@ private struct StudioScreen: View {
     @ObservedObject var studio: StudioModel
 
     private var path: Binding<[String]> {
-        Binding(get: { studio.openDoc.map { [$0] } ?? [] }, set: { studio.openDoc = $0.last })
+        Binding(get: { [studio.openFolder.map { "pasta:" + $0 }, studio.openDoc].compactMap { $0 } },
+                set: { values in
+                    studio.openFolder = values.first { $0.hasPrefix("pasta:") }.map { String($0.dropFirst(6)) }
+                    studio.openDoc = values.last { !$0.hasPrefix("pasta:") }
+                })
     }
 
     var body: some View {
@@ -173,7 +177,13 @@ private struct StudioScreen: View {
             .navigationTitle("Estúdio")
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: String.self) { id in
-                NoteView(studio: studio, host: model, id: id)
+                Group {
+                    if id.hasPrefix("pasta:") {
+                        CollectionView(studio: studio, host: model, folder: String(id.dropFirst(6)))
+                    } else {
+                        NoteView(studio: studio, host: model, id: id)
+                    }
+                }
                     .id(id)
                     .background(ScreenBackdrop())
                     .navigationBarTitleDisplayMode(.inline)
@@ -235,7 +245,7 @@ private struct FloatingBar: View {
         let active = studio.section == section
         return Button {
             // tocar de novo em Estúdio volta para as pastas
-            if section == .studio && active { studio.openDoc = nil }
+            if section == .studio && active { studio.openDoc = nil; studio.openFolder = nil }
             model.go(section)
         } label: {
             VStack(spacing: 2) {

@@ -256,4 +256,13 @@ final class LiveEditorTests: XCTestCase {
         XCTAssertEqual(back.list("n"), [])
         XCTAssertNil(PropertyNames.key(" : "))
     }
+
+    func testCollectionAndOnDemandBlocks() {
+        let a = StudioDoc(id: "projects/aelira/plano.md")
+        let b = StudioDoc(id: "projects/aelira/sub/nota.md")
+        let c = StudioDoc(id: "projects/aelira-2/outra.md")
+        XCTAssertEqual(StudioCollection.docs(in: "projects/aelira", [a, b, c]).map(\.id), [a.id, b.id])
+        let kinds = Markdown.blocks("Texto\n\n/tabela\n/board\n/tabelas").map(\.kind)
+        XCTAssertEqual(kinds, [.paragraph, .tasks(board: false), .tasks(board: true), .paragraph])
+    }
 }

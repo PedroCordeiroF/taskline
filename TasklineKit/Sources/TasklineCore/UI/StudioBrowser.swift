@@ -137,40 +137,64 @@ public struct FolderTree<Host: StudioHost>: View {
         else { studio.expanded.insert(path) }
     }
 
+    /// A seta abre e fecha; o nome mostra a pasta como coleção.
     private func header(_ folder: StudioFolder) -> some View {
         let path = folder.rawValue
         let open = studio.expanded.contains(path)
-        return Button { toggle(path) } label: {
-            HStack(spacing: 7) {
-                Image(systemName: open ? "chevron.down" : "chevron.right").font(.system(size: 9, weight: .bold)).frame(width: 10)
+        return HStack(spacing: 2) {
+            arrow(path) {
+                Image(systemName: open ? "chevron.down" : "chevron.right").font(.system(size: 9, weight: .bold))
                     .foregroundStyle(TLColor.faint)
-                Text(folder.title).font(.callout.weight(.semibold)).lineLimit(1)
-                Spacer(minLength: 4)
-                Text(folder.permission).font(.caption2).foregroundStyle(TLColor.faint).lineLimit(1)
             }
-            .padding(.vertical, rowPadding)
-            .padding(.horizontal, 6)
-            .contentShape(Rectangle())
+            Button { studio.show(folder: path) } label: {
+                HStack(spacing: 7) {
+                    Text(folder.title).font(.callout.weight(.semibold)).lineLimit(1)
+                    Spacer(minLength: 4)
+                    Text(folder.permission).font(.caption2).foregroundStyle(TLColor.faint).lineLimit(1)
+                }
+                .padding(.vertical, rowPadding)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
         }
-        .buttonStyle(.plain)
+        .padding(.horizontal, 2)
+        .background(selected(path))
         .contextMenu { folderMenu(path) }
         .accessibilityValue("\(studio.docs.filter { $0.folder == folder }.count) arquivos")
     }
 
     private func subfolder(_ path: String, indent: CGFloat) -> some View {
-        Button { toggle(path) } label: {
-            HStack(spacing: 6) {
+        HStack(spacing: 2) {
+            arrow(path) {
                 Image(systemName: studio.expanded.contains(path) ? "folder.fill" : "folder")
-                    .font(.caption).foregroundStyle(TLColor.accentText).frame(width: 16)
-                Text(leaf(path)).font(.callout.weight(.medium)).lineLimit(1)
-                Spacer(minLength: 0)
+                    .font(.caption).foregroundStyle(TLColor.accentText)
             }
-            .padding(.leading, 6 + 14 * indent)
-            .padding(.vertical, rowPadding)
-            .contentShape(Rectangle())
+            Button { studio.show(folder: path) } label: {
+                HStack(spacing: 6) {
+                    Text(leaf(path)).font(.callout.weight(.medium)).lineLimit(1)
+                    Spacer(minLength: 0)
+                }
+                .padding(.vertical, rowPadding)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.leading, 2 + 14 * indent)
+        .background(selected(path))
+        .contextMenu { folderMenu(path) }
+    }
+
+    private func arrow<Icon: View>(_ path: String, @ViewBuilder icon: () -> Icon) -> some View {
+        Button { toggle(path) } label: {
+            icon().frame(width: 22).padding(.vertical, rowPadding).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .contextMenu { folderMenu(path) }
+        .accessibilityLabel(studio.expanded.contains(path) ? "Fechar \(leaf(path))" : "Abrir \(leaf(path))")
+    }
+
+    private func selected(_ path: String) -> some View {
+        let on = studio.section == .studio && studio.openDoc == nil && studio.openFolder == path
+        return RoundedRectangle(cornerRadius: 8).fill(on ? TLColor.accentSoft : Color.clear)
     }
 
     @ViewBuilder private func folderMenu(_ path: String) -> some View {

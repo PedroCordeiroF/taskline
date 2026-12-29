@@ -339,4 +339,38 @@ struct TaskBoard<Host: StudioHost>: View {
         }
     }
 }
+
+/// Bloco `/tabela`: as tarefas ligadas à nota.
+struct TaskTable<Host: StudioHost>: View {
+    @ObservedObject var host: Host
+    let tasks: [TaskItem]
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(tasks) { task in
+                Button { host.showTask(task.id) } label: {
+                    HStack {
+                        Text(task.title).font(.callout).frame(maxWidth: .infinity, alignment: .leading).lineLimit(2)
+                        Text(status(task.status)).font(.caption).foregroundStyle(TLColor.muted)
+                    }
+                    .padding(.vertical, 8)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                if task.id != tasks.last?.id { Divider() }
+            }
+        }
+        .padding(.horizontal, 12)
+        .glass(12)
+    }
+
+    private func status(_ status: TaskStatus) -> String {
+        switch status {
+        case .todo: return "A fazer"
+        case .doing: return "Fazendo"
+        case .done: return "Feito"
+        case .canceled: return "Cancelada"
+        }
+    }
+}
 #endif

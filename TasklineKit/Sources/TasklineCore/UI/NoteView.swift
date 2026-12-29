@@ -1,16 +1,10 @@
 #if canImport(SwiftUI)
 import SwiftUI
 
-/// Lentes do mesmo conteúdo.
-public enum Lens: String, CaseIterable, Sendable {
-    case note = "Nota", table = "Tabela", board = "Board", graph = "Grafo"
-}
-
 public struct NoteView<Host: StudioHost>: View {
     @ObservedObject private var studio: StudioModel
     @ObservedObject private var host: Host
     private let trailing: CGFloat
-    @State private var lens = Lens.note
     /// Texto na tela (sem o "# Título" repetido do começo).
     @State private var draft = ""
     /// Último corpo conhecido no arquivo.
@@ -49,8 +43,7 @@ public struct NoteView<Host: StudioHost>: View {
                         ReviewView(studio: studio, proposal: proposal).id(proposal.id)
                     }
                     if doc.folder == .outputs { OutputActions(studio: studio, doc: doc) }
-                    PillSegments("Lente", selection: $lens, options: Lens.allCases) { $0.rawValue }
-                    lensBody(doc)
+                    writing(doc)
                     #if os(iOS)
                     if connections { ConnectionsList(studio: studio, host: host, id: doc.id) }
                     #endif
@@ -149,7 +142,9 @@ public struct NoteView<Host: StudioHost>: View {
                     .buttonStyle(AeliraButtonStyle())
                     .accessibilityLabel("Conexões")
                 Menu {
-                    Button(raw ? "Ver formatado" : "Ver Markdown cru") { raw.toggle(); lens = .note }
+                    Button(raw ? "Ver formatado" : "Ver Markdown cru") { raw.toggle() }
+                    Button("Inserir tabela de tarefas") { insert("/tabela") }
+                    Button("Inserir board de tarefas") { insert("/board") }
                     Button("Versões anteriores") { flush(); history = true }
                     Button("Enviar ao agente…") { flush(); sending = true }
                 } label: {
@@ -181,25 +176,11 @@ public struct NoteView<Host: StudioHost>: View {
         }
     }
 
-    @ViewBuilder private func lensBody(_ doc: StudioDoc) -> some View {
-        switch lens {
-        case .note:
-            writing(doc)
-        case .table:
-            DocTable(studio: studio, docs: studio.docs.filter { $0.folder == doc.folder })
-        case .board:
-            TaskBoard(host: host, tasks: boardTasks(doc))
-        case .graph:
-            GraphCanvas(studio: studio, host: host, focus: doc.id).frame(height: 420).glass()
-        }
-    }
-
-    private func boardTasks(_ doc: StudioDoc) -> [TaskItem] {
-        let refs = Set(Markdown.taskLinks(doc.body).map(\.slug))
-        let project = host.snapshot.projects.first { p in doc.project.map(StudioDoc.slug) == StudioDoc.slug(p.name) }
-        return host.snapshot.liveTasks.filter { task in
-            task.externalRef.map(refs.contains) == true || (project != nil && task.projectID == project?.id)
-        }
+    /// Bloco sob demanda no fim da nota.
+    private func insert(_ block: String) {
+        let end = draft.hasSuffix("\n\n") || draft.isEmpty ? "" : draft.hasSuffix("\n") ? "\n" : "\n\n"
+        draft += end + block + "\n"
+        flush()
     }
 
     /// Número, no arquivo, da linha que está no editor.
@@ -277,7 +258,7 @@ public struct MarkdownBody<Host: StudioHost>: View {
     private func isPreview(_ block: Markdown.Block) -> Bool {
         switch block.kind {
         case .code(let language): return language == "mermaid"
-        case .drawing, .table, .task: return true
+        case .drawing, .table, .task, .tasks: return true
         default: return false
         }
     }
@@ -347,6 +328,15 @@ public struct MarkdownBody<Host: StudioHost>: View {
                 .padding(12)
             }
             .glass(10)
+        case .tasks(let board):
+            let linked = StudioCollection.tasks(of: [doc], projects: host.snapshot.projects, tasks: host.snapshot.liveTasks)
+            if linked.isEmpty {
+                Text("Nenhuma tarefa ligada a esta nota ou ao projeto dela.").font(.callout).foregroundStyle(TLColor.muted)
+            } else if board {
+                TaskBoard(host: host, tasks: linked)
+            } else {
+                TaskTable(host: host, tasks: linked)
+            }
         case .divider:
             Divider()
         }
