@@ -56,7 +56,7 @@ struct DiffView: View {
             if shown.isEmpty { Text("Sem diferenças.").foregroundStyle(TLColor.muted) }
             ForEach(shown, id: \.self) { i in
                 let line = lines[i]
-                Text((line.kind == .added ? "+ " : line.kind == .removed ? "- " : "  ") + line.text)
+                Text((line.kind == .added ? "+ " : line.kind == .removed ? "- " : "  ") + Markdown.plain(line.text))
                     .font(.system(.caption, design: .monospaced))
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 6)
@@ -88,67 +88,6 @@ struct OutputActions: View {
         }
         .padding(14)
         .glass(14)
-    }
-}
-
-/// Propriedades do topo (frontmatter) em formulário limpo.
-struct PropertiesEditor: View {
-    @ObservedObject var studio: StudioModel
-    let doc: StudioDoc
-    @State private var kind = StudioKind.note
-    @State private var project = ""
-    @State private var scope = ""
-    @State private var tags = ""
-    @State private var rev = ""
-    @State private var review = ""
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            PillSegments("Tipo", selection: $kind, options: [StudioKind.note, .knowledge, .skill]) { $0.title }
-            field("Projeto", $project)
-            field("Vale em (global ou projetos)", $scope)
-            field("Tags", $tags)
-            if kind != .note {
-                field("Revisão", $rev)
-                field("Rever em (AAAA-MM-DD)", $review)
-            }
-            HStack {
-                Button("Salvar propriedades") { save() }.buttonStyle(AeliraButtonStyle(filled: true))
-                Text(doc.id).font(.caption).foregroundStyle(TLColor.faint).textSelection(.enabled)
-            }
-        }
-        .padding(12)
-        .glass(12)
-        .onAppear {
-            kind = doc.kind
-            project = doc.meta.text("project") ?? ""
-            scope = doc.meta.list("scope").joined(separator: ", ")
-            tags = doc.tags.joined(separator: ", ")
-            rev = doc.meta.text("rev") ?? ""
-            review = doc.meta.text("review") ?? ""
-        }
-    }
-
-    private func field(_ title: String, _ text: Binding<String>) -> some View {
-        HStack {
-            Text(title).font(.caption).foregroundStyle(TLColor.muted).frame(width: 130, alignment: .leading)
-            TextField(title, text: text).textFieldStyle(.roundedBorder)
-        }
-    }
-
-    private func save() {
-        guard var changed = studio.doc(doc.id) else { return }
-        func list(_ text: String) -> [String] {
-            text.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-        }
-        func set(_ key: String, _ value: Frontmatter.Value?) { changed.meta[key] = value }
-        set("type", .text(kind.rawValue))
-        set("project", project.isEmpty ? nil : .text(project))
-        set("scope", list(scope).isEmpty ? nil : .list(list(scope)))
-        set("tags", list(tags).isEmpty ? nil : .list(list(tags)))
-        set("rev", Int(rev).map { .text(String($0)) })
-        set("review", review.count == 10 ? .text(review) : nil)
-        studio.save(changed)
     }
 }
 

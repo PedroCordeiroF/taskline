@@ -59,6 +59,19 @@ struct RootView: View {
             Color.clear.sheet(isPresented: $studio.settingsOpen) { SettingsView(studio: studio) }
         }
         .background {
+            Color.clear.sheet(isPresented: $studio.onboardingOpen) {
+                OnboardingView(studio: studio, host: model, calendarStatus: model.calendarAccess.title,
+                               allowCalendar: { model.allowCalendar() }, close: { studio.onboardingOpen = false })
+                    .preferredColorScheme(model.theme.scheme)
+                    .interactiveDismissDisabled()
+            }
+        }
+        .onAppear {
+            if !model.showLogin, !UserDefaults.standard.bool(forKey: OnboardingView<AppModel>.doneKey) {
+                studio.onboardingOpen = true
+            }
+        }
+        .background {
             Color.clear.sheet(item: meetingShown) { detail in
                 MeetingDetailView(detail, join: { Links.web($0) }, copy: { Links.copy($0) },
                                   maps: { Links.maps($0) }, close: { model.openedMeeting = nil })
@@ -150,7 +163,7 @@ private struct StudioScreen: View {
                         Label("Todas as tarefas", systemImage: "checklist").frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .buttonStyle(AeliraButtonStyle())
-                    FolderTree(studio: studio)
+                    FolderTree(studio: studio, host: model)
                 }
                 .foregroundStyle(TLColor.text)
                 .padding(16)
@@ -199,7 +212,7 @@ private struct FloatingBar: View {
                 item(.map, "Grafo", "point.3.connected.trianglepath.dotted")
             }
             .padding(6)
-            .glass(30)
+            .glass(30, floating: true)
             Button { studio.paletteOpen = true } label: {
                 Image(systemName: "magnifyingglass")
                     .font(.title3.weight(.bold))

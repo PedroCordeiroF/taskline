@@ -133,6 +133,11 @@ public enum Markdown {
         return out
     }
 
+    /// A linha sem as marcas `=={a}…==` e `[[…]]`, para diff e prévias.
+    public static func plain(_ text: String) -> String {
+        segments(text).map(\.text).joined()
+    }
+
     /// Títulos citados com `[[...]]` (tarefas promovidas ficam de fora).
     public static func links(_ body: String) -> [String] {
         body.components(separatedBy: "\n").flatMap { segments($0).compactMap(\.link) }

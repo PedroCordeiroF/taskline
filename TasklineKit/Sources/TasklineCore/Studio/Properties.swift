@@ -1,0 +1,55 @@
+import Foundation
+
+/// Tipos das propriedades do cabeçalho `.md`, ao estilo Obsidian.
+public enum PropertyType: String, CaseIterable, Identifiable, Sendable {
+    case text = "Texto", list = "Lista", checkbox = "Caixa", date = "Data", number = "Número", link = "Link de nota"
+    public var id: String { rawValue }
+    public var symbol: String {
+        switch self {
+        case .text: return "text.alignleft"
+        case .list: return "tag"
+        case .checkbox: return "checkmark.square"
+        case .date: return "calendar"
+        case .number: return "number"
+        case .link: return "link"
+        }
+    }
+
+    public var emptyValue: Frontmatter.Value {
+        switch self {
+        case .list: return .list([])
+        case .checkbox: return .text("false")
+        case .number: return .text("0")
+        case .link: return .text("[[]]")
+        case .text, .date: return .text("")
+        }
+    }
+
+    public static func infer(key: String, value: Frontmatter.Value) -> PropertyType {
+        if ["tags", "scope", "uses"].contains(key) { return .list }
+        guard case .text(let text) = value else { return .list }
+        if text == "true" || text == "false" { return .checkbox }
+        if text.hasPrefix("[[") && text.hasSuffix("]]") { return .link }
+        if text.count == 10, text.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) != nil { return .date }
+        if Double(text) != nil { return .number }
+        return .text
+    }
+}
+
+public enum PropertyNames {
+    /// Nomes amigáveis; as chaves no arquivo continuam as mesmas.
+    public static func label(_ key: String) -> String {
+        ["type": "Tipo", "project": "Projeto", "status": "Status", "tags": "Tags", "scope": "Vale em",
+         "title": "Título", "created": "Criada em", "updated": "Atualizada em", "rev": "Revisão",
+         "review": "Rever em", "author": "Autor", "uses": "Usa"][key] ?? key
+    }
+    public static let types = [("note", "Nota"), ("knowledge", "Conhecimento"), ("skill", "Skill"), ("diary", "Diário")]
+    public static let statuses = ["Rascunho", "Em andamento", "Em revisão", "Concluído", "Arquivado"]
+
+    /// Chave nova, sem quebrar o cabeçalho.
+    public static func key(_ name: String) -> String? {
+        let clean = name.replacingOccurrences(of: ":", with: " ").replacingOccurrences(of: "\n", with: " ")
+            .trimmingCharacters(in: .whitespaces)
+        return clean.isEmpty || clean.hasPrefix("-") || clean.hasPrefix("#") ? nil : clean
+    }
+}

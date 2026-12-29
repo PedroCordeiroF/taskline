@@ -33,6 +33,14 @@ public enum Mutation: Codable, Sendable {
     /// Horário reservado para o hábito (`start` nulo tira da agenda). Não vira tarefa.
     case bookHabit(habit: UUID, date: Day, start: Date?, minutes: Int?)
 
+    public var isHabit: Bool {
+        switch self {
+        case .habitLog, .bookHabit: return true
+        case .insert(let table, _), .upsert(let table, _), .patch(let table, _, _), .delete(let table, _): return table == .habits
+        default: return false
+        }
+    }
+
     public var localTaskID: UUID? {
         switch self {
         case .decideProposal(_, _, _, let id): return id

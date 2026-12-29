@@ -170,11 +170,18 @@ final class AppModel: ObservableObject, StudioHost {
         saveCache()
         studio.mirror(snapshot.tasks)
         Notifications.schedule(snapshot)
-        guard client != nil else { return }
+        // banco sem a parte de Hábitos: eles ficam só no aparelho e não vão para a fila
+        var outgoing = mutations
+        if let habits = snapshot.habitData, habits.localOnly == true {
+            HabitLocalStore.save(habits)
+            outgoing = mutations.filter { !$0.isHabit }
+        }
+        guard client != nil, !outgoing.isEmpty else { return }
+        let queued = outgoing
         let previous = chain
         chain = Task {
             await previous?.value
-            for mutation in mutations { await engine.enqueue(mutation) }
+            for mutation in queued { await engine.enqueue(mutation) }
             await flush()
         }
     }
@@ -217,6 +224,7 @@ final class AppModel: ObservableObject, StudioHost {
         guard let client else { return }
         do {
             var fresh = try await client.load()
+            if fresh.habitData == nil { fresh.habitData = HabitLocalStore.load() }
             for mutation in await engine.pending { fresh.apply(mutation) }
             snapshot = fresh
             runHabitAutoComplete()

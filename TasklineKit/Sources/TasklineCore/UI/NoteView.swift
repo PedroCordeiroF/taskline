@@ -1,8 +1,5 @@
 #if canImport(SwiftUI)
 import SwiftUI
-#if os(macOS)
-import AppKit
-#endif
 
 /// Lentes do mesmo conteúdo.
 public enum Lens: String, CaseIterable, Sendable {
@@ -14,11 +11,18 @@ public struct NoteView<Host: StudioHost>: View {
     @ObservedObject private var host: Host
     private let trailing: CGFloat
     @State private var lens = Lens.note
-    @State private var editing = false
+    /// Texto na tela (sem o "# Título" repetido do começo).
     @State private var draft = ""
+    /// Último corpo conhecido no arquivo.
+    @State private var saved = ""
+    @State private var prefix = ""
+    @State private var title = ""
+    @State private var cursorLine: Int?
+    @State private var raw = false
     @State private var connections = false
     @State private var sending = false
     @State private var history = false
+    @FocusState private var titleFocused: Bool
     private let id: String
 
     public init(studio: StudioModel, host: Host, id: String, trailing: CGFloat = 0) {
@@ -59,6 +63,9 @@ public struct NoteView<Host: StudioHost>: View {
                 .padding(.bottom, 24)
                 #endif
             }
+            #if os(iOS)
+            .scrollDismissesKeyboard(.interactively)
+            #endif
             #if os(macOS)
             if connections {
                 ScrollView { ConnectionsList(studio: studio, host: host, id: doc.id).padding(12) }
@@ -72,34 +79,88 @@ public struct NoteView<Host: StudioHost>: View {
             SendSheet(studio: studio, subject: doc.id, title: doc.title, project: doc.project, linked: Markdown.links(doc.body))
         }
         .sheet(isPresented: $history) { HistorySheet(studio: studio, path: doc.id) }
-        .onDisappear { commit() }
+        .onAppear { load(doc) }
+        .onChange(of: doc.body) { _, body in
+            // mudou por fora (tarefa, versão antiga, proposta aceita)
+            if body != saved { load(doc) }
+        }
+        .onChange(of: doc.title) { _, value in title = value }
+        .task(id: draft) {
+            try? await Task.sleep(nanoseconds: 600_000_000)
+            if !Task.isCancelled { flush() }
+        }
+        .onDisappear {
+            flush()
+            commitTitle()
+        }
+    }
+
+    private func load(_ doc: StudioDoc) {
+        title = doc.title
+        saved = doc.body
+        let heading = "# \(doc.title)\n"
+        if doc.body.hasPrefix(heading) {
+            var rest = doc.body.dropFirst(heading.count)
+            var head = heading
+            while rest.first == "\n" { head.append("\n"); rest = rest.dropFirst() }
+            prefix = head
+            draft = String(rest)
+        } else {
+            prefix = ""
+            draft = doc.body
+        }
+    }
+
+    /// Salva sozinho no `.md`.
+    private func flush() {
+        guard var doc = studio.doc(id), !saved.isEmpty || !draft.isEmpty else { return }
+        let body = prefix + draft
+        guard body != saved else { return }
+        saved = body
+        doc.body = body
+        doc.meta["updated"] = .text(host.today.value)
+        studio.save(doc)
+    }
+
+    private func commitTitle() {
+        let wanted = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let doc = studio.doc(id), !wanted.isEmpty, wanted != doc.title else { return }
+        flush()
+        studio.rename(id, to: wanted)
     }
 
     private func header(_ doc: StudioDoc) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(doc.title).font(.largeTitle.weight(.heavy)).textSelection(.enabled)
-            HStack(spacing: 8) {
-                Button {
-                    if editing { commit() } else { draft = doc.body; lens = .note }
-                    editing.toggle()
-                } label: { Label(editing ? "Pronto" : "Editar", systemImage: editing ? "checkmark" : "pencil") }
-                    .buttonStyle(AeliraButtonStyle(filled: editing))
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                TextField("Título da nota", text: $title)
+                    .textFieldStyle(.plain)
+                    .font(.largeTitle.weight(.heavy))
+                    .focused($titleFocused)
+                    .onSubmit { commitTitle() }
+                    .onChange(of: titleFocused) { _, focused in if !focused { commitTitle() } }
+                    .accessibilityLabel("Título da nota")
                 Button { connections.toggle() } label: { Image(systemName: "point.3.connected.trianglepath.dotted") }
                     .buttonStyle(AeliraButtonStyle())
                     .accessibilityLabel("Conexões")
-                Button { history = true } label: { Image(systemName: "clock.arrow.circlepath") }
-                    .buttonStyle(AeliraButtonStyle())
-                    .accessibilityLabel("Versões anteriores")
-                Button { sending = true } label: { Image(systemName: "paperplane") }
-                    .buttonStyle(AeliraButtonStyle())
-                    .accessibilityLabel("Enviar ao agente")
+                Menu {
+                    Button(raw ? "Ver formatado" : "Ver Markdown cru") { raw.toggle(); lens = .note }
+                    Button("Versões anteriores") { flush(); history = true }
+                    Button("Enviar ao agente…") { flush(); sending = true }
+                } label: {
+                    Image(systemName: "ellipsis")
+                }
+                .menuStyle(.button)
+                .buttonStyle(AeliraButtonStyle())
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .accessibilityLabel("Mais opções da nota")
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 Button { studio.showProperties.toggle() } label: { chips(doc) }
                     .buttonStyle(.plain)
                     .accessibilityLabel(studio.showProperties ? "Fechar propriedades" : "Abrir propriedades")
             }
-            if studio.showProperties { PropertiesEditor(studio: studio, doc: doc).id(doc.id) }
+            if studio.showProperties { PropertiesEditor(studio: studio, doc: doc, flush: flush).id(doc.id) }
         }
     }
 
@@ -117,11 +178,7 @@ public struct NoteView<Host: StudioHost>: View {
     @ViewBuilder private func lensBody(_ doc: StudioDoc) -> some View {
         switch lens {
         case .note:
-            if editing {
-                editor
-            } else {
-                MarkdownBody(studio: studio, host: host, doc: doc)
-            }
+            writing(doc)
         case .table:
             DocTable(studio: studio, docs: studio.docs.filter { $0.folder == doc.folder })
         case .board:
@@ -139,50 +196,54 @@ public struct NoteView<Host: StudioHost>: View {
         }
     }
 
-    private var editor: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            #if os(macOS)
-            HStack(spacing: 6) {
-                Text("Marca-texto:").font(.caption).foregroundStyle(TLColor.muted)
-                ForEach(Highlight.allCases, id: \.self) { kind in
-                    Button(kind.title) { wrapSelection(kind) }
-                        .buttonStyle(.plain)
-                        .font(.caption.weight(.semibold))
-                        .padding(.horizontal, 8).padding(.vertical, 4)
-                        .background(TLColor.highlight(kind), in: Capsule())
-                }
-                Button("") { wrapSelection(.focus) }
-                    .keyboardShortcut("h", modifiers: [.command, .shift])
-                    .opacity(0)
-                    .frame(width: 0)
-                    .accessibilityHidden(true)
-            }
-            #endif
+    /// Número, no arquivo, da linha que está no editor.
+    private func bodyLine(_ line: Int) -> Int { line + prefix.filter { $0 == "\n" }.count }
+
+    @ViewBuilder private func writing(_ doc: StudioDoc) -> some View {
+        if raw {
             TextEditor(text: $draft)
                 .font(.system(.body, design: .monospaced))
                 .scrollContentBackground(.hidden)
                 .padding(10)
                 .frame(minHeight: 420)
                 .glass(12)
+        } else {
+            promoteBar
+            LiveEditor(text: $draft, actions: LiveEditorActions(
+                link: { name in
+                    flush()
+                    if let target = studio.doc(titled: name) { studio.open(target.id) }
+                },
+                box: { line in toggle(line) },
+                cursor: { line in if cursorLine != line { DispatchQueue.main.async { cursorLine = line } } }))
+            if draft.isEmpty {
+                Text("Escreva aqui. Use # para título, - para lista e - [ ] para itens.")
+                    .font(.callout).foregroundStyle(TLColor.faint)
+            }
+            MarkdownBody(studio: studio, host: host, doc: doc, previewsOnly: true)
         }
     }
 
-    #if os(macOS)
-    /// Envolve o trecho selecionado no editor com o marca-texto.
-    private func wrapSelection(_ kind: Highlight) {
-        guard let view = NSApp.keyWindow?.firstResponder as? NSTextView else { return }
-        let range = view.selectedRange()
-        guard range.length > 0 else { return }
-        let text = (view.string as NSString).substring(with: range)
-        view.insertText("=={\(kind.rawValue)}\(text)==", replacementRange: range)
+    /// Aparece quando o cursor está num item que ainda não é tarefa.
+    @ViewBuilder private var promoteBar: some View {
+        if let line = cursorLine, let block = Markdown.blocks(prefix + draft).first(where: { $0.id == bodyLine(line) }),
+           case .check = block.kind, !block.text.isEmpty {
+            HStack {
+                Spacer()
+                Button {
+                    flush()
+                    if let doc = studio.doc(id) { studio.promote(doc, line: block.id, host: host) }
+                } label: { Label("Virar tarefa", systemImage: "arrow.up.forward.square") }
+                    .buttonStyle(AeliraButtonStyle())
+            }
+        }
     }
-    #endif
 
-    private func commit() {
-        guard editing, var doc = studio.doc(id), doc.body != draft else { return }
-        doc.body = draft
-        doc.meta["updated"] = .text(host.today.value)
-        studio.save(doc)
+    private func toggle(_ line: Int) {
+        flush()
+        guard let doc = studio.doc(id),
+              let block = Markdown.blocks(doc.body).first(where: { $0.id == bodyLine(line) }) else { return }
+        studio.toggle(doc, block: block, host: host)
     }
 }
 
@@ -191,16 +252,27 @@ public struct MarkdownBody<Host: StudioHost>: View {
     @ObservedObject private var studio: StudioModel
     @ObservedObject private var host: Host
     private let doc: StudioDoc
+    private let previewsOnly: Bool
 
-    public init(studio: StudioModel, host: Host, doc: StudioDoc) {
+    /// `previewsOnly`: só o que o editor não desenha (diagrama, desenho, tabela e tarefas ligadas).
+    public init(studio: StudioModel, host: Host, doc: StudioDoc, previewsOnly: Bool = false) {
         self.studio = studio
         self.host = host
         self.doc = doc
+        self.previewsOnly = previewsOnly
     }
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            ForEach(Markdown.blocks(doc.body)) { view($0) }
+            ForEach(Markdown.blocks(doc.body).filter { !previewsOnly || isPreview($0) }) { view($0) }
+        }
+    }
+
+    private func isPreview(_ block: Markdown.Block) -> Bool {
+        switch block.kind {
+        case .code(let language): return language == "mermaid"
+        case .drawing, .table, .task: return true
+        default: return false
         }
     }
 

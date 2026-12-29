@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import TasklineCore
 
@@ -5,7 +6,6 @@ struct RootView: View {
     @EnvironmentObject private var model: AppModel
     @ObservedObject var studio: StudioModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.openSettings) private var openSettings
     @AppStorage("sidebarCollapsed") private var collapsed = false
 
     var body: some View {
@@ -31,6 +31,7 @@ struct RootView: View {
         HStack(spacing: 0) {
             Sidebar(studio: studio, collapsed: $collapsed)
             VStack(spacing: 0) {
+                topBar
                 banner
                 screen.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
@@ -45,21 +46,93 @@ struct RootView: View {
         .overlay { detailOverlay }
         .overlay { captureOverlay }
         .overlay { paletteOverlay }
+        .overlay { settingsOverlay }
+        .overlay { onboardingOverlay }
         .overlay(alignment: .bottom) { toast }
+        // a janela não tem faixa de título: o conteúdo sobe até o topo
+        .ignoresSafeArea(.container, edges: .top)
+        .background(MergedTitlebar())
+        .onAppear {
+            if !UserDefaults.standard.bool(forKey: OnboardingView<AppModel>.doneKey) { studio.onboardingOpen = true }
+        }
         .sheet(item: meetingShown) { detail in
             MeetingDetailView(detail, join: { Open.web($0) }, copy: { Open.copy($0) },
                               maps: { Open.maps($0) }, close: { model.openedMeeting = nil })
         }
         .onChange(of: studio.settingsOpen) { _, open in
-            if open {
-                openSettings()
-                studio.settingsOpen = false
-            }
+            // o texto que estava em edição deixa de receber as teclas
+            if open { NSApp.keyWindow?.makeFirstResponder(nil) }
         }
         .onChange(of: studio.message) { _, text in
             if !text.isEmpty {
                 model.toast = Toast(text: text)
                 studio.message = ""
+            }
+        }
+    }
+
+    /// Título da tela e a busca, no lugar da barra de título do sistema.
+    private var topBar: some View {
+        HStack {
+            Text(screenTitle).font(.system(size: 13, weight: .bold)).lineLimit(1)
+            Spacer()
+            Button { studio.paletteOpen = true } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass")
+                    Text("Buscar")
+                    Keycap("⌘K")
+                }
+                .font(.system(size: 12, weight: .medium))
+                .padding(.leading, 10)
+                .padding(.trailing, 4)
+                .padding(.vertical, 3)
+                .background(TLColor.card, in: RoundedRectangle(cornerRadius: 9))
+                .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(TLColor.line))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Buscar ou agir")
+        }
+        .foregroundStyle(TLColor.text)
+        .padding(.horizontal, 16)
+        .frame(height: 48)
+        .overlay(alignment: .bottom) { Rectangle().fill(TLColor.line).frame(height: 1) }
+    }
+
+    private var screenTitle: String {
+        if studio.section == .studio, let id = studio.openDoc {
+            return studio.docs.first { $0.id == id }?.title ?? AeliraSection.studio.title
+        }
+        return studio.section.title
+    }
+
+    @ViewBuilder private var settingsOverlay: some View {
+        if studio.settingsOpen {
+            GeometryReader { geo in
+                ZStack {
+                    Color.black.opacity(0.4).onTapGesture { studio.settingsOpen = false }
+                    SettingsView(studio: studio)
+                        .frame(width: max(min(760, geo.size.width - 48), 320),
+                               height: max(min(660, geo.size.height - 48), 320))
+                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(TLColor.edge))
+                        .shadow(color: .black.opacity(0.3), radius: 24, y: 10)
+                }
+                .frame(width: geo.size.width, height: geo.size.height)
+            }
+        }
+    }
+
+    @ViewBuilder private var onboardingOverlay: some View {
+        if studio.onboardingOpen {
+            ZStack {
+                Color.black.opacity(0.45)
+                OnboardingView(studio: studio, host: model, calendarStatus: model.calendarAccess.title,
+                               allowCalendar: { model.allowCalendar() }, close: { studio.onboardingOpen = false })
+                    .frame(width: 560, height: 520)
+                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(TLColor.edge))
+                    .shadow(color: .black.opacity(0.3), radius: 24, y: 10)
             }
         }
     }
@@ -189,79 +262,147 @@ struct RootView: View {
     }
 }
 
-/// Barra lateral: destinos, pastas com permissão e atalhos. `⌘\\` recolhe.
+/// Barra lateral: destinos, pastas com permissão e Configurações. `⌘\\` recolhe.
 struct Sidebar: View {
     @EnvironmentObject private var model: AppModel
     @ObservedObject var studio: StudioModel
     @Binding var collapsed: Bool
+    @Environment(\.accessibilityReduceTransparency) private var reduce
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            item("Buscar ou agir", "magnifyingglass", hint: "⌘K", active: false) { studio.paletteOpen = true }
-            ForEach([AeliraSection.home, .agenda, .tasks, .map]) { section in
-                item(section.title, section.symbol,
-                     badge: section == .home ? model.snapshot.pendingProposals.count + studio.proposals.count : 0,
-                     active: studio.section == section) { model.go(section) }
-            }
+        VStack(alignment: .leading, spacing: 2) {
+            header
+            item(.home, badge: model.snapshot.pendingProposals.count + studio.proposals.count)
+            item(.agenda)
+            item(.tasks, badge: model.snapshot.liveTasks.filter(\.isOpen).count)
+            item(.map)
             if collapsed {
-                item("Estúdio", "folder", active: studio.section == .studio) { model.go(.studio) }
+                row("Estúdio", "folder", active: studio.section == .studio) { model.go(.studio) }
                 Spacer()
             } else {
-                Divider().padding(.vertical, 6)
-                HStack {
-                    Text("Estúdio").font(.caption.weight(.bold)).foregroundStyle(TLColor.muted)
-                    Spacer()
-                    NewDocMenu(studio: studio, host: model)
-                        .menuStyle(.borderlessButton)
-                        .font(.caption)
-                }
-                .padding(.horizontal, 8)
                 ScrollView {
-                    FolderTree(studio: studio).padding(.horizontal, 4)
+                    FolderTree(studio: studio, host: model).padding(.top, 10)
                 }
             }
-            UpdateBadge()
-            item("Nova tarefa", "plus.circle.fill", hint: "N", active: false) { model.openCapture(.plus) }
-            item("Claro ↔ Escuro", "circle.lefthalf.filled", hint: "⌘⇧L", active: false) { model.toggleScheme() }
-            item("Configurações", "gearshape", hint: "⌘,", active: false) { studio.settingsOpen = true }
-            item(collapsed ? "Abrir barra" : "Recolher", "sidebar.left", hint: "⌘\\", active: false) { collapsed.toggle() }
+            UpdateBadge(studio: studio)
+            footer
         }
         .foregroundStyle(TLColor.text)
-        .padding(.top, 40)
-        .padding(.bottom, 12)
-        .padding(.horizontal, 8)
+        .padding(.top, 44)
+        .padding(.bottom, 10)
+        .padding(.horizontal, 10)
         .frame(width: collapsed ? TLLayout.dockWidth : 240)
-        .background(TLColor.dock.opacity(Appearance.surface == .glass ? 0.7 : 1))
+        .background {
+            if Appearance.surface == .glass, !reduce {
+                ZStack {
+                    BehindWindowGlass()
+                    TLColor.dock.opacity(0.3)
+                }
+            } else {
+                TLColor.dock
+            }
+        }
         .overlay(alignment: .trailing) { Rectangle().fill(TLColor.line).frame(width: 1) }
     }
 
-    private func item(_ title: String, _ icon: String, hint: String = "", badge: Int = 0, active: Bool,
-                      action: @escaping () -> Void) -> some View {
+    @ViewBuilder private var header: some View {
+        HStack(spacing: 8) {
+            Text("a").font(.system(size: 13, weight: .heavy)).foregroundStyle(TLColor.onAccent)
+                .frame(width: 22, height: 22)
+                .background(TLColor.accent, in: RoundedRectangle(cornerRadius: 6))
+            if !collapsed {
+                Text("Estúdio").font(.system(size: 14, weight: .heavy))
+                Spacer()
+                NewDocMenu(studio: studio, host: model)
+                    .menuStyle(.borderlessButton)
+                    .labelStyle(.iconOnly)
+                    .menuIndicator(.hidden)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: collapsed ? .center : .leading)
+        .padding(.horizontal, collapsed ? 0 : 6)
+        .padding(.bottom, 8)
+    }
+
+    @ViewBuilder private var footer: some View {
+        Rectangle().fill(TLColor.line).frame(height: 1).padding(.vertical, 4)
+        row("Configurações", "gearshape", hint: "⌘,", active: studio.settingsOpen) { studio.settingsOpen = true }
+        let tools = Group {
+            small("Nova tarefa (N)", "plus.circle") { model.openCapture(.plus) }
+            small("Claro ↔ Escuro (⌘⇧L)", "circle.lefthalf.filled") { model.toggleScheme() }
+            small(collapsed ? "Abrir barra (⌘\\)" : "Recolher (⌘\\)", "sidebar.left") { collapsed.toggle() }
+        }
+        if collapsed {
+            VStack(spacing: 2) { tools }.frame(maxWidth: .infinity)
+        } else {
+            HStack(spacing: 2) { tools }
+        }
+    }
+
+    private func small(_ title: String, _ icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon).font(.system(size: 14)).foregroundStyle(TLColor.muted)
+                .frame(width: 34, height: 28)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(title)
+        .accessibilityLabel(title)
+    }
+
+    private func item(_ section: AeliraSection, badge: Int = 0) -> some View {
+        row(section.title, section.symbol, badge: badge, active: studio.section == section) { model.go(section) }
+    }
+
+    private func row(_ title: String, _ icon: String, hint: String = "", badge: Int = 0, active: Bool,
+                     action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 10) {
-                Image(systemName: icon).font(.system(size: 15)).frame(width: 22)
+                Image(systemName: icon).font(.system(size: 14)).frame(width: 20)
+                    .foregroundStyle(active ? TLColor.accentText : TLColor.muted)
                 if !collapsed {
-                    Text(title).font(.system(size: 13, weight: .semibold))
+                    Text(title).font(.system(size: 13, weight: active ? .bold : .medium)).lineLimit(1)
                     Spacer(minLength: 0)
-                    if badge > 0 { badgeView(badge) } else { Text(hint).font(.caption2).foregroundStyle(TLColor.faint) }
+                    if badge > 0 { Text("\(badge)").font(.caption2.weight(.semibold)).foregroundStyle(TLColor.muted) }
+                    if !hint.isEmpty { Keycap(hint) }
                 }
             }
-            .foregroundStyle(active ? TLColor.text : TLColor.muted)
             .padding(.horizontal, 8)
             .frame(maxWidth: .infinity, minHeight: 30, alignment: collapsed ? .center : .leading)
-            .background(active ? TLColor.accentSoft : Color.clear, in: RoundedRectangle(cornerRadius: 9))
-            .overlay(alignment: .topTrailing) { if collapsed, badge > 0 { badgeView(badge) } }
+            .background(active ? TLColor.accentSoft : Color.clear, in: RoundedRectangle(cornerRadius: 8))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .help(hint.isEmpty ? title : "\(title) (\(hint))")
     }
+}
 
-    private func badgeView(_ count: Int) -> some View {
-        Text("\(count)")
-            .font(.system(size: 9, weight: .bold))
-            .foregroundStyle(TLColor.ink)
-            .padding(4)
-            .background(TLColor.butter, in: Circle())
+/// O vidro do macOS: desfoca o que está atrás da janela.
+private struct BehindWindowGlass: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = .sidebar
+        view.blendingMode = .behindWindow
+        view.state = .active
+        return view
     }
+
+    func updateNSView(_ view: NSVisualEffectView, context: Context) {}
+}
+
+/// Funde a barra de título com o conteúdo, sem a faixa cinza no topo.
+private struct MergedTitlebar: NSViewRepresentable {
+    final class Probe: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard let window else { return }
+            window.titlebarAppearsTransparent = true
+            window.titleVisibility = .hidden
+            window.titlebarSeparatorStyle = .none
+            window.styleMask.insert(.fullSizeContentView)
+        }
+    }
+
+    func makeNSView(context: Context) -> Probe { Probe() }
+    func updateNSView(_ view: Probe, context: Context) {}
 }

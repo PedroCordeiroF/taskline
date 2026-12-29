@@ -27,15 +27,23 @@ struct TasklineApp: App {
                 Button("Nova tarefa") { model.openCapture(.center) }
                     .keyboardShortcut("n", modifiers: .command)
             }
+            CommandGroup(replacing: .appSettings) { SettingsCommand(studio: model.studio) }
             AeliraCommands(model: model, studio: model.studio)
         }
+    }
+}
 
-        Settings {
-            SettingsView(studio: model.studio)
-                .environmentObject(model)
-                .environmentObject(updater)
-                .preferredColorScheme(model.theme.scheme)
+/// ⌘, abre as Configurações dentro da janela principal.
+struct SettingsCommand: View {
+    let studio: StudioModel
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button("Configurações…") {
+            openWindow(id: "main")
+            studio.settingsOpen = true
         }
+        .keyboardShortcut(",", modifiers: .command)
     }
 }
 
@@ -71,7 +79,7 @@ struct AeliraCommands: Commands {
         CommandMenu("Aparência") {
             Button("Claro ↔ Escuro") { model.toggleScheme() }.keyboardShortcut("l", modifiers: [.command, .shift])
             Button("Temas…") {
-                UserDefaults.standard.set("aparencia", forKey: "settingsTab")
+                studio.settingsTab = "aparencia"
                 studio.settingsOpen = true
             }
             .keyboardShortcut("t", modifiers: [.command, .shift])

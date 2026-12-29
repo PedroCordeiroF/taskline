@@ -21,34 +21,56 @@ public struct HomeView<Host: StudioHost>: View {
         waiting.count + blocked.count + drafts.count + studio.proposals.count + host.snapshot.pendingProposals.count
     }
 
+    @State private var width: CGFloat = 0
+
     public var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 14) {
                 header
-                summary
                 if host.habitData != nil {
                     HabitStrip(host: host) { studio.section = .agenda; studio.agendaTab = .habits }
                 }
-                attentionCard
-                projects
-                recent
-                briefing
+                actions
+                favorites
+                if width >= 720 {
+                    HStack(alignment: .top, spacing: 14) {
+                        VStack(spacing: 14) { attentionCard; projects; briefing }
+                            .frame(maxWidth: .infinity)
+                        VStack(spacing: 14) { day; recent }
+                            .frame(width: min(360, width * 0.4))
+                    }
+                } else {
+                    attentionCard
+                    day
+                    projects
+                    recent
+                    briefing
+                }
             }
-            .frame(maxWidth: 860)
+            .frame(maxWidth: 980)
+            .background(GeometryReader { geo in
+                Color.clear
+                    .onAppear { width = geo.size.width }
+                    .onChange(of: geo.size.width) { _, new in width = new }
+            })
             .padding(20)
             .padding(.trailing, trailing)
             .frame(maxWidth: .infinity)
         }
     }
 
+    private var agenda: [AgendaItem] { host.display.agenda(on: host.today) }
+
+    private var freeText: String {
+        let free = IntervalUnion.minutes(IntervalUnion.free(agenda, in: Planner.workday(host.today)))
+        return "\(free / 60)h\(String(format: "%02d", free % 60)) livres"
+    }
+
     private var header: some View {
-        HStack(alignment: .firstTextBaseline) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Início").font(.largeTitle.weight(.heavy))
-                Text(longDate).font(.callout).foregroundStyle(TLColor.muted)
-            }
-            Spacer()
-            Button("Diário de hoje") { studio.daily(host: host) }.buttonStyle(AeliraButtonStyle())
+        VStack(alignment: .leading, spacing: 3) {
+            Text(longDate).font(.largeTitle.weight(.heavy)).lineLimit(2).minimumScaleFactor(0.7)
+            Text("\(attention == 1 ? "1 item pede" : "\(attention) itens pedem") você · \(freeText) · \(tasks.count) tarefas abertas")
+                .font(.callout).foregroundStyle(TLColor.muted)
         }
         .foregroundStyle(TLColor.text)
     }
@@ -62,22 +84,58 @@ public struct HomeView<Host: StudioHost>: View {
         return text.prefix(1).uppercased() + text.dropFirst()
     }
 
-    private var summary: some View {
-        let agenda = host.display.agenda(on: host.today)
-        let meetings = agenda.filter { $0.kind == .meeting }.count
-        let free = IntervalUnion.minutes(IntervalUnion.free(agenda, in: Planner.workday(host.today)))
-        let next = agenda.first { $0.end > host.now }
-        return Card("Seu dia") {
-            Text("\(meetings) reuniões · \(tasks.count) tarefas abertas · \(free / 60)h\(String(format: "%02d", free % 60)) livres")
-            if let next {
-                Text("A seguir: \(host.habitTime(next.start)) · \(next.title)").font(.title3.weight(.semibold))
-            } else {
-                Text("Nada mais marcado para hoje.").foregroundStyle(TLColor.muted)
+    private var actions: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 18) {
+                action("Nova nota", "doc.text") { studio.newNote(today: host.today) }
+                action("Nova tarefa", "plus") { host.startNewTask() }
+                action("Diário de hoje", "sun.max") { studio.daily(host: host) }
+                action("Mapa Geral", "point.3.connected.trianglepath.dotted") { studio.section = .map }
+                action("Buscar", "magnifyingglass") { studio.paletteOpen = true }
+            }
+            .padding(.vertical, 4)
+        }
+    }
+
+    private func action(_ title: String, _ symbol: String, perform: @escaping () -> Void) -> some View {
+        Button(action: perform) {
+            Label(title, systemImage: symbol).font(.callout.weight(.medium)).foregroundStyle(TLColor.text)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// Notas fixadas pelo menu "Fixar no Início".
+    @ViewBuilder private var favorites: some View {
+        let notes = studio.docs.filter { studio.favorites.contains($0.id) }
+        if !notes.isEmpty {
+            Card("Fixados", count: notes.count) {
+                ForEach(notes) { doc in
+                    row(doc.title, doc.folder.title, symbol: "pin", color: TLColor.accentText) { studio.open(doc.id) }
+                        .contextMenu { Button("Tirar do Início") { studio.toggleFavorite(doc.id) } }
+                }
+            }
+        }
+    }
+
+    private var day: some View {
+        let items = agenda.sorted { $0.start < $1.start }
+        return Card("Hoje") {
+            if items.isEmpty { Text("Nada marcado para hoje.").foregroundStyle(TLColor.muted) }
+            ForEach(items.indices, id: \.self) { i in
+                let past = items[i].end <= host.now
+                HStack(spacing: 10) {
+                    Text(host.habitTime(items[i].start)).font(.caption.monospacedDigit()).foregroundStyle(TLColor.muted)
+                    Capsule().fill(TLColor.accent).frame(width: 3, height: 18)
+                    Text(items[i].title).font(.callout.weight(.semibold)).lineLimit(1).strikethrough(past)
+                        .foregroundStyle(past ? TLColor.muted : TLColor.text)
+                    Spacer(minLength: 0)
+                }
             }
             if let text = host.snapshot.briefing(host.today)?.payload.summary {
                 Text(text).font(.callout).foregroundStyle(TLColor.muted)
             }
-            Button("Abrir agenda") { studio.section = .agenda }.buttonStyle(AeliraButtonStyle(filled: true))
+            Button("Abrir agenda") { studio.section = .agenda }.buttonStyle(AeliraButtonStyle())
         }
     }
 

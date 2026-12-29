@@ -22,35 +22,36 @@ public struct AmbientBackground: View {
     }
 
     private func glow(_ color: Color, at point: UnitPoint, size: CGSize) -> some View {
-        RadialGradient(colors: [color.opacity(0.55), color.opacity(0)], center: point,
+        RadialGradient(colors: [color.opacity(0.22), color.opacity(0)], center: point,
                        startRadius: 0, endRadius: max(size.width, size.height) * 0.75)
     }
 }
 
+/// Cartão: superfície firme com borda fina. O vidro de verdade fica só no que flutua (`floating`).
 private struct Glass: ViewModifier {
     let radius: CGFloat
+    let floating: Bool
     @Environment(\.accessibilityReduceTransparency) private var reduce
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        if Appearance.surface == .glass, !reduce {
+        if floating, Appearance.surface == .glass, !reduce {
             content
-                .background(TLColor.card.opacity(0.55), in: shape)
+                .background(TLColor.card.opacity(0.35), in: shape)
                 .background(.ultraThinMaterial, in: shape)
-                // borda especular: clara em cima, some embaixo
-                .overlay(shape.strokeBorder(LinearGradient(colors: [Color.white.opacity(0.28), Color.white.opacity(0.04)],
-                                                           startPoint: .top, endPoint: .bottom)).allowsHitTesting(false))
-                .overlay(shape.strokeBorder(TLColor.line).allowsHitTesting(false))
+                .overlay(shape.strokeBorder(TLColor.edge).allowsHitTesting(false))
         } else {
             content
-                .background(TLColor.card, in: shape)
+                .background(shape.fill(TLColor.card).shadow(color: Color.black.opacity(0.07), radius: 6, y: 2))
                 .overlay(shape.strokeBorder(TLColor.line).allowsHitTesting(false))
         }
     }
 }
 
 extension View {
-    public func glass(_ radius: CGFloat = 18) -> some View { modifier(Glass(radius: radius)) }
+    public func glass(_ radius: CGFloat = 18, floating: Bool = false) -> some View {
+        modifier(Glass(radius: radius, floating: floating))
+    }
 }
 
 public struct Chip: View {
@@ -96,7 +97,7 @@ public struct AeliraButtonStyle: ButtonStyle {
     }
 }
 
-/// Título de seção com conteúdo num cartão de vidro.
+/// Título de seção com conteúdo num cartão.
 public struct Card<Content: View>: View {
     private let title: String
     private let count: Int?

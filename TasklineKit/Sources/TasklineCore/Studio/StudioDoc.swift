@@ -155,7 +155,7 @@ public enum StudioFolder: String, CaseIterable, Identifiable, Sendable {
         case .mine: return "Minha área"
         case .projects: return "Projetos"
         case .skills: return "Skills e base"
-        case .outputs: return "Agentes (Outputs)"
+        case .outputs: return "Outputs IA"
         case .templates: return "Modelos"
         }
     }
@@ -209,6 +209,8 @@ public struct StudioDoc: Identifiable, Equatable, Sendable {
     public var folder: StudioFolder {
         StudioFolder(rawValue: String(id.split(separator: "/").first ?? "")) ?? .mine
     }
+    /// Caminho da pasta onde o arquivo está.
+    public var directory: String { id.split(separator: "/").dropLast().joined(separator: "/") }
     /// Subpasta dentro da pasta principal (o nome do projeto, da skill...).
     public var group: String? {
         let parts = id.split(separator: "/")

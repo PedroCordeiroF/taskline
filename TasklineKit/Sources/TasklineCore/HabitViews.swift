@@ -566,6 +566,11 @@ public struct HabitsBoard<Host: HabitHost & ObservableObject>: View {
                     }
                     .buttonStyle(.plain)
                 }
+                if data.localOnly == true {
+                    Label("Guardados só neste aparelho: o seu banco ainda não tem a parte de Hábitos (migração 002).",
+                          systemImage: "internaldrive")
+                        .font(.system(size: 12)).foregroundStyle(TLColor.warn)
+                }
                 if data.active.isEmpty {
                     Text("Nenhum hábito ainda. Crie o primeiro: ele volta sozinho e nunca vira atraso.")
                         .font(.system(size: 13)).foregroundStyle(TLColor.muted)
@@ -580,6 +585,11 @@ public struct HabitsBoard<Host: HabitHost & ObservableObject>: View {
             }
             .foregroundStyle(TLColor.text)
             .habitSheet(host: host, route: $route)
+        } else {
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text("Carregando os hábitos…").font(.system(size: 13)).foregroundStyle(TLColor.muted)
+            }
         }
     }
 

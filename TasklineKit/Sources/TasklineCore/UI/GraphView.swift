@@ -236,11 +236,19 @@ public struct MapView<Host: StudioHost>: View {
         .foregroundStyle(TLColor.text)
         .padding(16)
         .padding(.trailing, trailing)
+        .onAppear { applyRequestedProject() }
+        .onChange(of: studio.mapProject) { _, _ in applyRequestedProject() }
         .sheet(isPresented: $sending) {
             if let id = studio.graphSelection, let subject = subject(id) {
                 SendSheet(studio: studio, subject: id, title: subject.title, project: subject.project, linked: subject.linked)
             }
         }
+    }
+
+    private func applyRequestedProject() {
+        guard let wanted = studio.mapProject else { return }
+        project = host.snapshot.projects.first { StudioDoc.slug($0.name) == StudioDoc.slug(wanted) }?.name ?? wanted
+        studio.mapProject = nil
     }
 
     private var canvas: some View {
@@ -263,7 +271,12 @@ public struct MapView<Host: StudioHost>: View {
                 PillToggle("Camadas", isOn: $layered)
                 Button("Reorganizar") { studio.pinned = []; reorganize += 1 }.buttonStyle(AeliraButtonStyle())
             }
+            .padding(.vertical, 2)
+            .padding(.trailing, 36)
         }
+        // o que passa da borda esmaece, em vez de parecer cortado
+        .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.9),
+                                     .init(color: .clear, location: 1)], startPoint: .leading, endPoint: .trailing))
     }
 
     private func subject(_ id: String) -> (title: String, project: String?, linked: [String])? {

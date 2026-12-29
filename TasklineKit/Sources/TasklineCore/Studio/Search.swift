@@ -15,6 +15,8 @@ public struct PaletteItem: Identifiable, Equatable, Sendable {
     public var detail: String
     public var symbol: String
     public var action: Action
+    /// Título do grupo na lista.
+    public var section: String = ""
     /// Só notas e rascunhos têm espiada (Tab ou →).
     public var canPeek: Bool {
         if case .open = action { return true }
@@ -42,7 +44,8 @@ public enum Palette {
         text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "pt_BR")).lowercased()
     }
 
-    public static func results(_ query: String, docs: [StudioDoc], tasks: [TaskItem], projects: [Project], limit: Int = 30) -> [PaletteItem] {
+    public static func results(_ query: String, docs: [StudioDoc], tasks: [TaskItem], projects: [Project],
+                               recents: [String] = [], limit: Int = 30) -> [PaletteItem] {
         var text = query.trimmingCharacters(in: .whitespaces)
         var prefix: Character?
         if let first = text.first, prefixes.contains(where: { $0.0 == first }) {
@@ -82,20 +85,56 @@ public enum Palette {
                 PaletteItem(id: "theme:" + $0.id, title: $0.name, detail: $0.subtitle, symbol: "paintpalette", action: .theme($0.id))
             }
         default:
-            if words.isEmpty { return docs.filter { $0.folder != .templates }.prefix(6).map(docItem) }
+            if words.isEmpty { return start(docs: docs, tasks: tasks, recents: recents) }
             if text.hasPrefix("#") { return [] }
-            out = docs.filter { match($0.title + " " + $0.tags.joined(separator: " ") + " " + $0.body) }.map(docItem)
-            out += tasks.filter { $0.deletedAt == nil && $0.archivedAt == nil && match($0.title) }.map {
+            let notes = docs.filter { match($0.title + " " + $0.tags.joined(separator: " ") + " " + Markdown.plain($0.body)) }
+                .map(docItem)
+            let found = tasks.filter { $0.deletedAt == nil && $0.archivedAt == nil && match($0.title) }.map {
                 PaletteItem(id: "task:" + $0.id.uuidString, title: $0.title, detail: "Tarefa", symbol: "checkmark.circle", action: .task($0.id))
             }
-            out += projectItems + cmds
-            // quem bate no título vem primeiro
-            out = out.enumerated().sorted { a, b in
-                let x = match(a.element.title), y = match(b.element.title)
+            // quem bate no título vem primeiro: dentro do grupo e entre os grupos
+            let groups = [("Notas", notes), ("Tarefas", found), ("Projetos", projectItems), ("Ações", cmds)].map { name, items in
+                items.enumerated().sorted { a, b in
+                    let x = match(a.element.title), y = match(b.element.title)
+                    return x == y ? a.offset < b.offset : x
+                }.map { section(name, $0.element) }
+            }.filter { !$0.isEmpty }
+            out = groups.enumerated().sorted { a, b in
+                let x = a.element.contains { match($0.title) }, y = b.element.contains { match($0.title) }
                 return x == y ? a.offset < b.offset : x
-            }.map(\.element)
+            }.flatMap(\.element)
         }
         return Array(out.prefix(limit))
+    }
+
+    private static func section(_ name: String, _ item: PaletteItem) -> PaletteItem {
+        var item = item
+        item.section = name
+        return item
+    }
+
+    private static func command(_ id: String, _ group: String) -> PaletteItem? {
+        commands.first { $0.id == id }.map {
+            PaletteItem(id: "cmd:" + $0.id, title: $0.title, detail: $0.shortcut, symbol: $0.symbol,
+                        action: .command($0.id), section: group)
+        }
+    }
+
+    /// Campo vazio: nunca fica sem nada, mesmo com o Estúdio vazio.
+    private static func start(docs: [StudioDoc], tasks: [TaskItem], recents: [String]) -> [PaletteItem] {
+        func item(_ doc: StudioDoc, _ group: String) -> PaletteItem {
+            PaletteItem(id: "doc:" + doc.id, title: doc.title, detail: doc.folder.title, symbol: doc.kind.symbol,
+                        action: .open(doc: doc.id), section: group)
+        }
+        var out = ["newNote", "newTask", "daily", "theme"].compactMap { command($0, "Ações") }
+        let recent = recents.compactMap { id in docs.first { $0.id == id } }.prefix(4)
+        out += recent.map { item($0, "Recentes") }
+        out += ["home", "agenda", "tasks", "map", "habits", "settings"].compactMap { command($0, "Ir para") }
+        let shown = Set(recent.map(\.id))
+        let rest = docs.filter { !shown.contains($0.id) }
+        let notes = rest.filter { $0.folder != .templates }
+        out += (notes.isEmpty ? rest : notes).prefix(8).map { item($0, "Notas e Skills") }
+        return out
     }
 
     /// Depois de filtrar por tag, o que tem a tag.

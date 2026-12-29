@@ -63,6 +63,17 @@ public final class StudioModel: ObservableObject {
     @Published public var message = ""
     /// Muda quando tema ou vidro mudam; a raiz usa como identidade.
     @Published public private(set) var stamp = Appearance.stamp
+    /// Abertas há pouco (para o ⌘K), mais recente primeiro.
+    @Published public private(set) var recents: [String] = UserDefaults.standard.stringArray(forKey: "aelira.recents") ?? []
+    /// "Fixar no Início".
+    @Published public private(set) var favorites: [String] = UserDefaults.standard.stringArray(forKey: "aelira.favorites") ?? []
+    /// Subpastas do Estúdio, inclusive as vazias.
+    @Published public private(set) var folders: [String] = []
+    /// Projeto pedido ao Mapa Geral por "Ver no Mapa Geral".
+    @Published public var mapProject: String?
+    /// Aba aberta nas Configurações (`aparencia`, `sync`, `agentes`, `calendarios`, `atalhos`).
+    @Published public var settingsTab = "aparencia"
+    @Published public var onboardingOpen = false
     @Published public var icon = VelaIcon(rawValue: UserDefaults.standard.string(forKey: "aelira.icon") ?? "") ?? .aurora
 
     public private(set) var vault: Vault
@@ -101,6 +112,7 @@ public final class StudioModel: ObservableObject {
 
     public func reload() {
         docs = vault.docs()
+        folders = vault.directories()
         proposals = vault.proposals()
     }
 
@@ -115,6 +127,108 @@ public final class StudioModel: ObservableObject {
         openDoc = id
         section = .studio
         paletteOpen = false
+        remember([id] + recents.filter { $0 != id })
+    }
+
+    private func remember(_ list: [String]) {
+        recents = Array(list.prefix(8))
+        UserDefaults.standard.set(recents, forKey: "aelira.recents")
+    }
+
+    private func keepFavorites(_ list: [String]) {
+        favorites = list
+        UserDefaults.standard.set(list, forKey: "aelira.favorites")
+    }
+
+    public func toggleFavorite(_ id: String) {
+        keepFavorites(favorites.contains(id) ? favorites.filter { $0 != id } : favorites + [id])
+    }
+
+    // MARK: organizar notas e pastas
+
+    /// Leva aberto, recentes e fixados para o caminho novo.
+    private func moved(_ old: String, _ new: String) {
+        guard old != new else { return }
+        if openDoc == old { openDoc = new }
+        if graphSelection == old { graphSelection = new }
+        remember(recents.map { $0 == old ? new : $0 })
+        keepFavorites(favorites.map { $0 == old ? new : $0 })
+    }
+
+    private func attempt(_ failure: String, _ change: () throws -> Void) {
+        do { try change() } catch Vault.VaultError.conflict {
+            message = "Já existe algo com esse nome."
+        } catch {
+            message = failure
+        }
+        reload()
+    }
+
+    public func rename(_ id: String, to title: String) {
+        attempt("Não consegui renomear.") {
+            let new = try vault.rename(id, to: title)
+            docs = vault.docs()
+            moved(id, new)
+        }
+    }
+
+    public func duplicate(_ id: String) {
+        var copy: String?
+        attempt("Não consegui duplicar.") { copy = try vault.duplicate(id) }
+        if let copy { open(copy) }
+    }
+
+    public func move(_ id: String, to directory: String) {
+        attempt("Não consegui mover.") {
+            let new = try vault.move(id, to: directory)
+            docs = vault.docs()
+            moved(id, new)
+        }
+    }
+
+    public func delete(_ id: String) {
+        attempt("Não consegui excluir.") {
+            try remove(docs.first { $0.id == id } ?? StudioDoc(id: id))
+            remember(recents.filter { $0 != id })
+            keepFavorites(favorites.filter { $0 != id })
+        }
+    }
+
+    public func newFolder(in parent: String, name: String) {
+        attempt("Não consegui criar a pasta.") {
+            let path = try vault.newFolder(in: parent, name: name)
+            expanded.insert(parent)
+            expanded.insert(path)
+        }
+    }
+
+    public func renameFolder(_ path: String, to name: String) {
+        attempt("Não consegui renomear a pasta.") {
+            let new = try vault.renameFolder(path, to: name)
+            for id in docs.map(\.id) where id.hasPrefix(path + "/") { moved(id, new + id.dropFirst(path.count)) }
+            expanded.insert(new)
+        }
+    }
+
+    public func removeFolder(_ path: String) {
+        attempt("Não consegui excluir a pasta.") {
+            if let open = openDoc, open.hasPrefix(path + "/") { openDoc = nil }
+            try vault.removeFolder(path)
+            remember(recents.filter { !$0.hasPrefix(path + "/") })
+            keepFavorites(favorites.filter { !$0.hasPrefix(path + "/") })
+        }
+    }
+
+    public func showOnMap(project: String?) {
+        mapProject = project
+        graphSelection = project.map { StudioGraph.projectID($0) }
+        section = .map
+    }
+
+    public func xray(_ id: String) {
+        graphMode = .xray
+        graphSelection = id
+        section = .map
     }
 
     public func save(_ doc: StudioDoc) {
@@ -273,9 +387,28 @@ public final class StudioModel: ObservableObject {
 
     // MARK: aparência
 
+    /// Tema que valia antes da prévia; nil quando não há prévia aberta.
+    @Published public private(set) var themeBeforePreview: String?
+
     public func setTheme(_ id: String) {
+        themeBeforePreview = nil
         Appearance.themeID = id
         stamp = Appearance.stamp
+    }
+
+    /// Mostra o tema no app inteiro sem gravar a escolha como definitiva.
+    public func previewTheme(_ id: String) {
+        let original = themeBeforePreview ?? Appearance.themeID
+        Appearance.themeID = id
+        themeBeforePreview = id == original ? nil : original
+        stamp = Appearance.stamp
+    }
+
+    public func applyTheme() { themeBeforePreview = nil }
+
+    public func revertTheme() {
+        guard let original = themeBeforePreview else { return }
+        setTheme(original)
     }
 
     public func setSurface(_ surface: SurfaceStyle) {
@@ -313,7 +446,7 @@ public final class StudioModel: ObservableObject {
             case "agenda": section = .agenda
             case "tasks": section = .tasks
             case "habits": section = .agenda; agendaTab = .habits
-            case "settings": settingsOpen = true
+            case "settings": settingsTab = "aparencia"; settingsOpen = true
             default: break
             }
         }

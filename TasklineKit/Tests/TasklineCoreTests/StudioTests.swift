@@ -138,3 +138,122 @@ final class StudioTests: XCTestCase {
         XCTAssertEqual(ProjectPulse.all(projects: [project], tasks: [task], docs: [], proposals: []).first?.mood, "Travado")
     }
 }
+
+final class RoundTwoTests: XCTestCase {
+    private func makeVault() -> Vault {
+        Vault(root: FileManager.default.temporaryDirectory.appendingPathComponent("r2-" + UUID().uuidString))
+    }
+
+    func testEmptyPaletteNeverComesBackEmpty() {
+        let bare = Palette.results("", docs: [], tasks: [], projects: [])
+        XCTAssertEqual(Set(bare.map(\.section)), ["Ações", "Ir para"])
+        let template = StudioDoc(path: "templates/ata.md", source: "# Ata\n")
+        let note = StudioDoc(path: "human/ideia.md", source: "# Ideia\n")
+        XCTAssertTrue(Palette.results("", docs: [template], tasks: [], projects: []).contains { $0.title == "Ata" })
+        let full = Palette.results("", docs: [template, note], tasks: [], projects: [], recents: ["human/ideia.md"])
+        XCTAssertEqual(full.first { $0.title == "Ideia" }?.section, "Recentes")
+        XCTAssertEqual(Set(full.map(\.id)).count, full.count)
+    }
+
+    func testPlainStripsMarks() {
+        XCTAssertEqual(Markdown.plain("- um =={a}trecho== com [[Link]] e ==outro=="), "- um trecho com Link e outro")
+    }
+
+    func testVaultOrganizesNotesAndFolders() throws {
+        let vault = makeVault()
+        try vault.write("human/ideia.md", "# Ideia\n\ntexto\n")
+        try vault.write("human/cita.md", "# Cita\n\nver [[Ideia]]\n")
+        let renamed = try vault.rename("human/ideia.md", to: "Plano novo")
+        XCTAssertEqual(renamed, "human/plano-novo.md")
+        XCTAssertEqual(vault.read(renamed)?.title, "Plano novo")
+        XCTAssertTrue(vault.source("human/cita.md")!.contains("[[Plano novo]]"))
+        XCTAssertFalse(vault.history(renamed).isEmpty)
+
+        let copy = try vault.duplicate(renamed)
+        XCTAssertEqual(vault.read(copy)?.title, "Plano novo (cópia)")
+
+        let folder = try vault.newFolder(in: "human", name: "Arquivo")
+        XCTAssertEqual(vault.directories(), ["human/Arquivo"])
+        XCTAssertThrowsError(try vault.newFolder(in: "human", name: "Arquivo"))
+        XCTAssertThrowsError(try vault.newFolder(in: "human", name: ".."))
+        let moved = try vault.move(renamed, to: folder)
+        XCTAssertEqual(moved, "human/Arquivo/plano-novo.md")
+        XCTAssertNil(vault.source(renamed))
+
+        let other = try vault.renameFolder(folder, to: "Guardado")
+        XCTAssertNotNil(vault.source(other + "/plano-novo.md"))
+        XCTAssertThrowsError(try vault.removeFolder("human"))
+        try vault.removeFolder(other)
+        XCTAssertTrue(vault.directories().isEmpty)
+        XCTAssertFalse(vault.history(other + "/plano-novo.md").isEmpty)
+    }
+
+    func testHabitCreateEditArchive() throws {
+        var snapshot = Demo.snapshot()
+        let count = snapshot.habitData!.active.count
+        var habit = Habit(name: "Meditar", createdAt: Date())
+        snapshot.apply(try XCTUnwrap(Mutation.add(.habits, habit)))
+        XCTAssertEqual(snapshot.habitData?.active.count, count + 1)
+        habit.name = "Respirar"
+        habit.kind = .count
+        habit.target = 3
+        habit.unit = "vezes"
+        let id = habit.id.uuidString.lowercased()
+        snapshot.apply(.patch(.habits, id: id, habit.editableFields))
+        XCTAssertEqual(snapshot.habitData?.habit(habit.id)?.name, "Respirar")
+        XCTAssertEqual(snapshot.habitData?.habit(habit.id)?.target, 3)
+        snapshot.apply(.patch(.habits, id: id, ["archived_at": .date(Date())]))
+        XCTAssertEqual(snapshot.habitData?.active.count, count)
+    }
+
+    func testLocalHabitsSurviveADatabaseWithoutHabitTables() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "r2-" + UUID().uuidString))
+        var snapshot = Snapshot()
+        snapshot.habitData = HabitLocalStore.load(defaults)
+        XCTAssertEqual(snapshot.habitData?.localOnly, true)
+        let habit = Habit(name: "Ler", createdAt: Date())
+        let add = try XCTUnwrap(Mutation.add(.habits, habit))
+        XCTAssertTrue(add.isHabit)
+        snapshot.apply(add)
+        HabitLocalStore.save(try XCTUnwrap(snapshot.habitData), to: defaults)
+        XCTAssertEqual(HabitLocalStore.load(defaults).active.map(\.name), ["Ler"])
+    }
+}
+
+final class LiveEditorTests: XCTestCase {
+    private func found(_ text: String) -> [(String, MarkdownStyle.Kind)] {
+        MarkdownStyle.spans(text).map { ((text as NSString).substring(with: $0.range), $0.kind) }
+    }
+
+    func testSpansUseUTF16AndCoverTheSyntax() {
+        let spans = found("# Olá 🇵🇱\n- [ ] **forte** e *leve* ==ponto== [[Nota]]\n```\n**não**\n```")
+        XCTAssertTrue(spans.contains { $0 == ("# ", .marker) })
+        XCTAssertTrue(spans.contains { $0 == ("[ ]", .checkbox(false)) })
+        XCTAssertTrue(spans.contains { $0 == ("forte", .bold) })
+        XCTAssertTrue(spans.contains { $0 == ("leve", .italic) })
+        XCTAssertTrue(spans.contains { $0 == ("ponto", .highlight(.focus)) })
+        XCTAssertTrue(spans.contains { $0 == ("Nota", .link("Nota")) })
+        XCTAssertFalse(spans.contains { $0 == ("não", .bold) })
+    }
+
+    func testCheckboxAndListContinuation() {
+        let text = "- [ ] a"
+        XCTAssertEqual(MarkdownStyle.toggle(text, checkbox: NSRange(location: 2, length: 3)), "- [x] a")
+        XCTAssertEqual(MarkdownStyle.continuation(of: "- [x] feito")?.insert, "\n- [ ] ")
+        XCTAssertEqual(MarkdownStyle.continuation(of: "- ")?.clear, true)
+        XCTAssertNil(MarkdownStyle.continuation(of: "texto"))
+    }
+
+    func testPropertyTypesRoundTrip() {
+        XCTAssertEqual(PropertyType.infer(key: "x", value: .text("2026-12-29")), .date)
+        XCTAssertEqual(PropertyType.infer(key: "x", value: .text("true")), .checkbox)
+        XCTAssertEqual(PropertyType.infer(key: "tags", value: .text("a")), .list)
+        var meta = Frontmatter()
+        meta["ver"] = .text("[[Outra]]")
+        meta["n"] = .list([])
+        let back = Frontmatter.parse(meta.serialized(body: "x")).0
+        XCTAssertEqual(back.text("ver"), "[[Outra]]")
+        XCTAssertEqual(back.list("n"), [])
+        XCTAssertNil(PropertyNames.key(" : "))
+    }
+}

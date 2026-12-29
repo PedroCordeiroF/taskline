@@ -74,7 +74,7 @@ public enum Highlight: String, CaseIterable, Codable, Sendable {
 
 public enum SurfaceStyle: String, CaseIterable, Sendable {
     case glass, solid
-    public var title: String { self == .glass ? "Vidro real" : "Sólido" }
+    public var title: String { self == .glass ? "Vidro" : "Sólido" }
 }
 
 /// Ícones da família Vela. `asset` é o nome do ícone alternativo no iPhone.
@@ -83,9 +83,9 @@ public enum VelaIcon: String, CaseIterable, Identifiable, Sendable {
     public var id: String { rawValue }
     public var title: String {
         switch self {
-        case .aurora: return "1 · Aurora"
-        case .peach: return "4 · Pêssego e Índigo"
-        case .waves: return "7 · Ciano e Violeta"
+        case .aurora: return "Aurora"
+        case .peach: return "Pêssego · Índigo"
+        case .waves: return "Cool Waves"
         }
     }
     public var asset: String? {

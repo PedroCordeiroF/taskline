@@ -1,78 +1,283 @@
 #if canImport(SwiftUI)
 import SwiftUI
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
 
-/// Pastas do Estúdio em árvore recolhível.
-public struct FolderTree: View {
+/// Pedido de nome ou de confirmação feito por um menu da árvore.
+private enum FolderAsk: Identifiable {
+    case newFolder(String), renameFolder(String), renameNote(StudioDoc), deleteFolder(String), deleteNote(StudioDoc)
+    var id: String {
+        switch self {
+        case .newFolder(let p): return "new" + p
+        case .renameFolder(let p): return "rf" + p
+        case .renameNote(let d): return "rn" + d.id
+        case .deleteFolder(let p): return "df" + p
+        case .deleteNote(let d): return "dn" + d.id
+        }
+    }
+}
+
+/// Pastas do Estúdio em árvore recolhível. Botão direito (ou toque longo) abre as ações.
+public struct FolderTree<Host: StudioHost>: View {
     @ObservedObject private var studio: StudioModel
+    @ObservedObject private var host: Host
     private let folders: [StudioFolder]
+    @State private var name = ""
+    @State private var naming: FolderAsk?
+    @State private var deleting: FolderAsk?
+    @State private var sending: StudioDoc?
+    @State private var history: StudioDoc?
 
-    public init(studio: StudioModel, folders: [StudioFolder] = StudioFolder.allCases) {
+    public init(studio: StudioModel, host: Host, folders: [StudioFolder] = StudioFolder.allCases) {
         self.studio = studio
+        self.host = host
         self.folders = folders
+    }
+
+    private struct Line: Identifiable {
+        var id: String
+        var depth: Int
+        var folder: String?
+        var doc: StudioDoc?
+    }
+
+    /// A árvore aberta, já achatada: cada pasta seguida das notas e subpastas dela.
+    private func lines(_ path: String, depth: Int) -> [Line] {
+        guard studio.expanded.contains(path) else { return [] }
+        var out = studio.docs.filter { $0.directory == path }.map { Line(id: $0.id, depth: depth, doc: $0) }
+        let inside = Set(studio.folders + studio.docs.map(\.directory))
+            .filter { $0.hasPrefix(path + "/") && !$0.dropFirst(path.count + 1).contains("/") }
+        for child in inside.sorted() {
+            out.append(Line(id: child + "/", depth: depth, folder: child))
+            out += lines(child, depth: depth + 1)
+        }
+        return out
     }
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             ForEach(folders) { folder in
-                let docs = studio.docs.filter { $0.folder == folder }
-                header(folder, count: docs.count)
-                if studio.expanded.contains(folder.rawValue) {
-                    ForEach(docs.filter { $0.group == nil }) { row($0, indent: 1) }
-                    ForEach(Array(Set(docs.compactMap(\.group))).sorted(), id: \.self) { group in
-                        Text(group).font(.caption.weight(.semibold)).foregroundStyle(TLColor.muted)
-                            .padding(.leading, 24).padding(.top, 4)
-                        ForEach(docs.filter { $0.group == group }) { row($0, indent: 2) }
+                header(folder)
+                ForEach(lines(folder.rawValue, depth: 1)) { line in
+                    if let doc = line.doc {
+                        row(doc, indent: CGFloat(line.depth))
+                    } else if let path = line.folder {
+                        subfolder(path, indent: CGFloat(line.depth))
                     }
                 }
             }
         }
+        .alert(namingTitle, isPresented: Binding(get: { naming != nil }, set: { if !$0 { naming = nil } })) {
+            TextField("Nome", text: $name)
+            Button("Cancelar", role: .cancel) {}
+            Button("OK") { confirmName() }
+        }
+        .confirmationDialog(deleteTitle, isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                            titleVisibility: .visible) {
+            Button("Excluir", role: .destructive) { confirmDelete() }
+            Button("Cancelar", role: .cancel) {}
+        } message: {
+            Text("A última versão de cada nota fica guardada no histórico do app.")
+        }
+        .sheet(item: $sending) { doc in
+            SendSheet(studio: studio, subject: doc.id, title: doc.title, project: doc.project, linked: Markdown.links(doc.body))
+        }
+        .sheet(item: $history) { HistorySheet(studio: studio, path: $0.id) }
     }
 
-    private func header(_ folder: StudioFolder, count: Int) -> some View {
-        Button {
-            if studio.expanded.contains(folder.rawValue) { studio.expanded.remove(folder.rawValue) }
-            else { studio.expanded.insert(folder.rawValue) }
-        } label: {
-            HStack(spacing: 8) {
-                Image(systemName: studio.expanded.contains(folder.rawValue) ? "chevron.down" : "chevron.right")
-                    .font(.caption2).frame(width: 10)
-                Image(systemName: folder.symbol).foregroundStyle(TLColor.accentText).frame(width: 18)
-                Text(folder.title).font(.callout.weight(.semibold))
+    private var namingTitle: String {
+        switch naming {
+        case .newFolder: return "Nova subpasta"
+        case .renameFolder: return "Renomear pasta"
+        default: return "Renomear nota"
+        }
+    }
+
+    private var deleteTitle: String {
+        switch deleting {
+        case .deleteFolder(let path):
+            let count = studio.docs.filter { $0.id.hasPrefix(path + "/") }.count
+            return "Excluir a pasta \"\(leaf(path))\" e \(count) nota(s)?"
+        case .deleteNote(let doc): return "Excluir a nota \"\(doc.title)\"?"
+        default: return "Excluir?"
+        }
+    }
+
+    private func ask(_ value: FolderAsk, _ initial: String) {
+        name = initial
+        naming = value
+    }
+
+    private func confirmName() {
+        switch naming {
+        case .newFolder(let parent): studio.newFolder(in: parent, name: name)
+        case .renameFolder(let path): studio.renameFolder(path, to: name)
+        case .renameNote(let doc): studio.rename(doc.id, to: name)
+        default: break
+        }
+        naming = nil
+    }
+
+    private func confirmDelete() {
+        switch deleting {
+        case .deleteFolder(let path): studio.removeFolder(path)
+        case .deleteNote(let doc): studio.delete(doc.id)
+        default: break
+        }
+        deleting = nil
+    }
+
+    private func leaf(_ path: String) -> String { String(path.split(separator: "/").last ?? "") }
+
+    private func toggle(_ path: String) {
+        if studio.expanded.contains(path) { studio.expanded.remove(path) }
+        else { studio.expanded.insert(path) }
+    }
+
+    private func header(_ folder: StudioFolder) -> some View {
+        let path = folder.rawValue
+        let open = studio.expanded.contains(path)
+        return Button { toggle(path) } label: {
+            HStack(spacing: 7) {
+                Image(systemName: open ? "chevron.down" : "chevron.right").font(.system(size: 9, weight: .bold)).frame(width: 10)
+                    .foregroundStyle(TLColor.faint)
+                Text(folder.title).font(.callout.weight(.semibold)).lineLimit(1)
                 Spacer(minLength: 4)
-                Text(folder.permission).font(.caption2).foregroundStyle(TLColor.faint)
+                Text(folder.permission).font(.caption2).foregroundStyle(TLColor.faint).lineLimit(1)
             }
+            .padding(.vertical, rowPadding)
+            .padding(.horizontal, 6)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .contextMenu { folderMenu(path) }
+        .accessibilityValue("\(studio.docs.filter { $0.folder == folder }.count) arquivos")
+    }
+
+    private func subfolder(_ path: String, indent: CGFloat) -> some View {
+        Button { toggle(path) } label: {
+            HStack(spacing: 6) {
+                Image(systemName: studio.expanded.contains(path) ? "folder.fill" : "folder")
+                    .font(.caption).foregroundStyle(TLColor.accentText).frame(width: 16)
+                Text(leaf(path)).font(.callout.weight(.medium)).lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .padding(.leading, 6 + 14 * indent)
             .padding(.vertical, rowPadding)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityValue("\(count) arquivos")
+        .contextMenu { folderMenu(path) }
+    }
+
+    @ViewBuilder private func folderMenu(_ path: String) -> some View {
+        let isTop = !path.contains("/")
+        let project = path.hasPrefix("projects/")
+            ? studio.docs.first { $0.id.hasPrefix(path + "/") }?.project ?? leaf(path) : nil
+        Button("Nova nota aqui") {
+            studio.expanded.insert(path)
+            studio.newNote(in: path, today: host.today)
+        }
+        Menu("Nova nota de modelo…") {
+            ForEach(studio.docs.filter { $0.folder == .templates }) { template in
+                Button(template.title) {
+                    studio.expanded.insert(path)
+                    studio.newNote(in: path, title: template.title + " " + host.today.value, template: template, today: host.today)
+                }
+            }
+        }
+        Button("Nova subpasta") { ask(.newFolder(path), "") }
+        if !isTop { Button("Renomear") { ask(.renameFolder(path), leaf(path)) } }
+        Divider()
+        Button("Ver no Mapa Geral") { studio.showOnMap(project: project) }
+        Button("Copiar caminho") { Clipboard.copy(path) }
+        #if os(macOS)
+        Button("Abrir no Finder") {
+            if let url = studio.vault.location(path) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+        }
+        #endif
+        if !isTop {
+            Divider()
+            Button("Excluir pasta…", role: .destructive) { deleting = .deleteFolder(path) }
+        }
+    }
+
+    @ViewBuilder private func noteMenu(_ doc: StudioDoc) -> some View {
+        Button("Abrir") { studio.open(doc.id) }
+        Button(studio.favorites.contains(doc.id) ? "Tirar do Início" : "Fixar no Início") { studio.toggleFavorite(doc.id) }
+        Button("Duplicar") { studio.duplicate(doc.id) }
+        Menu("Mover para…") {
+            ForEach(destinations.filter { $0 != doc.directory }, id: \.self) { path in
+                Button(display(path)) { studio.move(doc.id, to: path) }
+            }
+        }
+        Button("Renomear") { ask(.renameNote(doc), doc.title) }
+        Divider()
+        Button("Ver no Raio-X (Grafo)") { studio.xray(doc.id) }
+        Button(doc.isPrivate ? "Enviar ao agente… (nota privada)" : "Enviar ao agente…") { sending = doc }
+        Button("Histórico de versões") { history = doc }
+        Button("Copiar link interno") { Clipboard.copy("[[\(doc.title)]]") }
+        #if os(macOS)
+        Button("Abrir no Finder") {
+            if let url = studio.vault.location(doc.id) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+        }
+        #endif
+        Divider()
+        Button("Excluir nota…", role: .destructive) { deleting = .deleteNote(doc) }
+    }
+
+    private var destinations: [String] {
+        Set(StudioFolder.allCases.map(\.rawValue) + studio.folders + studio.docs.map(\.directory)).sorted()
+    }
+
+    private func display(_ path: String) -> String {
+        var parts = path.split(separator: "/").map(String.init)
+        if let first = parts.first, let folder = StudioFolder(rawValue: first) { parts[0] = folder.title }
+        return parts.joined(separator: " / ")
     }
 
     private func row(_ doc: StudioDoc, indent: CGFloat) -> some View {
-        Button { studio.open(doc.id) } label: {
-            HStack(spacing: 8) {
-                Image(systemName: doc.kind.symbol).frame(width: 16).foregroundStyle(TLColor.muted)
+        let on = studio.openDoc == doc.id && studio.section == .studio
+        return Button { studio.open(doc.id) } label: {
+            HStack(spacing: 7) {
+                Image(systemName: doc.kind.symbol).font(.caption).frame(width: 16).foregroundStyle(TLColor.muted)
                 Text(doc.title).font(.callout).lineLimit(1)
                 Spacer(minLength: 0)
                 if studio.proposals.contains(where: { $0.target == doc.id }) {
                     Circle().fill(TLColor.ai).frame(width: 7, height: 7).accessibilityLabel("Mudança para revisar")
                 }
             }
-            .padding(.leading, 18 * indent)
+            .padding(.leading, 6 + 14 * indent)
             .padding(.vertical, rowPadding)
             .padding(.trailing, 6)
-            .background(studio.openDoc == doc.id && studio.section == .studio ? TLColor.accentSoft : Color.clear,
-                        in: RoundedRectangle(cornerRadius: 8))
+            .background(on ? TLColor.accentSoft : Color.clear, in: RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(on ? TLColor.edge : Color.clear))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .contextMenu { noteMenu(doc) }
     }
 
     private var rowPadding: CGFloat {
         #if os(iOS)
         return 10
         #else
-        return 4
+        return 5
+        #endif
+    }
+}
+
+/// Área de transferência nos dois aparelhos.
+public enum Clipboard {
+    public static func copy(_ text: String) {
+        #if os(iOS)
+        UIPasteboard.general.string = text
+        #else
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
         #endif
     }
 }
@@ -121,7 +326,8 @@ public struct PaletteView<Host: StudioHost>: View {
 
     private var items: [PaletteItem] {
         if let tag { return Palette.tagged(tag, docs: studio.docs, tasks: host.snapshot.tasks, matching: query) }
-        return Palette.results(query, docs: studio.docs, tasks: host.snapshot.tasks, projects: host.snapshot.projects)
+        return Palette.results(query, docs: studio.docs, tasks: host.snapshot.tasks, projects: host.snapshot.projects,
+                               recents: studio.recents)
     }
 
     public var body: some View {
@@ -129,8 +335,14 @@ public struct PaletteView<Host: StudioHost>: View {
         VStack(spacing: 0) {
             HStack {
                 Image(systemName: "magnifyingglass").foregroundStyle(TLColor.muted)
-                TextField("Buscar ou agir…", text: $query)
+                TextField("", text: $query)
                     .textFieldStyle(.plain)
+                    .tint(TLColor.accentText)
+                    .background(alignment: .leading) {
+                        // texto de ajuda próprio: o do sistema some no tema escuro
+                        if query.isEmpty { Text("Buscar ou agir…").font(.title3).foregroundStyle(TLColor.muted).allowsHitTesting(false) }
+                    }
+                    .accessibilityLabel("Buscar ou agir")
                     .font(.title3)
                     .focused($focused)
                     .autocorrectionDisabled()
@@ -148,7 +360,7 @@ public struct PaletteView<Host: StudioHost>: View {
                     .onKeyPress(.escape) { close(); return .handled }
                 Button { close() } label: { Image(systemName: "xmark.circle.fill") }
                     .buttonStyle(.plain)
-                    .foregroundStyle(TLColor.faint)
+                    .foregroundStyle(TLColor.muted)
                     .accessibilityLabel("Fechar busca")
             }
             .padding(14)
@@ -181,6 +393,13 @@ public struct PaletteView<Host: StudioHost>: View {
                     VStack(spacing: 2) {
                         if items.isEmpty { Text("Nada encontrado.").foregroundStyle(TLColor.muted).padding() }
                         ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                            if !item.section.isEmpty, index == 0 || items[index - 1].section != item.section {
+                                Text(item.section.uppercased())
+                                    .font(.caption2.weight(.bold)).foregroundStyle(TLColor.muted)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.horizontal, 10).padding(.top, index == 0 ? 0 : 8)
+                                    .accessibilityAddTraits(.isHeader)
+                            }
                             row(item, index: index).id(index)
                             if peek == item.id, case .open(let id) = item.action, let doc = studio.doc(id) { preview(doc) }
                         }
@@ -192,9 +411,10 @@ public struct PaletteView<Host: StudioHost>: View {
         }
         .foregroundStyle(TLColor.text)
         #if os(macOS)
-        .frame(width: 600, height: 480)
-        .glass(18)
-        .shadow(radius: 30, y: 12)
+        .frame(width: 600, height: 520)
+        .background(TLColor.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(TLColor.edge).allowsHitTesting(false))
+        .shadow(color: Color.black.opacity(0.28), radius: 28, y: 14)
         #else
         .background(TLColor.bg)
         #endif
@@ -218,8 +438,9 @@ public struct PaletteView<Host: StudioHost>: View {
                 Text(title).font(.caption.weight(.semibold))
             }
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 12)
-            .background(TLColor.card2, in: RoundedRectangle(cornerRadius: 12))
+            .padding(.vertical, 10)
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(TLColor.line))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
@@ -250,7 +471,7 @@ public struct PaletteView<Host: StudioHost>: View {
     }
 
     private func preview(_ doc: StudioDoc) -> some View {
-        Text(doc.body.split(separator: "\n").prefix(8).joined(separator: "\n"))
+        Text(doc.body.split(separator: "\n").prefix(8).map { Markdown.plain(String($0)) }.joined(separator: "\n"))
             .font(.caption)
             .foregroundStyle(TLColor.muted)
             .frame(maxWidth: .infinity, alignment: .leading)

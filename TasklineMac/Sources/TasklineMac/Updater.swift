@@ -41,7 +41,6 @@ final class Updater: ObservableObject {
                 release = found
                 defaults.set(Date(), forKey: "lastUpdateCheck")
                 defaults.set(found.flatMap { try? JSONEncoder().encode($0) }, forKey: "availableUpdate")
-                if found != nil { defaults.set("geral", forKey: "settingsTab") }
                 phase = found == nil ? .upToDate : .idle
             } catch {
                 if !silent { self.error = error.localizedDescription }
@@ -202,10 +201,14 @@ struct UpdateSettings: View {
 /// Selo discreto na barra lateral, só quando há versão nova.
 struct UpdateBadge: View {
     @EnvironmentObject private var updater: Updater
+    @ObservedObject var studio: StudioModel
 
     var body: some View {
         if let release = updater.release {
-            SettingsLink {
+            Button {
+                studio.settingsTab = "sync"
+                studio.settingsOpen = true
+            } label: {
                 VStack(spacing: 4) {
                     Image(systemName: "arrow.down.circle.fill").font(.system(size: 17))
                     Text("Atualizar").font(.system(size: 10, weight: .semibold))
