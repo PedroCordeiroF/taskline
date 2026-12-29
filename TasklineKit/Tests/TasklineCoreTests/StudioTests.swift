@@ -49,7 +49,7 @@ final class StudioTests: XCTestCase {
 
     func testDiffProposalAndConflict() throws {
         XCTAssertEqual(Diff.lines("a\nb\nc", "a\nx\nc").map(\.kind), [.same, .removed, .added, .same])
-        let v = vault()
+        let v = Vault(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
         try v.write("projects/p/a.md", "um\n")
         let proposal = Proposal(target: "projects/p/a.md", author: "ia", reason: "", base: "um\n", proposed: "dois\n")
         try v.save(proposal)
@@ -67,7 +67,7 @@ final class StudioTests: XCTestCase {
     }
 
     func testGraphImpactStaleAndContextPack() throws {
-        let v = vault()
+        let v = Vault(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
         let today = Day("2026-12-28")
         try StudioDemo.seed(v, today: today)
         try StudioDemo.seed(v, today: today)
@@ -271,5 +271,31 @@ final class LiveEditorTests: XCTestCase {
         XCTAssertEqual(MarkdownStyle.spans("```\n---\n```").map(\.kind), [.codeBlock, .codeBlock, .codeBlock])
         let keys = PropertyNames.visible(type: "note", keys: ["type", "artista", "hidden"], hidden: ["project"])
         XCTAssertEqual(keys, ["type", "status", "tags", "scope", "artista"])
+    }
+
+    func testPrivateNotesNeverReachTheAgent() throws {
+        let v = Vault(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        try v.write("projects/site/plano.md", "# Plano\n\nVer [[Diario]] e [[Segredo]] e [[Guia]].\n")
+        try v.write("projects/site/segredo.md", "---\nvisibility: private\n---\n\n# Segredo\n")
+        try v.write("projects/site/guia.md", "# Guia\n")
+        try v.write("human/diario.md", "---\nproject: Site\n---\n\n# Diario\n")
+        try v.write("human/solta.md", "# Solta\n\nSobre o [[Plano]].\n")
+        let docs = v.docs()
+
+        let shown = StudioCollection.linked(to: "projects/site", project: "Site", docs).map(\.id).sorted()
+        XCTAssertEqual(shown, ["human/diario.md", "human/solta.md"])
+
+        let pack = ContextPack(subject: "projects/site/plano.md", project: "Site",
+                               linked: ["Diario", "Segredo", "Guia", "Solta"], docs: docs)
+        XCTAssertEqual(pack.included.map(\.id), ["projects/site/guia.md"])
+        // mesmo um pacote montado errado não leva nota privada para a caixa de saída
+        var forced = pack
+        forced.included += ["human/diario.md", "projects/site/segredo.md"].map { .init(id: $0, title: $0, reason: "") }
+        let out = try XCTUnwrap(v.source(try v.send(subject: "projects/site/plano.md", request: "Revise", pack: forced)))
+        XCTAssertFalse(out.contains("diario"))
+        XCTAssertFalse(out.contains("segredo"))
+        XCTAssertFalse(out.contains("solta"))
+        XCTAssertThrowsError(try v.send(subject: "human/diario.md", request: "x", pack: pack))
+        XCTAssertThrowsError(try v.send(subject: "projects/site/segredo.md", request: "x", pack: pack))
     }
 }

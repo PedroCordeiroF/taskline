@@ -427,6 +427,8 @@ public final class StudioModel: ObservableObject {
         do {
             _ = try vault.send(subject: subject, request: request, pack: pack)
             message = "Guardado na caixa de saída (simulado: nenhum agente foi chamado)."
+        } catch Vault.VaultError.privateNote {
+            message = "Nota privada não vai para agentes."
         } catch {
             message = "Não consegui montar o pedido."
         }

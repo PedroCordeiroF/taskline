@@ -191,7 +191,7 @@ public struct NoteView<Host: StudioHost>: View {
                     .buttonStyle(AeliraButtonStyle())
                     .accessibilityLabel("Conexões")
                 KMenu("Mais opções da nota") {
-                    [KItem(raw ? "Ver formatado" : "Ver Markdown cru", id: "raw") { raw.toggle() },
+                    var items: [KItem] = [KItem(raw ? "Ver formatado" : "Ver Markdown cru", id: "raw") { raw.toggle() },
                      KItem("Largura total nesta nota", id: "width", checked: full(doc)) {
                          setWidth(full(doc) ? "center" : "full")
                      },
@@ -201,8 +201,10 @@ public struct NoteView<Host: StudioHost>: View {
                      },
                      KItem("Inserir tabela de tarefas") { insert("/tabela") },
                      KItem("Inserir board de tarefas") { insert("/board") },
-                     KItem("Versões anteriores") { flush(); history = true },
-                     KItem("Enviar ao agente…") { flush(); sending = true }]
+                     KItem("Versões anteriores") { flush(); history = true }
+                    ]
+                    if !doc.isPrivate { items.append(KItem("Enviar ao agente…") { flush(); sending = true }) }
+                    return items
                 } label: {
                     Image(systemName: "ellipsis").frame(width: KMetrics.control, height: KMetrics.control)
                         .background(TLColor.card2, in: Circle())

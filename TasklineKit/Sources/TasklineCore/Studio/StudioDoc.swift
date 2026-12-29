@@ -245,8 +245,8 @@ public struct StudioDoc: Identifiable, Equatable, Sendable {
             return (parts.first ?? item, parts.count > 1 ? Int(parts[1]) ?? 1 : 1)
         }
     }
-    /// Minha área nunca vai para a IA sem a pessoa escolher.
-    public var isPrivate: Bool { folder == .mine }
+    /// Nota pessoal (Minha área ou `visibility: private`): nunca vai para agentes.
+    public var isPrivate: Bool { folder == .mine || meta.text("visibility")?.lowercased() == "private" }
 
     public func applies(to project: String?) -> Bool {
         if scope.contains("global") { return true }

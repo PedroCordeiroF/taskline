@@ -7,6 +7,25 @@ public enum StudioCollection {
         docs.filter { $0.id.hasPrefix(folder + "/") }
     }
 
+    /// Notas de fora da pasta ligadas ao projeto: pela propriedade `project` ou por `[[link]]`, nos dois sentidos.
+    /// Só para a tela: as privadas continuam fora de qualquer envio (`ContextPack` e `Vault.send`).
+    public static func linked(to folder: String, project: String, _ docs: [StudioDoc]) -> [StudioDoc] {
+        let inside = self.docs(in: folder, docs)
+        let names = Set([project, String(folder.split(separator: "/").last ?? "")].map(StudioDoc.slug))
+        func keys(_ doc: StudioDoc) -> [String] {
+            doc.fileName.hasPrefix("_") || doc.fileName == "SKILL.md" ? [StudioDoc.slug(doc.title)]
+                : [StudioDoc.slug(doc.title), StudioDoc.slug(doc.stem)]
+        }
+        let targets = names.union(inside.flatMap(keys))
+        let cited = Set(inside.flatMap { Markdown.links($0.body) }.map(StudioDoc.slug))
+        return docs.filter { doc in
+            guard doc.folder != .templates, !doc.id.hasPrefix(folder + "/") else { return false }
+            return doc.meta.text("project").map { names.contains(StudioDoc.slug($0)) } == true
+                || Markdown.links(doc.body).contains { targets.contains(StudioDoc.slug($0)) }
+                || keys(doc).contains(where: cited.contains)
+        }
+    }
+
     /// Tarefas citadas nesses documentos ou dos projetos deles. `folder` cobre um projeto ainda sem notas.
     public static func tasks(of docs: [StudioDoc], folder: String? = nil, projects: [Project], tasks: [TaskItem],
                              folderProject: Project? = nil) -> [TaskItem] {
