@@ -1,0 +1,66 @@
+import Foundation
+
+/// `[[…]]` que liga notas e tarefas, nos dois sentidos.
+public enum Wikilink {
+    /// Os nomes citados no texto. A marca `[[task:…]]` de item promovido fica de fora.
+    public static func targets(_ text: String) -> [String] {
+        var out: [String] = []
+        var rest = Substring(text)
+        while let open = rest.range(of: "[["), let close = rest[open.upperBound...].range(of: "]]") {
+            var name = rest[open.upperBound..<close.lowerBound]
+            // "[[ a [[nota]]": vale o último "[["
+            if let inner = name.range(of: "[[", options: .backwards) { name = name[inner.upperBound...] }
+            let value = String(name)
+            if !value.hasPrefix("task:"), !value.contains("\n"), !out.contains(value) { out.append(value) }
+            rest = rest[close.upperBound...]
+        }
+        return out
+    }
+
+    /// Chave de comparação: aceita `[[nota|apelido]]`, `[[nota#seção]]` e `[[pasta/nota.md]]`.
+    public static func key(_ name: String) -> String? {
+        var text = String(name.prefix { $0 != "|" && $0 != "#" })
+        text = String(text.split(separator: "/").last ?? "").trimmingCharacters(in: .whitespaces)
+        if text.lowercased().hasSuffix(".md") { text = String(text.dropLast(3)) }
+        return text.isEmpty ? nil : StudioDoc.slug(text)
+    }
+
+    private static func path(_ id: String) -> String {
+        "/" + (id.hasSuffix(".md") ? String(id.dropLast(3)) : id).lowercased()
+    }
+
+    /// A nota que `[[name]]` aponta.
+    static func resolve(_ name: String, in index: [String: String]) -> String? {
+        let bare = String(name.prefix { $0 != "|" && $0 != "#" }).trimmingCharacters(in: .whitespaces)
+        if bare.contains("/"), let id = index[path(bare)] { return id }
+        return key(name).flatMap { index[$0] }
+    }
+
+    /// Título e nome do arquivo de cada nota; o título tem prioridade.
+    static func index(_ docs: [StudioDoc]) -> [String: String] {
+        var out: [String: String] = [:]
+        for doc in docs {
+            out[path(doc.id)] = doc.id
+            out[StudioDoc.slug(doc.title)] = doc.id
+            out[StudioDoc.slug(doc.stem)] = out[StudioDoc.slug(doc.stem)] ?? doc.id
+        }
+        return out
+    }
+
+    /// As notas que a tarefa cita: na descrição ou em qualquer parte do arquivo dela (`refs`).
+    public static func notes(of task: TaskItem, refs: [String], docs: [StudioDoc]) -> [StudioDoc] {
+        let index = index(docs.filter { $0.folder != .templates })
+        var ids: [String] = []
+        for name in targets(task.description) + refs {
+            if let id = resolve(name, in: index), !ids.contains(id) { ids.append(id) }
+        }
+        return ids.compactMap { id in docs.first { $0.id == id } }
+    }
+
+    /// Como escrever o link para esta nota: pelo título quando ele leva a ela, senão pelo caminho.
+    public static func link(to doc: StudioDoc, docs: [StudioDoc]) -> String {
+        let plain = !doc.title.contains { "[]|#/".contains($0) }
+        let found = resolve(doc.title, in: index(docs))
+        return "[[" + (plain && found == doc.id ? doc.title : String(doc.id.dropLast(doc.id.hasSuffix(".md") ? 3 : 0))) + "]]"
+    }
+}

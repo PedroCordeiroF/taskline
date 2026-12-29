@@ -87,6 +87,43 @@ final class StudioTests: XCTestCase {
         XCTAssertTrue(pack.excluded.contains { $0.id == "human/diario-de-decisoes.md" })
     }
 
+    func testNoteAndTaskLinksBothWays() throws {
+        let docs = [
+            StudioDoc(path: "projects/k/plano.md", source: "# Plano de IA\n\nVer [[Ler o plano]].\n"),
+            StudioDoc(path: "projects/k/06-ia.md", source: "# Atalhos\n"),
+            StudioDoc(path: "projects/outro/06-ia.md", source: "# Outro\n"),
+            StudioDoc(path: "projects/k/solta.md", source: "# Solta\n"),
+        ]
+        let read = TaskItem(title: "Ler o plano")
+        var done = TaskItem(title: "Aprovar")
+        done.description = "- base: [[06-ia|os atalhos]]"
+        done.status = .done
+        let header = TaskItem(title: "Pelo cabeçalho")
+        let graph = StudioGraph(docs: docs, tasks: [read, done, header], refs: [header.id: ["projects/k/solta"]])
+        let link = { (from: String, to: String) in graph.edges.contains { $0.from == from && $0.to == to } }
+        XCTAssertTrue(link("projects/k/plano.md", StudioGraph.taskID(read.id)))
+        // tarefa feita continua no mapa por citar uma nota
+        XCTAssertTrue(link(StudioGraph.taskID(done.id), "projects/k/06-ia.md"))
+        XCTAssertTrue(link(StudioGraph.taskID(header.id), "projects/k/solta.md"))
+
+        XCTAssertEqual(Wikilink.notes(of: done, refs: [], docs: docs).map(\.id), ["projects/k/06-ia.md"])
+        // dois arquivos com o mesmo nome: o caminho escolhe
+        XCTAssertEqual(Wikilink.notes(of: read, refs: ["projects/outro/06-ia"], docs: docs).map(\.id), ["projects/outro/06-ia.md"])
+        for doc in docs {
+            var task = TaskItem(title: "x")
+            task.description = Wikilink.link(to: doc, docs: docs)
+            XCTAssertEqual(Wikilink.notes(of: task, refs: [], docs: docs).map(\.id), [doc.id])
+        }
+        XCTAssertEqual(Wikilink.targets("- [ ] [[task:x]] a [[b]] [[ c [[d]]"), ["b", "d"])
+    }
+
+    func testVaultReadsTaskReferences() throws {
+        let v = Vault(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        let id = UUID()
+        try v.write("tasks/a.md", "---\nid: \(id.uuidString.lowercased())\ntitle: A\nlinks: [\"[[nota-um]]\"]\n---\n\n- [[nota-dois]]\n")
+        XCTAssertEqual(v.taskReferences()[id], ["nota-um", "nota-dois"])
+    }
+
     func testLayoutKeepsPinnedNodes() {
         var points = GraphLayout.seed(["a", "b", "c"])
         let pinned = points["a"]

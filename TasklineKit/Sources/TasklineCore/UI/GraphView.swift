@@ -26,7 +26,7 @@ struct GraphCanvas<Host: StudioHost>: View {
     @State private var zoomStart: CGFloat?
 
     private var graph: StudioGraph {
-        var g = StudioGraph(docs: studio.docs, projects: studio.projects, tasks: host.snapshot.tasks)
+        var g = StudioGraph(docs: studio.docs, projects: studio.projects, tasks: host.snapshot.tasks, refs: studio.taskRefs)
         var keep = Set(g.nodes.map(\.id))
         if let only {
             keep = only
@@ -379,9 +379,8 @@ public struct MapView<Host: StudioHost>: View {
         if let doc = studio.doc(id) { return (doc.title, doc.project, Markdown.links(doc.body) + doc.uses.map(\.title)) }
         if let task = host.snapshot.tasks.first(where: { StudioGraph.taskID($0.id) == id }) {
             let owner = host.snapshot.project(task.projectID)?.name
-            return (task.title, owner, studio.docs.filter { d in
-                Markdown.taskLinks(d.body).contains { $0.slug == task.externalRef }
-            }.map(\.title))
+            let graph = StudioGraph(docs: studio.docs, projects: studio.projects, tasks: host.snapshot.tasks, refs: studio.taskRefs)
+            return (task.title, owner, graph.neighbors(id).compactMap { studio.doc($0)?.title }.sorted())
         }
         return nil
     }

@@ -151,7 +151,7 @@ struct ConnectionsList<Host: StudioHost>: View {
     @AppStorage("note.links.out.folded") private var outFolded = false
 
     var body: some View {
-        let graph = StudioGraph(docs: studio.docs, projects: studio.projects, tasks: host.snapshot.tasks)
+        let graph = StudioGraph(docs: studio.docs, projects: studio.projects, tasks: host.snapshot.tasks, refs: studio.taskRefs)
         let out = graph.edges.filter { $0.from == id }.compactMap { graph.node($0.to) }
         let back = graph.edges.filter { $0.to == id }.compactMap { graph.node($0.from) }
         VStack(alignment: .leading, spacing: 8) {

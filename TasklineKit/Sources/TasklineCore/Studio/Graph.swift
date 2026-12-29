@@ -43,18 +43,22 @@ public struct StudioGraph: Sendable {
     public static func projectID(_ name: String) -> String { "project:" + StudioDoc.slug(name) }
     public static func taskID(_ task: UUID) -> String { "task:" + task.uuidString.lowercased() }
 
-    public init(docs: [StudioDoc], projects: [Project] = [], tasks: [TaskItem] = []) {
+    /// `refs`: o que cada arquivo de tarefa cita com `[[…]]`.
+    public init(docs: [StudioDoc], projects: [Project] = [], tasks: [TaskItem] = [], refs: [UUID: [String]] = [:]) {
         let docs = docs.filter { $0.folder != .templates }
         var projectNames = Dictionary(projects.map { (StudioDoc.slug($0.name), $0.name) }, uniquingKeysWith: { a, _ in a })
         for doc in docs { if let p = doc.project { projectNames[StudioDoc.slug(p)] = projectNames[StudioDoc.slug(p)] ?? p } }
         for name in projectNames.values.sorted() {
             nodes.append(GraphNode(id: Self.projectID(name), title: name, kind: .project, project: name))
         }
-        var byTitle: [String: String] = [:]
-        for doc in docs {
-            byTitle[StudioDoc.slug(doc.title)] = doc.id
-            byTitle[StudioDoc.slug(doc.stem)] = byTitle[StudioDoc.slug(doc.stem)] ?? doc.id
+        let byTitle = Wikilink.index(docs)
+        let live = tasks.filter { $0.deletedAt == nil && $0.archivedAt == nil }
+        // `[[título]]` que não é de nota pode ser de uma tarefa (a aberta ganha)
+        var taskByTitle: [String: TaskItem] = [:]
+        for task in live where taskByTitle[StudioDoc.slug(task.title)]?.isOpen != true {
+            taskByTitle[StudioDoc.slug(task.title)] = task
         }
+        var cited: [(doc: String, task: UUID)] = []
         for doc in docs {
             let kind: GraphNode.Kind = doc.kind == .skill ? .skill : doc.kind == .knowledge ? .knowledge : .doc
             nodes.append(GraphNode(id: doc.id, title: doc.title, kind: kind, project: doc.project, isPrivate: doc.isPrivate))
@@ -66,11 +70,22 @@ public struct StudioGraph: Sendable {
                 if let target = byTitle[StudioDoc.slug(use.title)] { add(doc.id, target, .uses) }
             }
             for link in Markdown.links(doc.body) {
-                if let target = byTitle[StudioDoc.slug(link)] { add(doc.id, target, .link) }
+                if let target = Wikilink.resolve(link, in: byTitle) {
+                    add(doc.id, target, .link)
+                } else if let task = Wikilink.key(link).flatMap({ taskByTitle[$0] }) {
+                    cited.append((doc.id, task.id))
+                }
             }
         }
         let linked = Set(docs.flatMap { Markdown.taskLinks($0.body).map(\.slug) })
-        let shown = tasks.filter { $0.deletedAt == nil && $0.archivedAt == nil && ($0.isOpen || $0.externalRef.map(linked.contains) == true) }
+        let notes = Dictionary(live.map { task in
+            (task.id, (Wikilink.targets(task.description) + (refs[task.id] ?? [])).compactMap { Wikilink.resolve($0, in: byTitle) })
+        }, uniquingKeysWith: { a, _ in a })
+        let mentioned = Set(cited.map(\.task))
+        // feita continua no mapa quando há nota ligada a ela
+        let shown = live.filter {
+            $0.isOpen || $0.externalRef.map(linked.contains) == true || mentioned.contains($0.id) || notes[$0.id]?.isEmpty == false
+        }
         for task in shown {
             let project = projects.first { $0.id == task.projectID }?.name
             let id = Self.taskID(task.id)
@@ -78,6 +93,10 @@ public struct StudioGraph: Sendable {
             if let project { add(id, Self.projectID(project), .belongs) }
             if let ref = task.externalRef {
                 for doc in docs where Markdown.taskLinks(doc.body).contains(where: { $0.slug == ref }) { add(doc.id, id, .link) }
+            }
+            for citing in cited where citing.task == task.id { add(citing.doc, id, .link) }
+            for note in notes[task.id] ?? [] where !edges.contains(where: { $0.from == note && $0.to == id }) {
+                add(id, note, .link)
             }
         }
     }

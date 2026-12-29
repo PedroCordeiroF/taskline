@@ -44,6 +44,20 @@ public struct TaskDetailActions {
     }
 }
 
+/// As notas do Estúdio que a tela de Detalhes mostra e liga.
+public struct TaskNoteLinks {
+    public var docs: [StudioDoc]
+    /// O que o arquivo da tarefa cita com `[[…]]` fora da descrição.
+    public var refs: [String]
+    public var open: @MainActor (String) -> Void
+
+    public init(docs: [StudioDoc], refs: [String], open: @escaping @MainActor (String) -> Void) {
+        self.docs = docs
+        self.refs = refs
+        self.open = open
+    }
+}
+
 /// Detalhes em cartões e pílulas. Salva sozinho, só o que mudou.
 @MainActor
 public struct TaskDetailView<Accessory: View>: View {
@@ -54,6 +68,7 @@ public struct TaskDetailView<Accessory: View>: View {
     private let today: Day
     private let trailingSpace: CGFloat
     private let actions: TaskDetailActions
+    private let notes: TaskNoteLinks?
     private let accessory: Accessory
 
     @State private var draft = TaskItem(title: "")
@@ -65,7 +80,7 @@ public struct TaskDetailView<Accessory: View>: View {
     @State private var linkError = false
 
     public init(stored: TaskItem?, projects: [Project], checklist: [ChecklistItem], links: [TaskAttachment],
-                today: Day, trailingSpace: CGFloat = 0, actions: TaskDetailActions,
+                today: Day, trailingSpace: CGFloat = 0, notes: TaskNoteLinks? = nil, actions: TaskDetailActions,
                 @ViewBuilder accessory: () -> Accessory) {
         self.stored = stored
         self.projects = projects
@@ -73,6 +88,7 @@ public struct TaskDetailView<Accessory: View>: View {
         self.links = links
         self.today = today
         self.trailingSpace = trailingSpace
+        self.notes = notes
         self.actions = actions
         self.accessory = accessory()
     }
@@ -86,6 +102,7 @@ public struct TaskDetailView<Accessory: View>: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     basics
+                    if let notes, !notes.docs.isEmpty { notesCard(notes) }
                     dates
                     placeAndMeeting
                     agentTrail
@@ -153,6 +170,45 @@ public struct TaskDetailView<Accessory: View>: View {
             .frame(width: 30, height: 30)
             .background(Color.white.opacity(0.55), in: Circle())
             .contentShape(Circle())
+    }
+
+    // MARK: notas ligadas
+
+    private func notesCard(_ notes: TaskNoteLinks) -> some View {
+        let linked = Wikilink.notes(of: draft, refs: notes.refs, docs: notes.docs)
+        let ids = Set(linked.map(\.id))
+        let choices = notes.docs.filter { !ids.contains($0.id) && $0.folder != .templates }
+            .sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+        return softCard {
+            label("Notas ligadas")
+            ForEach(linked) { doc in
+                Button {
+                    save()
+                    notes.open(doc.id)
+                } label: {
+                    Label(doc.title, systemImage: doc.isPrivate ? "lock" : "doc.text")
+                        .font(.callout)
+                        .multilineTextAlignment(.leading)
+                        .foregroundStyle(TLColor.accentText)
+                        .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+            Menu {
+                ForEach(choices) { doc in
+                    Button(doc.isPrivate ? "\(doc.title) (privada)" : doc.title) {
+                        // o vínculo é o próprio `[[…]]` na descrição, legível fora do app
+                        let link = Wikilink.link(to: doc, docs: notes.docs)
+                        draft.description += (draft.description.isEmpty ? "" : "\n") + link
+                        save()
+                    }
+                }
+            } label: {
+                Label("Ligar nota", systemImage: "link.badge.plus").font(.footnote.weight(.semibold))
+            }
+            .fixedSize()
+        }
     }
 
     // MARK: título, projeto, estado
