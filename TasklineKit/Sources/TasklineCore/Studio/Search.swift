@@ -99,9 +99,15 @@ public enum Palette {
     }
 
     /// Depois de filtrar por tag, o que tem a tag.
-    public static func tagged(_ tag: String, docs: [StudioDoc]) -> [PaletteItem] {
-        docs.filter { $0.tags.contains(tag) || $0.author == tag }.map {
+    public static func tagged(_ tag: String, docs: [StudioDoc], tasks: [TaskItem] = [], matching query: String = "") -> [PaletteItem] {
+        let words = norm(query).split(separator: " ")
+        func match(_ title: String) -> Bool { words.allSatisfy { norm(title).contains($0) } }
+        let notes = docs.filter { ($0.tags.contains(tag) || $0.author == tag) && match($0.title) }.map {
             PaletteItem(id: "doc:" + $0.id, title: $0.title, detail: $0.folder.title, symbol: $0.kind.symbol, action: .open(doc: $0.id))
         }
+        let own = tasks.filter { $0.agentName == tag && $0.deletedAt == nil && $0.archivedAt == nil && match($0.title) }.map {
+            PaletteItem(id: "task:" + $0.id.uuidString, title: $0.title, detail: "Tarefa", symbol: "checkmark.circle", action: .task($0.id))
+        }
+        return notes + own
     }
 }

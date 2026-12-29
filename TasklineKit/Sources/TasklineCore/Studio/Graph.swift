@@ -213,6 +213,43 @@ public enum GraphLayout {
         return out
     }
 
+    /// Espaço de cada item: ícone mais rótulo.
+    public static let cell = Point(120, 56)
+
+    /// Arruma o resultado das molas sem um item cobrir outro: cada um vai para a vaga livre mais próxima.
+    /// `half` é meia largura e meia altura da área; se não couber, cresce para baixo.
+    public static func declutter(_ positions: [String: Point], pinned: Set<String>, half: Point) -> [String: Point] {
+        let columns = max(2, Int(half.x * 2 / cell.x))
+        var rows = max(1, Int(half.y * 2 / cell.y))
+        // metade a mais de vagas, para o desenho respirar
+        while columns * rows < positions.count * 3 / 2 { rows += 1 }
+        var free: [Point] = []
+        for row in 0..<rows {
+            // linhas alternadas deslocadas, para não parecer uma planilha
+            let shift = row % 2 == 0 ? -0.2 : 0.2
+            for column in 0..<columns {
+                free.append(Point((Double(column) - Double(columns - 1) / 2 + shift) * cell.x,
+                                  (Double(row) - Double(rows - 1) / 2) * cell.y))
+            }
+        }
+        var out = positions.filter { pinned.contains($0.key) }
+        for p in out.values { free.removeAll { abs($0.x - p.x) < cell.x && abs($0.y - p.y) < cell.y } }
+        func distance(_ a: Point, _ b: Point) -> Double { (a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y) }
+        let loose = positions.keys.filter { !pinned.contains($0) }.sorted {
+            let a = distance(positions[$0]!, Point(0, 0)), b = distance(positions[$1]!, Point(0, 0))
+            return a == b ? $0 < $1 : a < b
+        }
+        for id in loose {
+            let target = positions[id]!
+            guard let best = free.indices.min(by: { distance(free[$0], target) < distance(free[$1], target) }) else {
+                out[id] = target
+                continue
+            }
+            out[id] = free.remove(at: best)
+        }
+        return out
+    }
+
     /// Um passo. Devolve o maior deslocamento (perto de zero = parou).
     @discardableResult
     public static func step(_ positions: inout [String: Point], edges: [GraphEdge], pinned: Set<String>, heat: Double = 1) -> Double {

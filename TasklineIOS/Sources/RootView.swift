@@ -154,17 +154,32 @@ private struct StudioScreen: View {
                 }
                 .foregroundStyle(TLColor.text)
                 .padding(16)
+                .padding(.bottom, 16)
             }
-            .background(TLColor.bg)
+            .background(ScreenBackdrop())
             .navigationTitle("Estúdio")
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: String.self) { id in
                 NoteView(studio: studio, host: model, id: id)
                     .id(id)
-                    .background(TLColor.bg)
+                    .background(ScreenBackdrop())
                     .navigationBarTitleDisplayMode(.inline)
             }
         }
+    }
+}
+
+/// O fundo do tema dentro da navegação, alinhado com o da tela inteira para não aparecer emenda.
+private struct ScreenBackdrop: View {
+    var body: some View {
+        GeometryReader { geo in
+            let frame = geo.frame(in: .global), screen = UIScreen.main.bounds
+            AmbientBackground()
+                .frame(width: screen.width, height: screen.height)
+                .offset(x: -frame.minX, y: -frame.minY)
+        }
+        .clipped()
+        .ignoresSafeArea()
     }
 }
 

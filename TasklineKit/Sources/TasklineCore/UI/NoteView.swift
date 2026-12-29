@@ -55,6 +55,9 @@ public struct NoteView<Host: StudioHost>: View {
                 .padding(20)
                 .padding(.trailing, trailing)
                 .frame(maxWidth: .infinity)
+                #if os(iOS)
+                .padding(.bottom, 24)
+                #endif
             }
             #if os(macOS)
             if connections {
@@ -91,9 +94,11 @@ public struct NoteView<Host: StudioHost>: View {
                     .buttonStyle(AeliraButtonStyle())
                     .accessibilityLabel("Enviar ao agente")
             }
-            Button { studio.showProperties.toggle() } label: { chips(doc) }
-                .buttonStyle(.plain)
-                .accessibilityLabel(studio.showProperties ? "Fechar propriedades" : "Abrir propriedades")
+            ScrollView(.horizontal, showsIndicators: false) {
+                Button { studio.showProperties.toggle() } label: { chips(doc) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(studio.showProperties ? "Fechar propriedades" : "Abrir propriedades")
+            }
             if studio.showProperties { PropertiesEditor(studio: studio, doc: doc).id(doc.id) }
         }
     }

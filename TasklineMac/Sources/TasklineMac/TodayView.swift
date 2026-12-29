@@ -94,6 +94,9 @@ struct TodayView: View {
         Urgency.urgent(model.snapshot.tasks, today: today)
     }
 
+    /// A tarefa já destacada em "Agora · livre" não se repete logo abaixo.
+    private var featured: TaskItem? { current == nil ? urgent.visible.first : nil }
+
     private var noTime: [TaskItem] {
         let shown = Set(urgent.visible.map(\.id) + urgent.hidden.map(\.id))
         return open.filter { task in
@@ -138,10 +141,12 @@ struct TodayView: View {
 
     private var urgentSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            SectionTitle(text: "Urgentes e aguardando você", count: urgent.visible.count + urgent.hidden.count)
-            if urgent.visible.isEmpty { EmptyNote(text: "Nada urgente hoje.") }
+            let list = (showAll ? urgent.visible + urgent.hidden : urgent.visible).filter { $0.id != featured?.id }
+            SectionTitle(text: "Urgentes e aguardando você",
+                         count: urgent.visible.count + urgent.hidden.count - (featured == nil ? 0 : 1))
+            if list.isEmpty { EmptyNote(text: featured == nil ? "Nada urgente hoje." : "Nada além da tarefa acima.") }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 210), spacing: 10, alignment: .top)], spacing: 10) {
-                ForEach(showAll ? urgent.visible + urgent.hidden : urgent.visible) { TaskCard(task: $0) }
+                ForEach(list) { TaskCard(task: $0) }
             }
             if !urgent.hidden.isEmpty {
                 Button(showAll ? "ver menos" : "ver todas") { showAll.toggle() }.buttonStyle(PillStyle())

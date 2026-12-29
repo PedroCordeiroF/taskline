@@ -111,6 +111,7 @@ public struct PaletteView<Host: StudioHost>: View {
     @State private var selected = 0
     @State private var peek: String?
     @State private var tag: String?
+    @State private var tagLabel = ""
     @FocusState private var focused: Bool
 
     public init(studio: StudioModel, host: Host) {
@@ -119,7 +120,7 @@ public struct PaletteView<Host: StudioHost>: View {
     }
 
     private var items: [PaletteItem] {
-        if let tag, query.isEmpty { return Palette.tagged(tag, docs: studio.docs) }
+        if let tag { return Palette.tagged(tag, docs: studio.docs, tasks: host.snapshot.tasks, matching: query) }
         return Palette.results(query, docs: studio.docs, tasks: host.snapshot.tasks, projects: host.snapshot.projects)
     }
 
@@ -134,11 +135,16 @@ public struct PaletteView<Host: StudioHost>: View {
                     .focused($focused)
                     .autocorrectionDisabled()
                     .onSubmit { run(items) }
-                    .onChange(of: query) { _, _ in selected = 0; peek = nil; if !query.isEmpty { tag = nil } }
+                    .onChange(of: query) { _, text in
+                        selected = 0
+                        peek = nil
+                        // um novo prefixo troca o filtro
+                        if let first = text.first, Palette.prefixes.contains(where: { $0.0 == first }) { tag = nil }
+                    }
                     .onKeyPress(.downArrow) { move(1, items) }
                     .onKeyPress(.upArrow) { move(-1, items) }
                     .onKeyPress(.tab) { togglePeek(items) }
-                    .onKeyPress(.rightArrow) { query.isEmpty || peek != nil ? togglePeek(items) : .ignored }
+                    .onKeyPress(.rightArrow) { cursorAtEnd ? togglePeek(items) : .ignored }
                     .onKeyPress(.escape) { close(); return .handled }
                 Button { close() } label: { Image(systemName: "xmark.circle.fill") }
                     .buttonStyle(.plain)
@@ -148,6 +154,17 @@ public struct PaletteView<Host: StudioHost>: View {
             .padding(14)
             Divider()
             if query.isEmpty, tag == nil { quickCards }
+            if tag != nil {
+                HStack {
+                    Button { tag = nil; selected = 0; focused = true } label: {
+                        Label("Filtro: \(tagLabel)", systemImage: "xmark")
+                    }
+                    .buttonStyle(AeliraButtonStyle(filled: true))
+                    .accessibilityLabel("Remover filtro \(tagLabel)")
+                    Spacer(minLength: 0)
+                }
+                .padding([.horizontal, .top], 12)
+            }
             HStack(spacing: 6) {
                 ForEach(Palette.prefixes, id: \.0) { prefix in
                     Button("\(String(prefix.0)) \(prefix.1)") { query = String(prefix.0); focused = true }
@@ -248,6 +265,17 @@ public struct PaletteView<Host: StudioHost>: View {
         return .handled
     }
 
+    /// A seta só espia quando não há texto à frente para percorrer.
+    private var cursorAtEnd: Bool {
+        #if os(macOS)
+        if let field = NSApp.keyWindow?.firstResponder as? NSTextView {
+            let range = field.selectedRange()
+            return range.length == 0 && range.location == (field.string as NSString).length
+        }
+        #endif
+        return query.isEmpty
+    }
+
     private func togglePeek(_ items: [PaletteItem]) -> KeyPress.Result {
         guard items.indices.contains(selected), items[selected].canPeek else { return .ignored }
         peek = peek == items[selected].id ? nil : items[selected].id
@@ -258,6 +286,7 @@ public struct PaletteView<Host: StudioHost>: View {
         guard items.indices.contains(selected) else { return }
         if case .tag(let value) = items[selected].action {
             tag = value
+            tagLabel = items[selected].id.hasPrefix("agent:") ? "@" + value : items[selected].title
             query = ""
             selected = 0
             return

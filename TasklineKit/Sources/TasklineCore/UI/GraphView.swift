@@ -15,7 +15,8 @@ struct GraphCanvas<Host: StudioHost>: View {
     @State private var positions: [String: GraphLayout.Point] = [:]
     @State private var dragging: String?
     @State private var start: GraphLayout.Point?
-    @State private var heat = 1.0
+    /// Depois de arrumado, os itens não encolhem mais: a área rola.
+    @State private var settled = false
 
     private var graph: StudioGraph {
         var g = StudioGraph(docs: studio.docs, projects: host.snapshot.projects, tasks: host.snapshot.tasks)
@@ -37,18 +38,19 @@ struct GraphCanvas<Host: StudioHost>: View {
     var body: some View {
         let graph = graph
         GeometryReader { geo in
-            // em andares os itens não encolhem: a área cresce e rola
-            let floors = layered ? Self.layers(graph.nodes).values.map { abs($0.y) }.max() ?? 0 : 0
-            let height = max(geo.size.height, CGFloat(floors * 2 + 80))
-            let size = CGSize(width: geo.size.width, height: height)
+            // arrumado ou em andares, os itens não encolhem: a área cresce e rola
+            let shown = layered ? Self.layers(graph.nodes) : settled ? positions : [:]
+            let wide = shown.values.map { abs($0.x) }.max() ?? 0, tall = shown.values.map { abs($0.y) }.max() ?? 0
+            let size = CGSize(width: max(geo.size.width, CGFloat(wide * 2 + (layered ? 0 : 120))),
+                              height: max(geo.size.height, CGFloat(tall * 2 + 80)))
             let center = CGPoint(x: size.width / 2, y: size.height / 2)
             let marked = highlights(graph)
-            let scale = layered ? 1 : fit(size)
+            let scale = layered || settled ? 1 : fit(size)
             let place: (String) -> CGPoint = { id in
                 let p = positions[id] ?? GraphLayout.Point(0, 0)
                 return CGPoint(x: center.x + p.x * scale, y: center.y + p.y * scale)
             }
-            ScrollView {
+            ScrollView([.horizontal, .vertical]) {
                 ZStack {
                     Canvas { context, _ in
                         for edge in graph.edges {
@@ -56,7 +58,7 @@ struct GraphCanvas<Host: StudioHost>: View {
                             path.move(to: place(edge.from))
                             path.addLine(to: place(edge.to))
                             let lit = marked.map { $0.contains(edge.from) && $0.contains(edge.to) } ?? true
-                            context.stroke(path, with: .color(TLColor.edge.opacity(lit ? 1 : 0.25)),
+                            context.stroke(path, with: .color(TLColor.muted.opacity(lit ? 0.6 : 0.15)),
                                            style: StrokeStyle(lineWidth: 1.2, dash: edge.kind == .belongs ? [3, 4] : []))
                         }
                     }
@@ -72,10 +74,12 @@ struct GraphCanvas<Host: StudioHost>: View {
                 }
                 .frame(width: size.width, height: size.height)
             }
-            .scrollDisabled(!layered)
+            .scrollDisabled(size.width <= geo.size.width && size.height <= geo.size.height)
+            .task(id: "\(layered)|\(reorganize)|\(Int(geo.size.width / 80))x\(Int(geo.size.height / 80))|" + graph.nodes.map(\.id).joined()) {
+                await run(graph, in: geo.size)
+            }
         }
         .clipped()
-        .task(id: "\(layered)|\(reorganize)|" + graph.nodes.map(\.id).joined()) { await run(graph) }
     }
 
     /// Encolhe para caber.
@@ -143,10 +147,9 @@ struct GraphCanvas<Host: StudioHost>: View {
     private func released() {
         dragging = nil
         start = nil
-        heat += 0.0001
     }
 
-    @MainActor private func run(_ graph: StudioGraph) async {
+    @MainActor private func run(_ graph: StudioGraph, in size: CGSize) async {
         let ids = graph.nodes.map(\.id)
         if layered {
             positions = Self.layers(graph.nodes)
@@ -154,9 +157,10 @@ struct GraphCanvas<Host: StudioHost>: View {
         }
         var next = GraphLayout.seed(ids)
         for id in ids where studio.pinned.contains(id) { next[id] = positions[id] ?? next[id] }
+        settled = false
         positions = next
         var cool = 1.0
-        for _ in 0..<600 {
+        for _ in 0..<150 {
             if Task.isCancelled { return }
             var current = positions
             var pinned = studio.pinned
@@ -164,8 +168,14 @@ struct GraphCanvas<Host: StudioHost>: View {
             let moved = GraphLayout.step(&current, edges: graph.edges, pinned: pinned, heat: cool)
             positions = current
             cool = max(cool * 0.985, 0.08)
-            if moved < 0.3, dragging == nil { cool = 0.08 }
+            if moved < 0.3, dragging == nil { break }
             try? await Task.sleep(nanoseconds: 16_000_000)
+        }
+        if Task.isCancelled { return }
+        let half = GraphLayout.Point(size.width / 2, size.height / 2)
+        withAnimation(.spring(duration: 0.6)) {
+            positions = GraphLayout.declutter(positions, pinned: studio.pinned, half: half)
+            settled = true
         }
     }
 
