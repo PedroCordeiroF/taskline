@@ -12,6 +12,8 @@ public enum MarkdownStyle {
         case soft
         /// Cabeçalho de bloco de código e linhas dentro dele.
         case codeBlock
+        /// Linha `---`: vira um fio divisório.
+        case divider
     }
 
     public struct Span: Equatable, Sendable {
@@ -44,6 +46,7 @@ public enum MarkdownStyle {
                 return
             }
             if fenced { add(0, length, .codeBlock); return }
+            if trimmed == "---" { add(0, length, .divider); return }
             let indent = length - (String(line.drop { $0 == " " || $0 == "\t" }) as NSString).length
             let hashes = trimmed.prefix { $0 == "#" }.count
             if (1...6).contains(hashes), trimmed.dropFirst(hashes).hasPrefix(" ") {

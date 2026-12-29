@@ -42,8 +42,8 @@ struct PropertiesEditor: View {
     private var schema: [String] { PropertyNames.schema(meta.text("type") ?? doc.kind.rawValue) }
 
     private var keys: [String] {
-        schema + (Self.standard + meta.keys.filter { !Self.standard.contains($0) })
-            .filter { !schema.contains($0) && $0 != "title" }
+        PropertyNames.visible(type: meta.text("type") ?? doc.kind.rawValue, keys: meta.keys,
+                              hidden: meta.list(PropertyNames.hiddenKey))
     }
 
     private func isEmpty(_ key: String) -> Bool { key != "type" && meta.list(key).isEmpty }
@@ -103,12 +103,37 @@ struct PropertiesEditor: View {
     private func row(_ key: String) -> some View {
         PropertyCell(label: PropertyNames.label(key),
                      symbol: key == "type" ? "square.grid.2x2" : key == "project" ? "folder" : key == "status" ? "circle.dashed" : type(key).symbol) { hovering in
-            value(key, hovering: hovering)
+            HStack(spacing: 4) {
+                value(key, hovering: hovering).frame(maxWidth: .infinity, alignment: .leading)
+                if key != "type" {
+                    Button { drop(key) } label: {
+                        Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(TLColor.faint)
+                            .frame(width: 22, height: 22).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    // no Mac aparece com o ponteiro em cima; no toque fica sempre à vista
+                    .opacity(hovering || Self.touch ? 1 : 0)
+                    .help("Remover propriedade")
+                    .accessibilityLabel("Remover propriedade \(PropertyNames.label(key))")
+                }
+            }
         }
         .contextMenu {
             if key != "type" {
-                Button("Limpar propriedade", role: .destructive) { meta[key] = nil; revealed.remove(key) }
+                Button("Limpar propriedade") { meta[key] = nil }
+                Button("Remover propriedade", role: .destructive) { drop(key) }
             }
+        }
+    }
+
+    private func drop(_ key: String) {
+        let kind = meta.text("type") ?? doc.kind.rawValue
+        meta[key] = nil
+        adding[key] = nil
+        revealed.remove(key)
+        // o que o tipo da nota mostra sozinho precisa ficar anotado como removido
+        if PropertyNames.schema(kind).contains(key) || Self.standard.contains(key) {
+            meta[PropertyNames.hiddenKey] = .list(meta.list(PropertyNames.hiddenKey).filter { $0 != key } + [key])
         }
     }
 
@@ -267,8 +292,8 @@ struct PropertiesEditor: View {
                 Button("Cancelar") { newType = nil; newName = "" }.buttonStyle(.plain).font(.caption)
             } else {
                 KMenu("Adicionar propriedade") {
-                    keys.filter { !schema.contains($0) && isEmpty($0) && !revealed.contains($0) }.map { key in
-                        KItem(PropertyNames.label(key), id: key) { revealed.insert(key) }
+                    (meta.list(PropertyNames.hiddenKey) + keys.filter { !schema.contains($0) && isEmpty($0) && !revealed.contains($0) }).map { key in
+                        KItem(PropertyNames.label(key), id: key) { restore(key) }
                     } + PropertyType.allCases.map { kind in
                         KItem("Nova: " + kind.rawValue, id: "__" + kind.rawValue, symbol: kind.symbol) { newType = kind; focus = "__new" }
                     }
@@ -283,10 +308,17 @@ struct PropertiesEditor: View {
         .padding(.vertical, 8)
     }
 
-    private func create(_ kind: PropertyType) {
-        guard let key = PropertyNames.key(newName), meta[key] == nil, key != "title" else { return }
-        meta[key] = kind.emptyValue
+    private func restore(_ key: String) {
+        let hidden = meta.list(PropertyNames.hiddenKey).filter { $0 != key }
+        meta[PropertyNames.hiddenKey] = hidden.isEmpty ? nil : .list(hidden)
         revealed.insert(key)
+    }
+
+    private func create(_ kind: PropertyType) {
+        guard let key = PropertyNames.key(newName), meta[key] == nil,
+              key != "title", key != PropertyNames.hiddenKey else { return }
+        restore(key)
+        meta[key] = kind.emptyValue
         newType = nil
         newName = ""
     }

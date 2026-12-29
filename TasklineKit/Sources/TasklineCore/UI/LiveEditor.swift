@@ -15,6 +15,8 @@ private extension NSAttributedString.Key {
     static let aeliraBox = NSAttributedString.Key("aelira.box")
     /// Caixa a desenhar no lugar do `[ ]` (guarda se está marcada).
     static let aeliraDrawn = NSAttributedString.Key("aelira.drawn")
+    /// Fio divisório a desenhar no lugar do `---`.
+    static let aeliraRule = NSAttributedString.Key("aelira.rule")
     /// Nome da nota de um `[[link]]`.
     static let aeliraLink = NSAttributedString.Key("aelira.link")
 }
@@ -117,6 +119,10 @@ private enum LiveStyle {
                     }
                     storage.addAttributes([.foregroundColor: PlatformColor.clear, .aeliraDrawn: done], range: range)
                 }
+            case .divider:
+                let editing = active.map { range.location >= $0.location && range.location < NSMaxRange($0) } ?? false
+                storage.addAttribute(.foregroundColor, value: editing ? faint : PlatformColor.clear, range: range)
+                if !editing { storage.addAttribute(.aeliraRule, value: true, range: range) }
             case .marker:
                 hide(range)
             case .soft:
@@ -145,12 +151,34 @@ private enum LiveStyle {
     }
 }
 
+private func textWidth(_ container: NSTextContainer) -> CGFloat {
+    #if os(macOS)
+    return container.containerSize.width
+    #else
+    return container.size.width
+    #endif
+}
+
 /// Desenha as caixas de checklist por cima do texto, sem mexer no Markdown.
 private final class LiveLayoutManager: NSLayoutManager {
     override func drawGlyphs(forGlyphRange glyphsToShow: NSRange, at origin: CGPoint) {
         super.drawGlyphs(forGlyphRange: glyphsToShow, at: origin)
         guard let storage = textStorage else { return }
         let characters = characterRange(forGlyphRange: glyphsToShow, actualGlyphRange: nil)
+        // o fio do `---` acompanha a largura do texto, centrado ou em largura total
+        storage.enumerateAttribute(.aeliraRule, in: characters) { value, range, _ in
+            guard value != nil else { return }
+            let glyphs = self.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+            guard let container = self.textContainer(forGlyphAt: glyphs.location, effectiveRange: nil) else { return }
+            let line = self.boundingRect(forGlyphRange: glyphs, in: container)
+            let rule = CGRect(x: origin.x, y: origin.y + line.midY, width: textWidth(container), height: 1)
+            PlatformColor(TLColor.edge).setFill()
+            #if os(macOS)
+            rule.fill()
+            #else
+            UIRectFillUsingBlendMode(rule, .normal)
+            #endif
+        }
         storage.enumerateAttribute(.aeliraDrawn, in: characters) { value, range, _ in
             guard let done = value as? Bool else { return }
             let glyphs = self.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
@@ -342,6 +370,8 @@ final class LiveTextView: NSTextView {
     var onTapLink: ((String) -> Void)?
 
     var editingNow: Bool { window?.firstResponder === self }
+    /// Botão do mouse apertado: redesenhar agora tiraria o texto de baixo do ponteiro.
+    private(set) var selecting = false
 
     /// A linha vai até a borda do editor: clicar depois do texto leva o cursor ao fim dela.
     override func setFrameSize(_ newSize: NSSize) {
@@ -376,7 +406,22 @@ final class LiveTextView: NSTextView {
             // enquanto se escreve, o link só abre com ⌘
             if let link = hit.link, !editingNow || event.modifierFlags.contains(.command) { onTapLink?(link); return }
         }
+        selecting = true
+        // só volta depois que o botão é solto
         super.mouseDown(with: event)
+        selecting = false
+        onFocus?()
+    }
+
+    /// Ao escrever no fim da página, a tela acompanha o cursor.
+    func followCaret() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+            guard let self, self.editingNow, let window = self.window else { return }
+            let caret = self.firstRect(forCharacterRange: self.selectedRange(), actualRange: nil)
+            guard caret.height > 0 else { return }
+            let local = self.convert(window.convertFromScreen(caret), from: nil)
+            self.scrollToVisible(local.insetBy(dx: 0, dy: -48))
+        }
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
@@ -446,6 +491,7 @@ extension LiveEditor: NSViewRepresentable {
 
     public func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSTextView, context: Context) -> CGSize? {
         var width = proposal.width ?? 640
+        if width == 0 { return CGSize(width: 0, height: minHeight) }
         if !width.isFinite || width <= 0 { width = 640 }
         guard let layout = nsView.layoutManager, let container = nsView.textContainer else { return nil }
         container.containerSize = NSSize(width: width, height: .greatestFiniteMagnitude)
@@ -462,7 +508,8 @@ extension LiveEditor: NSViewRepresentable {
         init(_ parent: LiveEditor) { self.parent = parent }
 
         func restyle(_ view: NSTextView) {
-            guard !view.hasMarkedText(), let storage = view.textStorage else { return }
+            guard !view.hasMarkedText(), (view as? LiveTextView)?.selecting != true,
+                  let storage = view.textStorage else { return }
             let editing = view.window?.firstResponder === view
             LiveStyle.apply(storage, cursor: editing ? view.selectedRange() : nil)
             view.typingAttributes = LiveStyle.base()
@@ -496,6 +543,7 @@ extension LiveEditor: NSViewRepresentable {
             parent.text = view.string
             restyle(view)
             view.invalidateIntrinsicContentSize()
+            (view as? LiveTextView)?.followCaret()
         }
 
         public func textViewDidChangeSelection(_ notification: Notification) {
@@ -659,6 +707,19 @@ extension LiveEditor: UIViewRepresentable {
             parent.text = view.text
             restyle(view)
             view.invalidateIntrinsicContentSize()
+            followCaret(view)
+        }
+
+        /// O texto não rola sozinho: quem rola é a página em volta.
+        private func followCaret(_ view: UITextView) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak view] in
+                guard let view, view.isFirstResponder, let range = view.selectedTextRange else { return }
+                var parent = view.superview
+                while let next = parent, !(next is UIScrollView) { parent = next.superview }
+                guard let scroll = parent as? UIScrollView else { return }
+                let caret = view.convert(view.caretRect(for: range.end), to: scroll)
+                scroll.scrollRectToVisible(caret.insetBy(dx: 0, dy: -32), animated: true)
+            }
         }
 
         public func textViewDidChangeSelection(_ view: UITextView) {

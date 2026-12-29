@@ -56,7 +56,10 @@ public struct NoteView<Host: StudioHost>: View {
                     #endif
                 }
                 .frame(maxWidth: full(doc) ? .infinity : 760, alignment: .leading)
-                .padding(full(doc) ? 16 : 20)
+                .padding(.vertical, 20)
+                .padding(.horizontal, full(doc) ? fullMargin : 20)
+                // folga no fim, para a última linha não colar na borda
+                .padding(.bottom, 48)
                 .padding(.trailing, trailing)
                 .frame(maxWidth: .infinity)
                 #if os(iOS)
@@ -110,6 +113,12 @@ public struct NoteView<Host: StudioHost>: View {
             commitTitle()
         }
     }
+
+    #if os(macOS)
+    private var fullMargin: CGFloat { 32 }
+    #else
+    private var fullMargin: CGFloat { 16 }
+    #endif
 
     private func full(_ doc: StudioDoc) -> Bool {
         doc.meta.text("width").map { $0 == "full" } ?? fullByDefault

@@ -52,6 +52,15 @@ public enum PropertyNames {
         default: return ["type", "project", "status", "tags"]
         }
     }
+    /// Propriedades que a pessoa tirou desta nota; vale também para o que o tipo mostraria.
+    public static let hiddenKey = "hidden"
+    /// O que a grade lista: o que o tipo pede, o padrão e o que a nota tem, menos o que foi tirado.
+    public static func visible(type: String, keys: [String], hidden: [String]) -> [String] {
+        let schema = schema(type)
+        let rest = (["type", "project", "status", "tags", "scope"] + keys)
+        var seen = Set(hidden + ["title", hiddenKey]).subtracting(["type"])
+        return (schema + rest).filter { seen.insert($0).inserted }
+    }
     public static let types = [("note", "Nota"), ("knowledge", "Conhecimento"), ("skill", "Skill"), ("diary", "Diário")]
     public static let statuses = ["Rascunho", "Em andamento", "Em revisão", "Concluído", "Arquivado"]
 
