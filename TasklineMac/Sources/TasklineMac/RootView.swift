@@ -13,13 +13,16 @@ struct RootView: View {
 
     private var main: some View {
         HStack(spacing: 0) {
-            Sidebar(studio: studio, collapsed: $collapsed)
+            Sidebar(studio: studio, collapsed: $collapsed, github: model.github)
             // o conteúdo passa por baixo da barra, que desfoca (M21)
             screen
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .safeAreaInset(edge: .top, spacing: 0) {
                     VStack(spacing: 0) {
                         topBar
+                        if studio.section == .studio, studio.openDoc != nil, studio.tabs.ids.count >= 2 {
+                            NoteTabsBar(studio: studio)
+                        }
                         banner
                     }
                 }
@@ -217,6 +220,11 @@ struct RootView: View {
         case .home: HomeView(studio: studio, host: model, trailing: TLLayout.scrollGutter)
         case .tasks: TasksView(host: model, trailing: TLLayout.scrollGutter)
         case .map: MapView(studio: studio, host: model)
+        case .changes:
+            ChangesView(studio: studio, sync: model.github, isDemo: model.isDemo) {
+                studio.settingsTab = "sync"
+                studio.settingsOpen = true
+            }
         case .studio:
             if let id = studio.openDoc {
                 NoteView(studio: studio, host: model, id: id, trailing: TLLayout.scrollGutter).id(id)
@@ -283,6 +291,7 @@ struct Sidebar: View {
     @EnvironmentObject private var model: AppModel
     @ObservedObject var studio: StudioModel
     @Binding var collapsed: Bool
+    @ObservedObject var github: GitHubSync
     @Environment(\.accessibilityReduceTransparency) private var reduce
 
     var body: some View {
@@ -292,6 +301,8 @@ struct Sidebar: View {
             item(.agenda)
             item(.tasks, badge: model.snapshot.liveTasks.filter(\.isOpen).count)
             item(.map)
+            item(.changes, badge: model.isDemo ? 0 : github.pending.count)
+                .task { if !model.isDemo { await github.refreshPending() } }
             if collapsed {
                 row("Estúdio", "folder", active: studio.section == .studio) { model.go(.studio) }
                 Spacer()

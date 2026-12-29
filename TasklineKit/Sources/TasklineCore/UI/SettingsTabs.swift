@@ -1,5 +1,6 @@
 #if canImport(SwiftUI)
 import SwiftUI
+import UniformTypeIdentifiers
 #if os(macOS)
 import AppKit
 #else
@@ -250,6 +251,58 @@ public struct AppearanceSettings<Host: StudioHost>: View {
                 }
                 .padding(12)
             }
+            FontSettings(studio: studio)
+            VimSettings()
+        }
+    }
+}
+
+/// Fonte das notas: título e texto do editor. O resto do app continua com a fonte do sistema.
+private struct FontSettings: View {
+    @ObservedObject var studio: StudioModel
+    @AppStorage(KuroeFonts.key) private var font = "system"
+    @State private var importing = false
+
+    var body: some View {
+        let choices = KuroeFonts.choices
+        SettingGroup("Fonte das notas") {
+            ForEach(choices) { choice in
+                Button { font = choice.id } label: {
+                    SettingRow(choice.title, detail: choice.detail) {
+                        Text("Aa çã 01")
+                            .font(Font(KuroeFonts.font(choice.id, size: 15) as CTFont))
+                            .foregroundStyle(TLColor.muted)
+                        Image(systemName: font == choice.id ? "checkmark.circle.fill" : "circle")
+                            .foregroundStyle(font == choice.id ? TLColor.accentText : TLColor.faint)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(font == choice.id ? .isSelected : [])
+            }
+            SettingRow("Importar fonte", detail: "Arquivo .ttf ou .otf. Fica só neste aparelho.", divider: false) {
+                Button("Escolher arquivo") { importing = true }.buttonStyle(AeliraButtonStyle())
+            }
+        }
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.font]) { result in
+            guard case .success(let url) = result else { return }
+            if let id = KuroeFonts.install(url) { font = id } else {
+                studio.message = "Este arquivo não é uma fonte .ttf ou .otf válida."
+            }
+        }
+    }
+}
+
+private struct VimSettings: View {
+    @AppStorage(VimState.key) private var vim = false
+
+    var body: some View {
+        SettingGroup("Editor") {
+            SettingRow("Modo Vim", detail: "Opcional. Normal e Insert: h j k l, i a o, x dd yy p u, :w.", divider: false) {
+                Toggle("Modo Vim", isOn: $vim)
+                    .toggleStyle(.kuroeHidden)
+                    .onChange(of: vim) { _, on in if on { VimState.shared.engine = VimEngine() } }
+            }
         }
     }
 }
@@ -316,6 +369,11 @@ public struct SyncSettings<Host: StudioHost>: View {
             }
             Button {
                 studio.settingsOpen = false
+                studio.section = .changes
+            } label: { Label("Abrir Changes", systemImage: "plus.forwardslash.minus") }
+                .buttonStyle(AeliraButtonStyle())
+            Button {
+                studio.settingsOpen = false
                 // espera a folha de Configurações sair antes de abrir a próxima
                 Task { @MainActor in
                     try? await Task.sleep(nanoseconds: 500_000_000)
@@ -347,6 +405,9 @@ private struct GitHubSection: View {
                             .font(.callout).foregroundStyle(TLColor.warn).textSelection(.enabled)
                         Button("Entendi") { sync.clearConflicts() }.buttonStyle(AeliraButtonStyle())
                     }
+                    Toggle("Revisar antes de enviar (envio só pelo Changes)",
+                           isOn: Binding(get: { sync.reviewBeforeSending }, set: { sync.reviewBeforeSending = $0 }))
+                        .toggleStyle(.kuroe)
                     HStack(spacing: 10) {
                         Button("Sincronizar agora") { Task { await sync.syncNow() } }.buttonStyle(AeliraButtonStyle())
                         Button("Desconectar") { sync.disconnect() }.buttonStyle(AeliraButtonStyle())
@@ -393,9 +454,12 @@ public struct ShortcutSettings: View {
     private static let sections: [(String, [(String, String)])] = [
         ("Global", [("⌘⇧L", "Alternar Claro / Escuro"), ("⌘K", "Buscar ou agir"), ("⌘⇧T", "Temas e aparência"),
                     ("⌘,", "Configurações"), ("⌘\\", "Recolher a barra lateral"), ("⌘1", "Início"), ("⌘2", "Agenda"),
-                    ("⌘3", "Tarefas"), ("⌘4", "Mapa Geral"), ("⌘N", "Nova tarefa"), ("N", "Capturar (fora de texto)"),
+                    ("⌘3", "Tarefas"), ("⌘4", "Mapa Geral"), ("⌘5", "Changes"), ("⌘N", "Nova tarefa"), ("N", "Capturar (fora de texto)"),
                     ("1 2 3", "Hoje, Semana, Mês (na Agenda)")]),
         ("Nota .md", [("⌘⇧D", "Diário de hoje"), ("⌘⇧P", "Propriedades da nota"), ("⌘⇧H", "Marca-texto no trecho")]),
+        ("Abas", [("⌘W", "Fechar a aba"), ("⌘⇧]", "Próxima aba"), ("⌘⇧[", "Aba anterior")]),
+        ("Modo Vim (opcional)", [("Esc", "Volta ao Normal"), ("i a o", "Começar a escrever"), ("h j k l", "Mover"),
+                                 ("x dd yy p", "Apagar, copiar e colar"), ("u", "Desfazer"), (":w", "Salvar")]),
         ("Grafo", [("⌘⇧G", "Abrir o grafo")]),
     ]
 

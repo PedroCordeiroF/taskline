@@ -1,0 +1,70 @@
+import Foundation
+
+/// Um arquivo que mudou aqui e ainda não subiu.
+public struct FileChange: Identifiable, Equatable, Sendable {
+    public enum Kind: String, Sendable { case added, modified, removed }
+    public var path: String
+    public var kind: Kind
+    public var id: String { path }
+
+    public init(path: String, kind: Kind) {
+        self.path = path
+        self.kind = kind
+    }
+
+    public var isImage: Bool {
+        ["png", "jpg", "jpeg", "gif", "webp", "heic"].contains((path as NSString).pathExtension.lowercased())
+    }
+
+    public var isPrivate: Bool { path.hasPrefix("human/") }
+}
+
+/// Mensagem sugerida sem IA. É aqui que um agente poderá propor a dele.
+public enum CommitMessage {
+    public static func suggest(_ changes: [FileChange]) -> String {
+        guard !changes.isEmpty else { return "" }
+        func name(_ change: FileChange) -> String { (change.path as NSString).lastPathComponent }
+        if changes.count == 1, let one = changes.first {
+            let verb = one.kind == .added ? "Adiciona" : one.kind == .removed ? "Remove" : "Atualiza"
+            return "\(verb) \(name(one))"
+        }
+        let parts = [(FileChange.Kind.modified, "atualiza"), (.added, "adiciona"), (.removed, "remove")]
+            .compactMap { kind, verb -> String? in
+                let count = changes.filter { $0.kind == kind }.count
+                return count == 0 ? nil : "\(verb) \(count)"
+            }
+        let text = parts.joined(separator: ", ") + " arquivos"
+        return text.prefix(1).uppercased() + text.dropFirst()
+    }
+}
+
+/// Aviso antes do envio: parece que há uma chave no texto.
+public enum SecretScan {
+    private static let patterns = [
+        #"gh[pousr]_[A-Za-z0-9]{30,}"#, #"github_pat_[A-Za-z0-9_]{40,}"#, #"sk-[A-Za-z0-9_-]{32,}"#,
+        #"AKIA[0-9A-Z]{16}"#, #"-----BEGIN [A-Z ]*PRIVATE KEY-----"#,
+    ]
+
+    public static func looksSecret(_ text: String) -> Bool {
+        patterns.contains { text.range(of: $0, options: .regularExpression) != nil }
+    }
+}
+
+/// Só os trechos que mudaram, com um pouco de contexto em volta.
+public enum DiffHunks {
+    /// `nil` marca um salto entre trechos.
+    public static func compact(_ lines: [DiffLine], context: Int = 2) -> [DiffLine?] {
+        var keep = Set<Int>()
+        for (i, line) in lines.enumerated() where line.kind != .same {
+            for j in max(0, i - context)...min(lines.count - 1, i + context) { keep.insert(j) }
+        }
+        var out: [DiffLine?] = []
+        var last = -1
+        for i in keep.sorted() {
+            if i > last + 1 { out.append(nil) }
+            out.append(lines[i])
+            last = i
+        }
+        return out
+    }
+}

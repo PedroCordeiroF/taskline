@@ -1,5 +1,10 @@
 #if canImport(SwiftUI)
 import SwiftUI
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
 
 public struct NoteView<Host: StudioHost>: View {
     @ObservedObject private var studio: StudioModel
@@ -21,6 +26,7 @@ public struct NoteView<Host: StudioHost>: View {
     @AppStorage("note.rail") private var rail = true
     /// Padrão de todas as notas; cada nota pode ter o seu em `width:`.
     @AppStorage("note.fullWidth") private var fullByDefault = false
+    @AppStorage(VimState.key) private var vim = false
     @State private var sending = false
     @State private var history = false
     @FocusState private var titleFocused: Bool
@@ -86,6 +92,14 @@ public struct NoteView<Host: StudioHost>: View {
             }
             #endif
         }
+        .safeAreaInset(edge: .bottom, alignment: .trailing, spacing: 0) { if vim { VimIndicator() } }
+        #if os(iOS)
+        .toolbar {
+            if studio.tabs.ids.count > 1 {
+                ToolbarItem(placement: .topBarTrailing) { NoteTabsMenu(studio: studio) }
+            }
+        }
+        #endif
         #if os(macOS)
         .background(GeometryReader { geo in
             Color.clear
@@ -170,7 +184,7 @@ public struct NoteView<Host: StudioHost>: View {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 TextField("Título da nota", text: $title, axis: .vertical)
                     .textFieldStyle(.plain)
-                    .serifTitle()
+                    .modifier(NoteTitleFont())
                     .focused($titleFocused)
                     .onSubmit { commitTitle() }
                     // o título quebra em linhas; Enter confirma em vez de abrir linha
@@ -199,6 +213,7 @@ public struct NoteView<Host: StudioHost>: View {
                          fullByDefault.toggle()
                          setWidth(nil)
                      },
+                     KItem("Colar imagem") { pasteImage() },
                      KItem("Inserir tabela de tarefas") { insert("/tabela") },
                      KItem("Inserir board de tarefas") { insert("/board") },
                      KItem("Versões anteriores") { flush(); history = true }
@@ -296,7 +311,37 @@ public struct NoteView<Host: StudioHost>: View {
             cursor: { line in
                 let value = line.map { first + $0 }
                 if cursorLine != value { DispatchQueue.main.async { cursorLine = value } }
+            },
+            image: { data in save(image: data) },
+            save: {
+                flush()
+                studio.message = "Nota salva."
             })
+    }
+
+    /// Grava a imagem colada em `assets/` e devolve o link.
+    private func save(image data: Data) -> String? {
+        guard let prepared = NoteAssets.prepare(data),
+              let link = try? studio.vault.addImage(prepared.data, ext: prepared.ext, for: id) else {
+            studio.message = "Não consegui guardar a imagem."
+            return nil
+        }
+        return link
+    }
+
+    /// Imagem da área de transferência no fim da nota, para quem prefere o menu.
+    private func pasteImage() {
+        #if os(macOS)
+        let data = NSPasteboard.general.data(forType: .png) ?? NSPasteboard.general.data(forType: .tiff)
+        #else
+        let data = UIPasteboard.general.data(forPasteboardType: "public.png")
+            ?? UIPasteboard.general.data(forPasteboardType: "public.jpeg") ?? UIPasteboard.general.image?.pngData()
+        #endif
+        guard let data else {
+            studio.message = "Não há imagem copiada."
+            return
+        }
+        if let link = save(image: data) { insert("![](\(link))") }
     }
 
     /// Tabela desenhada no lugar; o texto só aparece enquanto a pessoa edita.
@@ -318,7 +363,15 @@ public struct NoteView<Host: StudioHost>: View {
     @ViewBuilder private func media(_ doc: StudioDoc, _ source: String) -> some View {
         if let block = Markdown.blocks(source).first {
             switch block.kind {
-            case .image(let path, let alt): NoteImage(studio: studio, note: doc.id, path: path, alt: alt)
+            case .image(let path, let alt):
+                NoteImage(studio: studio, note: doc.id, path: path, alt: alt)
+                    .contextMenu {
+                        // o arquivo fica em `assets/`; só a linha sai da nota
+                        Button("Tirar imagem da nota", role: .destructive) {
+                            draft = NoteAssets.removing(source, from: draft)
+                            flush()
+                        }
+                    }
             case .drawing(let path): DrawingView(studio: studio, path: path)
             case .code: MermaidView(source: block.text)
             default: EmptyView()
@@ -346,6 +399,26 @@ public struct NoteView<Host: StudioHost>: View {
         guard let doc = studio.doc(id),
               let block = Markdown.blocks(doc.body).first(where: { $0.id == bodyLine(line) }) else { return }
         studio.toggle(doc, block: block, host: host)
+    }
+}
+
+/// `NORMAL` ou `INSERT`. Tocar troca de modo (o teclado do iPhone não tem Esc).
+struct VimIndicator: View {
+    @ObservedObject private var vim = VimState.shared
+
+    var body: some View {
+        Button { vim.engine.toggleMode() } label: {
+            Text(vim.engine.indicator)
+                .font(.caption2.monospaced().weight(.bold))
+                .foregroundStyle(vim.engine.mode == .normal ? TLColor.accentText : TLColor.muted)
+                .padding(.horizontal, 8)
+                .frame(minHeight: 24)
+                .background(TLColor.card, in: Capsule())
+                .overlay(Capsule().strokeBorder(TLColor.edge))
+        }
+        .buttonStyle(.plain)
+        .padding(8)
+        .accessibilityLabel("Modo Vim: \(vim.engine.indicator). Tocar para trocar.")
     }
 }
 

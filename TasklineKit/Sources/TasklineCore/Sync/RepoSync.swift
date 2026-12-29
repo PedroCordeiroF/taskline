@@ -47,16 +47,37 @@ public actor RepoSync {
         return Set(local.keys).union(state.base.keys).filter { local[$0] != state.base[$0] }.count
     }
 
+    /// O que mudou aqui desde o último envio.
+    public func changes() -> [FileChange] {
+        let state = loadState(), local = localFiles()
+        return Set(local.keys).union(state.base.keys).sorted().compactMap { path in
+            guard local[path] != state.base[path] else { return nil }
+            return FileChange(path: path, kind: state.base[path] == nil ? .added : local[path] == nil ? .removed : .modified)
+        }
+    }
+
+    /// Como o arquivo está no repositório (a versão do último envio). Precisa de rede.
+    public func published(_ path: String) async throws -> Data? {
+        guard let sha = loadState().base[path] else { return nil }
+        return try await api.blob(sha)
+    }
+
     /// Recebe e depois envia. Chamadas simultâneas esperam a mesma rodada.
-    public func sync() async throws -> Outcome {
-        if let running { return try await running.value }
-        let task = Task { try await run() }
+    /// `push: false` só recebe; `message` é a mensagem do commit escrita pela pessoa.
+    public func sync(push: Bool = true, message: String? = nil) async throws -> Outcome {
+        if let running {
+            // um commit pedido não pode se confundir com a rodada automática
+            if message == nil { return try await running.value }
+            _ = try? await running.value
+            return try await sync(push: push, message: message)
+        }
+        let task = Task { try await run(push: push, note: message) }
         running = task
         defer { running = nil }
         return try await task.value
     }
 
-    private func run() async throws -> Outcome {
+    private func run(push: Bool, note: String?) async throws -> Outcome {
         let info = try await api.info()
         if info.permissions?.push == false { throw GitHubError.forbidden }
         var state = loadState()
@@ -66,7 +87,7 @@ public actor RepoSync {
         var outcome = Outcome()
         for attempt in 1...3 {
             do {
-                try await round(&state, &outcome)
+                try await round(&state, &outcome, push: push, note: note)
                 return outcome
             } catch GitHubError.moved where attempt < 3 {
                 continue
@@ -75,13 +96,14 @@ public actor RepoSync {
         throw GitHubError.moved
     }
 
-    private func round(_ state: inout State, _ outcome: inout Outcome) async throws {
+    private func round(_ state: inout State, _ outcome: inout Outcome, push: Bool, note: String?) async throws {
         var head = try await api.head(state.branch)
         if head == nil {
             // repositório vazio: o primeiro arquivo precisa da API de conteúdo
+            guard push else { return }
             let local = localFiles()
             guard let first = local.keys.sorted().first, let data = read(first) else { return }
-            try await api.createFirstFile(first, data, message: message(1))
+            try await api.createFirstFile(first, data, message: note ?? message(1))
             state.base = [first: GitBlob.sha(data)]
             outcome.pushed += 1
             head = try await api.head(state.branch)
@@ -97,7 +119,7 @@ public actor RepoSync {
         }
         let local = localFiles()
         let changed = Set(local.keys).union(state.base.keys).filter { local[$0] != state.base[$0] }.sorted()
-        guard !changed.isEmpty else { return }
+        guard push, !changed.isEmpty else { return }
         var entries: [(path: String, sha: String?)] = []
         var sent: [String: String?] = [:]
         for path in changed {
@@ -110,7 +132,7 @@ public actor RepoSync {
             }
         }
         let newTree = try await api.createTree(base: tree, entries: entries)
-        let commit = try await api.createCommit(message(entries.count), tree: newTree, parent: head)
+        let commit = try await api.createCommit(note ?? message(entries.count), tree: newTree, parent: head)
         try await api.move(state.branch, to: commit)
         for (path, sha) in sent { state.base[path] = sha }
         state.head = commit

@@ -72,6 +72,7 @@ struct KuroeCommands: Commands {
             Button("Agenda") { model.go(.agenda) }.keyboardShortcut("2", modifiers: .command)
             Button("Tarefas") { model.go(.tasks) }.keyboardShortcut("3", modifiers: .command)
             Button("Mapa Geral") { model.go(.map) }.keyboardShortcut("4", modifiers: .command)
+            Button("Changes") { model.go(.changes) }.keyboardShortcut("5", modifiers: .command)
             Button("Grafo") { model.go(.map) }.keyboardShortcut("g", modifiers: [.command, .shift])
             Button("Diário de hoje") { studio.daily(host: model) }.keyboardShortcut("d", modifiers: [.command, .shift])
             Divider()

@@ -18,6 +18,7 @@ private final class FakeGitHub: @unchecked Sendable {
     var beforeMove: (() -> Void)?
     private(set) var requests: [String] = []
     private(set) var forced = false
+    private(set) var messages: [String] = []
 
     private func next() -> String { counter += 1; return "o\(counter)" }
 
@@ -81,6 +82,7 @@ private final class FakeGitHub: @unchecked Sendable {
             return json(201, ["sha": id])
         case ("POST", "/git/commits"):
             let id = next()
+            messages.append(body["message"] as! String)
             commits[id] = (body["tree"] as! String, (body["parents"] as! [String]).first)
             return json(201, ["sha": id])
         case ("PATCH", "/git/refs/heads/main"):
@@ -196,6 +198,29 @@ final class GitHubSyncTests: XCTestCase {
         server.offline = false
         _ = try await macSync.sync()
         XCTAssertEqual(server.files["human/a.md"], "sem rede\n")
+    }
+
+    func testReviewBeforeSendingListsChangesAndUsesTheMessage() async throws {
+        let (mac, macSync) = device("Mac")
+        server.commit(["human/a.md": "um\n", "human/b.md": "dois\n"])
+        _ = try await macSync.sync()
+        try mac.write("human/a.md", "um, editado\n")
+        try mac.write("human/c.md", "novo\n")
+        try mac.remove("human/b.md")
+        // no modo de revisão, a rodada automática só recebe
+        let received = try await macSync.sync(push: false)
+        XCTAssertEqual(received.pushed, 0)
+        XCTAssertEqual(server.files["human/a.md"], "um\n")
+        let changes = await macSync.changes()
+        XCTAssertEqual(changes.map(\.path), ["human/a.md", "human/b.md", "human/c.md"])
+        XCTAssertEqual(changes.map(\.kind), [.modified, .removed, .added])
+        let before = try await macSync.published("human/a.md")
+        XCTAssertEqual(before, Data("um\n".utf8))
+        _ = try await macSync.sync(message: "Minha mensagem")
+        XCTAssertEqual(server.messages.last, "Minha mensagem")
+        XCTAssertEqual(server.files, ["human/a.md": "um, editado\n", "human/c.md": "novo\n"])
+        let left = await macSync.changes()
+        XCTAssertEqual(left, [])
     }
 
     func testWipedFolderNeverEmptiesTheRepository() async throws {

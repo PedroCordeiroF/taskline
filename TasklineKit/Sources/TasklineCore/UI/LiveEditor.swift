@@ -29,11 +29,20 @@ private enum LiveStyle {
     static let size: CGFloat = 17
     #endif
 
+    static func text(_ size: CGFloat, weight: PlatformFont.Weight = .regular) -> PlatformFont {
+        KuroeFonts.font(KuroeFonts.current, size: size, weight: weight)
+    }
+
+    /// Com a JetBrains Mono escolhida, o código usa ela também.
+    static func mono(_ size: CGFloat, weight: PlatformFont.Weight = .regular) -> PlatformFont {
+        KuroeFonts.current == "jetbrains" ? text(size, weight: weight) : .monospacedSystemFont(ofSize: size, weight: weight)
+    }
+
     static func base() -> [NSAttributedString.Key: Any] {
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineSpacing = 4
         paragraph.paragraphSpacing = 5
-        return [.font: PlatformFont.systemFont(ofSize: size), .foregroundColor: PlatformColor(TLColor.text),
+        return [.font: text(size), .foregroundColor: PlatformColor(TLColor.text),
                 .paragraphStyle: paragraph]
     }
 
@@ -59,7 +68,7 @@ private enum LiveStyle {
         let faint = PlatformColor(TLColor.faint)
 
         func font(at location: Int) -> PlatformFont {
-            storage.attribute(.font, at: location, effectiveRange: nil) as? PlatformFont ?? .systemFont(ofSize: size)
+            storage.attribute(.font, at: location, effectiveRange: nil) as? PlatformFont ?? LiveStyle.text(size)
         }
         func hide(_ range: NSRange) {
             let editing = active.map { range.location >= $0.location && range.location < NSMaxRange($0) } ?? false
@@ -75,7 +84,7 @@ private enum LiveStyle {
             switch span.kind {
             case .heading(let level):
                 let extra: CGFloat = level == 1 ? 11 : level == 2 ? 6 : level == 3 ? 3 : 1
-                storage.addAttribute(.font, value: PlatformFont.systemFont(ofSize: size + extra, weight: .bold), range: range)
+                storage.addAttribute(.font, value: LiveStyle.text(size + extra, weight: .bold), range: range)
                 // um título colado no parágrafo de cima ganha respiro
                 let line = ns.lineRange(for: range)
                 if level <= 3, line.location > 1,
@@ -90,10 +99,10 @@ private enum LiveStyle {
             case .italic:
                 storage.addAttribute(.font, value: traits(font(at: range.location), italic: true), range: range)
             case .code:
-                storage.addAttributes([.font: PlatformFont.monospacedSystemFont(ofSize: size - 1, weight: .regular),
+                storage.addAttributes([.font: mono(size - 1),
                                        .backgroundColor: PlatformColor(TLColor.card2)], range: range)
             case .codeBlock:
-                storage.addAttributes([.font: PlatformFont.monospacedSystemFont(ofSize: size - 2, weight: .regular),
+                storage.addAttributes([.font: mono(size - 2),
                                        .foregroundColor: PlatformColor(TLColor.muted)], range: range)
             case .quote:
                 storage.addAttribute(.foregroundColor, value: PlatformColor(TLColor.muted), range: range)
@@ -228,11 +237,18 @@ public struct LiveEditorActions {
     var link: (String) -> Void
     var box: (Int) -> Void
     var cursor: (Int?) -> Void
+    /// Guarda a imagem colada e devolve o link; nil recusa.
+    var image: ((Data) -> String?)?
+    /// `:w` no modo Vim.
+    var save: () -> Void
 
-    public init(link: @escaping (String) -> Void, box: @escaping (Int) -> Void, cursor: @escaping (Int?) -> Void) {
+    public init(link: @escaping (String) -> Void, box: @escaping (Int) -> Void, cursor: @escaping (Int?) -> Void,
+                image: ((Data) -> String?)? = nil, save: @escaping () -> Void = {}) {
         self.link = link
         self.box = box
         self.cursor = cursor
+        self.image = image
+        self.save = save
     }
 }
 
@@ -368,6 +384,8 @@ struct NoteEditor: View {
     var minHeight: CGFloat
     let actions: LiveEditorActions
     @StateObject private var slash = SlashController()
+    @AppStorage(KuroeFonts.key) private var font = "system"
+    @AppStorage(VimState.key) private var vim = false
 
     var body: some View {
         #if os(iOS)
@@ -395,20 +413,70 @@ struct NoteEditor: View {
     }
 
     private var editor: some View {
-        LiveEditor(text: $text, minHeight: minHeight, actions: actions, slash: slash)
+        LiveEditor(text: $text, minHeight: minHeight, actions: actions, slash: slash, font: font, vim: vim)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
 /// Escrever direto na nota, sem modo "Editar".
+#if os(iOS)
+/// Colar imagem e o Esc do teclado físico no modo Vim.
+final class LiveUITextView: UITextView {
+    var onImage: ((Data) -> Void)?
+    var onEscape: (() -> Void)?
+    var vim = false {
+        didSet {
+            autocorrectionType = vim ? .no : .default
+            spellCheckingType = vim ? .no : .default
+        }
+    }
+
+    private var pastesImage: Bool {
+        let board = UIPasteboard.general
+        // com texto junto, o que a pessoa quer colar é o texto
+        return onImage != nil && board.hasImages && !board.contains(pasteboardTypes: ["public.utf8-plain-text"])
+    }
+
+    override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+        if action == #selector(paste(_:)), isFirstResponder, pastesImage { return true }
+        return super.canPerformAction(action, withSender: sender)
+    }
+
+    override func paste(_ sender: Any?) {
+        let board = UIPasteboard.general
+        guard pastesImage, let data = board.data(forPasteboardType: "public.png")
+            ?? board.data(forPasteboardType: "public.jpeg") ?? board.image?.pngData() else {
+            super.paste(sender)
+            return
+        }
+        onImage?(data)
+    }
+
+    override var keyCommands: [UIKeyCommand]? {
+        guard vim else { return super.keyCommands }
+        let escape = UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(pressedEscape))
+        escape.wantsPriorityOverSystemBehavior = true
+        return (super.keyCommands ?? []) + [escape]
+    }
+
+    @objc private func pressedEscape() { onEscape?() }
+}
+#endif
+
 public struct LiveEditor {
     @Binding var text: String
     let minHeight: CGFloat
     let actions: LiveEditorActions
     let slash: SlashController
+    /// Mudou a fonte ou o Vim: o editor se redesenha.
+    let font: String
+    let vim: Bool
 
     @MainActor
-    init(text: Binding<String>, minHeight: CGFloat = 320, actions: LiveEditorActions, slash: SlashController) {
+    init(text: Binding<String>, minHeight: CGFloat = 320, actions: LiveEditorActions, slash: SlashController,
+         font: String = "system", vim: Bool = false) {
+        self.font = font
+        self.vim = vim
         self._text = text
         self.minHeight = minHeight
         self.actions = actions
@@ -421,6 +489,40 @@ final class LiveTextView: NSTextView {
     var onFocus: (() -> Void)?
     var onTapBox: ((NSRange) -> Void)?
     var onTapLink: ((String) -> Void)?
+    var onImage: ((Data) -> Void)?
+    /// Modo Vim: devolve true quando a tecla já foi tratada.
+    var onKey: ((NSEvent) -> Bool)?
+
+    override func keyDown(with event: NSEvent) {
+        if !hasMarkedText(), onKey?(event) == true { return }
+        super.keyDown(with: event)
+    }
+
+    /// Imagem na área de transferência: arquivo copiado no Finder ou captura de tela.
+    private var pastedImage: Data? {
+        let board = NSPasteboard.general
+        let urls = board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]
+        if let url = urls?.first {
+            guard ["png", "jpg", "jpeg", "gif", "heic", "webp", "tiff"].contains(url.pathExtension.lowercased()) else { return nil }
+            return try? Data(contentsOf: url)
+        }
+        // com texto junto, o que a pessoa quer colar é o texto
+        if board.string(forType: .string) != nil { return nil }
+        return board.data(forType: .png) ?? board.data(forType: .tiff)
+    }
+
+    override var readablePasteboardTypes: [NSPasteboard.PasteboardType] {
+        super.readablePasteboardTypes + [.png, .tiff, .fileURL]
+    }
+
+    override func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool {
+        if item.action == #selector(paste(_:)), isEditable, pastedImage != nil { return true }
+        return super.validateUserInterfaceItem(item)
+    }
+
+    override func paste(_ sender: Any?) {
+        if let onImage, let data = pastedImage { onImage(data) } else { super.paste(sender) }
+    }
 
     var editingNow: Bool { window?.firstResponder === self }
     /// Botão do mouse apertado: redesenhar agora tiraria o texto de baixo do ponteiro.
@@ -526,6 +628,12 @@ extension LiveEditor: NSViewRepresentable {
             coordinator.parent.actions.box(LiveStyle.line(of: range.location, in: view.string))
         }
         view.onTapLink = { [coordinator = context.coordinator] name in coordinator.parent.actions.link(name) }
+        view.onImage = { [weak view, coordinator = context.coordinator] data in
+            if let view { coordinator.insert(image: data, in: view) }
+        }
+        view.onKey = { [weak view, coordinator = context.coordinator] event in
+            view.map { coordinator.vimKey(event, in: $0) } ?? false
+        }
         context.coordinator.restyle(view)
         slash.apply = { [weak view, coordinator = context.coordinator] command in
             if let view { coordinator.run(command, in: view) }
@@ -534,7 +642,12 @@ extension LiveEditor: NSViewRepresentable {
     }
 
     public func updateNSView(_ view: NSTextView, context: Context) {
+        let restyle = context.coordinator.parent.font != font
         context.coordinator.parent = self
+        if restyle {
+            context.coordinator.restyle(view)
+            view.invalidateIntrinsicContentSize()
+        }
         if view.string != text, !view.hasMarkedText() {
             view.string = text
             context.coordinator.restyle(view)
@@ -592,6 +705,37 @@ extension LiveEditor: NSViewRepresentable {
             view.window?.makeFirstResponder(view)
             view.insertText(new.text, replacementRange: NSRange(location: state.start, length: state.length))
             view.setSelectedRange(NSRange(location: state.start + new.caret, length: 0))
+        }
+
+        func insert(image data: Data, in view: NSTextView) {
+            guard let link = parent.actions.image?(data) else { return }
+            let range = view.selectedRange()
+            view.insertText(NoteAssets.insertion(link, into: view.string, at: range.location), replacementRange: range)
+        }
+
+        func vimKey(_ event: NSEvent, in view: NSTextView) -> Bool {
+            // ⌘K e os outros atalhos seguem normais
+            guard parent.vim, event.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return false }
+            let key: String
+            switch event.keyCode {
+            case 53:
+                if parent.slash.open { return false }
+                key = VimEngine.escape
+            case 36, 76: key = "\n"
+            case 51: key = VimEngine.backspace
+            case 48, 115...126: return false
+            default: key = event.characters ?? ""
+            }
+            guard let result = VimState.shared.engine.handle(key, text: view.string, cursor: view.selectedRange().location)
+            else { return false }
+            if let range = result.range { view.insertText(result.replacement, replacementRange: range) }
+            view.setSelectedRange(NSRange(location: min(result.cursor, (view.string as NSString).length), length: 0))
+            switch result.command {
+            case .save: parent.actions.save()
+            case .undo: view.undoManager?.undo()
+            case nil: break
+            }
+            return true
         }
 
         public func textDidChange(_ notification: Notification) {
@@ -661,7 +805,7 @@ extension LiveEditor: UIViewRepresentable {
         container.widthTracksTextView = true
         layout.addTextContainer(container)
         storage.addLayoutManager(layout)
-        let view = UITextView(frame: .zero, textContainer: container)
+        let view = LiveUITextView(frame: .zero, textContainer: container)
         view.delegate = context.coordinator
         view.isScrollEnabled = false
         view.backgroundColor = .clear
@@ -671,6 +815,13 @@ extension LiveEditor: UIViewRepresentable {
         view.smartDashesType = .no
         view.tintColor = UIColor(TLColor.accentText)
         view.text = text
+        view.vim = vim
+        view.onImage = { [weak view, coordinator = context.coordinator] data in
+            if let view { coordinator.insert(image: data, in: view) }
+        }
+        view.onEscape = { [weak view, coordinator = context.coordinator] in
+            if let view { _ = coordinator.vimKey(VimEngine.escape, range: view.selectedRange, in: view) }
+        }
         view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tapped(_:)))
         tap.delegate = context.coordinator
@@ -683,7 +834,16 @@ extension LiveEditor: UIViewRepresentable {
     }
 
     public func updateUIView(_ view: UITextView, context: Context) {
+        let restyle = context.coordinator.parent.font != font
         context.coordinator.parent = self
+        if let view = view as? LiveUITextView, view.vim != vim {
+            view.vim = vim
+            view.reloadInputViews()
+        }
+        if restyle {
+            context.coordinator.restyle(view)
+            view.invalidateIntrinsicContentSize()
+        }
         if view.text != text, view.markedTextRange == nil {
             view.text = text
             context.coordinator.restyle(view)
@@ -778,6 +938,34 @@ extension LiveEditor: UIViewRepresentable {
             other is UITapGestureRecognizer
         }
 
+        func insert(image data: Data, in view: UITextView) {
+            guard let link = parent.actions.image?(data), let range = view.selectedTextRange else { return }
+            view.replace(range, withText: NoteAssets.insertion(link, into: view.text, at: view.selectedRange.location))
+            textViewDidChange(view)
+        }
+
+        /// Devolve true quando o Vim tratou a tecla.
+        func vimKey(_ key: String, range: NSRange, in view: UITextView) -> Bool {
+            guard parent.vim,
+                  let result = VimState.shared.engine.handle(key, text: view.text, cursor: range.location) else { return false }
+            if let target = result.range,
+               let start = view.position(from: view.beginningOfDocument, offset: target.location),
+               let end = view.position(from: start, offset: target.length),
+               let textRange = view.textRange(from: start, to: end) {
+                view.replace(textRange, withText: result.replacement)
+                textViewDidChange(view)
+            }
+            view.selectedRange = NSRange(location: min(result.cursor, (view.text as NSString).length), length: 0)
+            switch result.command {
+            case .save: parent.actions.save()
+            case .undo:
+                view.undoManager?.undo()
+                textViewDidChange(view)
+            case nil: break
+            }
+            return true
+        }
+
         public func textViewDidChange(_ view: UITextView) {
             parent.text = view.text
             restyle(view)
@@ -808,6 +996,13 @@ extension LiveEditor: UIViewRepresentable {
         public func textViewDidEndEditing(_ view: UITextView) { restyle(view) }
 
         public func textView(_ view: UITextView, shouldChangeTextIn range: NSRange, replacementText: String) -> Bool {
+            // no modo normal cada tecla é um comando; colar continua colando
+            if replacementText.count <= 1 {
+                let key = replacementText.isEmpty ? VimEngine.backspace : replacementText
+                // o apagar chega com o trecho já escolhido; o cursor é o fim dele
+                let cursor = replacementText.isEmpty ? NSRange(location: NSMaxRange(range), length: 0) : range
+                if vimKey(key, range: cursor, in: view) { return false }
+            }
             guard replacementText == "\n", range.length == 0 else { return true }
             if parent.slash.open {
                 parent.slash.choose()

@@ -20,6 +20,8 @@ cp "$bin" "$app/Contents/MacOS/taskline"
 
 # Gera AppIcon.icns (Selo · Capuz, kit Kuroe).
 iconutil -c icns assets/icon/AppIcon.iconset -o "$app/Contents/Resources/AppIcon.icns"
+# Fontes abertas embutidas (com as licenças).
+cp -R assets/fonts "$app/Contents/Resources/fonts"
 
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

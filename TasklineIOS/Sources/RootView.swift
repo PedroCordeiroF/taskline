@@ -137,7 +137,12 @@ struct RootView: View {
         switch studio.section {
         case .home: HomeView(studio: studio, host: model)
         case .agenda: agenda
-        case .studio: StudioScreen(studio: studio)
+        case .studio: StudioScreen(studio: studio, github: model.github)
+        case .changes:
+            ChangesView(studio: studio, sync: model.github, isDemo: model.isDemo) {
+                studio.settingsTab = "sync"
+                studio.settingsOpen = true
+            }
         case .tasks: TasksView(host: model)
         case .map: MapView(studio: studio, host: model)
         }
@@ -163,6 +168,7 @@ struct RootView: View {
 private struct StudioScreen: View {
     @EnvironmentObject private var model: AppModel
     @ObservedObject var studio: StudioModel
+    @ObservedObject var github: GitHubSync
 
     private var path: Binding<[String]> {
         Binding(get: { [studio.openFolder.map { "pasta:" + $0 }, studio.openDoc].compactMap { $0 } },
@@ -202,6 +208,22 @@ private struct StudioScreen: View {
                     }
                     .buttonStyle(.plain)
                     .glass()
+                    Button { model.go(.changes) } label: {
+                        HStack {
+                            Label("Changes", systemImage: "plus.forwardslash.minus")
+                            Spacer()
+                            if !model.isDemo, !github.pending.isEmpty {
+                                Text("\(github.pending.count)").font(.caption.weight(.bold)).foregroundStyle(TLColor.muted)
+                            }
+                            Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(TLColor.faint)
+                        }
+                        .frame(minHeight: TLShape.row)
+                        .padding(.horizontal, 12)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .glass()
+                    .task { if !model.isDemo { await github.refreshPending() } }
                     ForEach(StudioFolder.allCases) { folder in
                         FolderTree(studio: studio, host: model, folders: [folder])
                             .padding(.horizontal, 6)
