@@ -1,6 +1,6 @@
 import Foundation
 
-/// Tudo que as telas mostram. Vem do Supabase ou do modo Demo.
+/// Tudo que as telas mostram. Vem dos arquivos `.md`.
 public struct Snapshot: Codable, Sendable {
     public var projects: [Project] = []
     public var tasks: [TaskItem] = []

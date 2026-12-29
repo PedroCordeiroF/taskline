@@ -1,53 +1,8 @@
 import Foundation
 
 /// Leitura do vault no formato do ADR-15 (`projects/<slug>/_project.md` e `tasks/<id>.md`).
-/// É a base do futuro `FileStore` e do pull do GitHub. Não fala com o Supabase.
 extension Vault {
-    public func taskFiles() -> [TaskItem] {
-        let dir = root.appendingPathComponent("tasks")
-        let names = ((try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []).filter { $0.hasSuffix(".md") }.sorted()
-        let projects = projects()
-        return names.compactMap { name in
-            guard let text = source("tasks/" + name) else { return nil }
-            let (meta, body) = Frontmatter.parse(text)
-            func value(_ key: String) -> String? { ProjectFile.value(meta, key) }
-            // o Postgres exporta o fuso como "+00"
-            func date(_ key: String) -> Date? {
-                guard var text = value(key) else { return nil }
-                if text.range(of: "T?[0-9:.]{8,}[+-][0-9]{2}$", options: .regularExpression) != nil { text += ":00" }
-                return TLJSON.date(from: text)
-            }
-            guard let id = value("id").flatMap(UUID.init(uuidString:)), let title = value("title") else { return nil }
-            var task = TaskItem(id: id, title: title,
-                                status: value("status").flatMap(TaskStatus.init(rawValue:)) ?? .todo,
-                                priority: value("priority").flatMap(Priority.init(rawValue:)) ?? .medium,
-                                pinned: value("pinned") == "true",
-                                dueDate: value("due_date").map { Day($0) },
-                                projectID: value("project").flatMap { slug in
-                                    projects.first { $0.folder == "projects/" + slug }?.id
-                                } ?? value("project_id").flatMap(UUID.init(uuidString:)))
-            task.description = body.trimmingCharacters(in: .whitespacesAndNewlines)
-            task.parentID = value("parent_id").flatMap(UUID.init(uuidString:))
-            task.dueTime = value("due_time")
-            task.scheduledAt = date("scheduled_at")
-            task.durationMin = value("duration_min").flatMap(Int.init)
-            task.position = value("position").flatMap(Double.init) ?? 0
-            task.recurInterval = value("recur_interval").flatMap(Int.init)
-            task.recurUnit = value("recur_unit").flatMap(RecurUnit.init(rawValue:))
-            task.location = value("location")
-            task.meetingURL = value("meeting_url")
-            task.remindAt = date("remind_at")
-            task.archivedAt = date("archived_at")
-            task.deletedAt = date("deleted_at")
-            task.completedAt = date("completed_at")
-            task.createdAt = date("created_at")
-            task.agentName = value("agent_name")
-            task.agentState = value("agent_state").flatMap(AgentState.init(rawValue:))
-            task.source = value("source") ?? "app"
-            task.externalRef = value("external_ref")
-            return task
-        }
-    }
+    public func taskFiles() -> [TaskItem] { FileStore(self).load().tasks }
 
     /// Projetos e tarefas lidos só dos arquivos.
     public func fileSnapshot() -> Snapshot {

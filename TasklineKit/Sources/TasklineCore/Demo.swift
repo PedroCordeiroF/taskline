@@ -12,7 +12,7 @@ public enum Demo {
         let sales = Project(id: demoID(4), name: "Vendas", color: "peach")
         let support = Project(id: demoID(5), name: "Atendimento", color: "coral")
         let study = Project(id: demoID(6), name: "Estudos", color: "slate")
-        let app = Project(id: demoID(7), name: "Aelira", color: "aqua")
+        let app = Project(id: demoID(7), name: "Kuroe", color: "aqua")
         s.projects = [app, site, product, home, sales, support, study]
 
         func task(_ title: String, _ project: Project?, priority: Priority = .medium, due: Int? = nil,
@@ -49,10 +49,13 @@ public enum Demo {
         var onboarding = task("Revisar textos de boas-vindas", app)
         onboarding.agentName = "assistente"
         onboarding.agentState = .awaitingOK
+        // uma tarefa com cor própria, para mostrar o destaque no cartão
+        backlog.color = "lilac"
         s.tasks = [backlog, terms, tickets, supplier, certificate, send, finished,
                    task("Retornar contato", sales, minutes: 15),
                    task("Ler um capítulo", study, due: 2),
                    account, build, onboarding]
+        for i in s.tasks.indices { s.tasks[i].position = Double(i + 1) }
 
         s.checklist = [
             ChecklistItem(taskID: backlog.id, title: "Juntar pedidos", done: true, position: 1),

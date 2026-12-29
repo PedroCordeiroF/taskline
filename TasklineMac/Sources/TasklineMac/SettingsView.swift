@@ -30,9 +30,6 @@ struct SettingsView: View {
                             .scrollContentBackground(.hidden)
                             .frame(minHeight: 200)
                     }
-                    AdvancedSection(open: model.needsLogin) {
-                        SettingGroup("Sync com Supabase") { ConnectionForm().padding(14) }
-                    }
                 case .agentes:
                     AgentSettings()
                 case .calendarios:
@@ -47,36 +44,6 @@ struct SettingsView: View {
                 }
             }
         }
-    }
-}
-
-/// Conexão: o mesmo formulário da tela de login. Endereço e chave ficam só neste Mac (config.json, 0600).
-struct ConnectionForm: View {
-    @EnvironmentObject private var model: AppModel
-    @State private var changing = false
-
-    var body: some View {
-            VStack(spacing: 12) {
-                if model.isDemo || model.needsLogin || changing {
-                    Text(model.needsLogin ? "Entre de novo para sincronizar." : "Entrar no seu Supabase")
-                        .font(.headline)
-                    LoginForm(draft: model.loginDraft) { url, key, email, password in
-                        let error = await model.connect(url: url, key: key, email: email, password: password)
-                        if error == nil { changing = false }
-                        return error
-                    }
-                } else {
-                    Text("Conectado ao seu Supabase.").font(.headline)
-                    if model.emptyAccount {
-                        Text(AccountNotice.empty).font(.footnote).foregroundStyle(TLColor.muted)
-                    }
-                    Button("Trocar conta ou servidor") { changing = true }
-                }
-                if !model.isDemo {
-                    Button("Sair e usar o modo Demo") { model.useDemo() }
-                }
-            }
-            .frame(maxWidth: .infinity)
     }
 }
 
@@ -110,7 +77,7 @@ struct CalendarSettings: View {
                     Button("Recarregar") { model.reloadCalendars() }.buttonStyle(AeliraButtonStyle())
                 }
             }
-            Text("Só horário e título (ou \"Ocupado\") sobem para a nuvem. Local, link e notas nunca saem do Mac.")
+            Text("Os eventos ficam só neste Mac e não vão para o repositório.")
                 .font(.caption).foregroundStyle(TLColor.muted)
             if let sources = model.calendarSources {
                 Text(sources).font(.caption).foregroundStyle(TLColor.muted).textSelection(.enabled)

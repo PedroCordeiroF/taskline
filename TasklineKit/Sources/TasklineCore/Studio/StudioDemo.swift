@@ -18,7 +18,7 @@ public enum StudioDemo {
             - Começar só pelo Mac; o iPhone entra depois.
             - =={w}Conta Apple Developer== só quando quisermos TestFlight.
             """),
-            ("projects/aelira/atualizacao-mac-e-iphone.md", """
+            ("projects/kuroe/atualizacao-mac-e-iphone.md", """
             ---
             type: note
             title: Atualização de versão no Mac e iPhone
@@ -43,7 +43,7 @@ public enum StudioDemo {
             | Mac | arquivo .dmg | zero |
             | iPhone | Xcode | zero, expira em 7 dias |
             """),
-            ("projects/aelira/diagrama-de-release.md", """
+            ("projects/kuroe/diagrama-de-release.md", """
             ---
             type: note
             title: Diagrama do release
@@ -61,7 +61,7 @@ public enum StudioDemo {
               CI --> iPhone
             ```
             """),
-            ("projects/aelira/notas-de-versao.md", """
+            ("projects/kuroe/notas-de-versao.md", """
             ---
             type: note
             title: Notas de versão 1.0
@@ -76,7 +76,7 @@ public enum StudioDemo {
             ---
             type: skill
             title: Deploy Swift e CI
-            scope: [Aelira]
+            scope: [Kuroe]
             rev: 3
             tags: [ci, mac]
             ---
@@ -117,7 +117,7 @@ public enum StudioDemo {
             type: note
             title: Rascunho das notas 1.1
             author: cos
-            project: Aelira
+            project: Kuroe
             tags: [release]
             ---
 
@@ -165,7 +165,7 @@ public enum StudioDemo {
     /// Uma proposta de IA já esperando o OK, para a revisão verde e vermelha.
     public static func proposal(for source: String) -> Proposal {
         let proposed = source.replacingOccurrences(of: "A Fase 1 entrega só o Mac,", with: "A Fase 1 entrega o Mac; o iPhone vem na Fase 2. O Mac sai")
-        return Proposal(target: "projects/aelira/atualizacao-mac-e-iphone.md", author: "dev-agent",
+        return Proposal(target: "projects/kuroe/atualizacao-mac-e-iphone.md", author: "dev-agent",
                         reason: "Deixar as duas fases claras.", base: source, proposed: proposed)
     }
 
@@ -173,6 +173,6 @@ public enum StudioDemo {
     public static func seed(_ vault: Vault, today: Day) throws {
         guard vault.docs().isEmpty else { return }
         for (path, text) in files(today: today) { try vault.write(path, text + "\n") }
-        if let source = vault.source("projects/aelira/atualizacao-mac-e-iphone.md") { try vault.save(proposal(for: source)) }
+        if let source = vault.source("projects/kuroe/atualizacao-mac-e-iphone.md") { try vault.save(proposal(for: source)) }
     }
 }

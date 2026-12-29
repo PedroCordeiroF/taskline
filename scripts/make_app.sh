@@ -48,7 +48,6 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <string>O Aelira mostra suas reuniões na agenda. Só horário e título (ou "Ocupado") podem sincronizar.</string>
 </dict></plist>
 PLIST
-bash ./scripts/embed_config.sh "$app/Contents/Info.plist"
 codesign --force --sign - "$app"
 codesign --verify --strict "$app"
 ditto -c -k --keepParent "$app" dist/taskline-macos.zip

@@ -8,24 +8,7 @@ struct RootView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("sidebarCollapsed") private var collapsed = false
 
-    var body: some View {
-        if model.showLogin {
-            login
-        } else {
-            main
-        }
-    }
-
-    private var login: some View {
-        let expired = model.needsLogin
-        return LoginScreen(
-            notice: expired ? "Sua sessão expirou. Entre de novo para sincronizar." : nil,
-            form: LoginForm(draft: model.loginDraft,
-                            secondaryTitle: expired ? "Agora não" : "Explorar em modo Demo",
-                            secondary: { expired ? model.dismissLogin() : model.useDemo() },
-                            submit: { await model.connect(url: $0, key: $1, email: $2, password: $3) })
-        )
-    }
+    var body: some View { main }
 
     private var main: some View {
         HStack(spacing: 0) {
@@ -249,15 +232,9 @@ struct RootView: View {
     }
 
     @ViewBuilder private var banner: some View {
-        // o modo Demo fica no rodapé da barra lateral (M08); sessão expirada continua à vista
-        if model.needsLogin, !model.isDemo {
-            AccountNotice(AccountNotice.expired, actionTitle: "Entrar") { model.openLogin() }
-                .padding(.top, 8)
-        } else if !model.status.isEmpty {
+        // o modo Demo fica no rodapé da barra lateral (M08); erros de arquivo continuam à vista
+        if !model.status.isEmpty {
             Text(model.status).font(.system(size: 11)).foregroundStyle(TLColor.red).padding(.top, 6)
-        } else if model.emptyAccount {
-            AccountNotice(AccountNotice.empty, actionTitle: "Ok") { model.emptyAccount = false }
-                .padding(.top, 8)
         }
     }
 
@@ -366,7 +343,7 @@ struct Sidebar: View {
 
     @ViewBuilder private var footer: some View {
         if model.isDemo {
-            row("Modo Demo · Entrar", "testtube.2", active: false) { model.openLogin() }
+            row("Demo · Usar meus arquivos", "testtube.2", active: false) { model.useMyFiles() }
                 .accessibilityHint("Dados de exemplo, só neste Mac")
         }
         Rectangle().fill(TLColor.line).frame(height: 1).padding(.vertical, 4)

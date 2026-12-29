@@ -19,9 +19,9 @@ final class StudioTests: XCTestCase {
 
     func testScopePerProject() {
         let global = StudioDoc(path: "skills/base/a.md", source: "---\ntype: knowledge\n---\n")
-        let local = StudioDoc(path: "skills/base/b.md", source: "---\ntype: knowledge\nscope: [Aelira]\n---\n")
+        let local = StudioDoc(path: "skills/base/b.md", source: "---\ntype: knowledge\nscope: [Kuroe]\n---\n")
         XCTAssertTrue(global.applies(to: "Outro"))
-        XCTAssertTrue(local.applies(to: "aelira"))
+        XCTAssertTrue(local.applies(to: "kuroe"))
         XCTAssertFalse(local.applies(to: "Outro"))
         XCTAssertFalse(local.applies(to: nil))
     }
@@ -74,12 +74,12 @@ final class StudioTests: XCTestCase {
         let docs = v.docs()
         XCTAssertEqual(docs.count, 10)
         XCTAssertEqual(v.proposals().count, 1)
-        let graph = StudioGraph(docs: docs, projects: [Project(name: "Aelira")])
-        let skill = "skills/deploy-swift/SKILL.md", note = "projects/aelira/atualizacao-mac-e-iphone.md"
+        let graph = StudioGraph(docs: docs, projects: [Project(name: "Kuroe")])
+        let skill = "skills/deploy-swift/SKILL.md", note = "projects/kuroe/atualizacao-mac-e-iphone.md"
         XCTAssertEqual(graph.dependents(of: skill)[note], 1)
-        XCTAssertTrue(graph.neighbors(note).contains(StudioGraph.projectID("Aelira")))
+        XCTAssertTrue(graph.neighbors(note).contains(StudioGraph.projectID("Kuroe")))
         XCTAssertEqual(StudioGraph.stale(docs).map(\.doc.id), [note])
-        let pack = ContextPack(subject: note, project: "Aelira", linked: ["Deploy Swift e CI", "Diário de decisões"], docs: docs)
+        let pack = ContextPack(subject: note, project: "Kuroe", linked: ["Deploy Swift e CI", "Diário de decisões"], docs: docs)
         XCTAssertTrue(pack.included.contains { $0.id == skill })
         XCTAssertTrue(pack.included.contains { $0.title == "Assinatura Apple" })
         XCTAssertFalse(pack.included.contains { $0.id.hasPrefix("human/") })
@@ -97,9 +97,9 @@ final class StudioTests: XCTestCase {
 
     func testPalettePrefixes() {
         let docs = StudioDemo.files(today: Day("2026-12-28")).filter { $0.0.hasSuffix(".md") }.map { StudioDoc(path: $0.0, source: $0.1) }
-        let projects = [Project(name: "Aelira")]
+        let projects = [Project(name: "Kuroe")]
         XCTAssertEqual(Palette.results(">nota", docs: docs, tasks: [], projects: projects).first?.action, .command("newNote"))
-        XCTAssertEqual(Palette.results("@ael", docs: docs, tasks: [], projects: projects).first?.action, .project("Aelira"))
+        XCTAssertEqual(Palette.results("@kur", docs: docs, tasks: [], projects: projects).first?.action, .project("Kuroe"))
         XCTAssertEqual(Palette.results("#ci", docs: docs, tasks: [], projects: projects).first?.action, .tag("ci"))
         XCTAssertEqual(Palette.results("/nord", docs: docs, tasks: [], projects: projects).first?.action, .theme("nord"))
         XCTAssertEqual(Palette.results("assinatura apple", docs: docs, tasks: [], projects: projects).first?.title, "Assinatura Apple")
@@ -131,7 +131,7 @@ final class StudioTests: XCTestCase {
     }
 
     func testBlockerAndPulse() {
-        let project = Project(name: "Aelira")
+        let project = Project(name: "Kuroe")
         var task = TaskItem(title: "x", projectID: project.id)
         task.description = "Bloqueio: falta a conta"
         XCTAssertEqual(task.blocker, "falta a conta")
@@ -258,10 +258,10 @@ final class LiveEditorTests: XCTestCase {
     }
 
     func testCollectionAndOnDemandBlocks() {
-        let a = StudioDoc(id: "projects/aelira/plano.md")
-        let b = StudioDoc(id: "projects/aelira/sub/nota.md")
-        let c = StudioDoc(id: "projects/aelira-2/outra.md")
-        XCTAssertEqual(StudioCollection.docs(in: "projects/aelira", [a, b, c]).map(\.id), [a.id, b.id])
+        let a = StudioDoc(id: "projects/kuroe/plano.md")
+        let b = StudioDoc(id: "projects/kuroe/sub/nota.md")
+        let c = StudioDoc(id: "projects/kuroe-2/outra.md")
+        XCTAssertEqual(StudioCollection.docs(in: "projects/kuroe", [a, b, c]).map(\.id), [a.id, b.id])
         let kinds = Markdown.blocks("Texto\n\n/tabela\n/board\n/tabelas").map(\.kind)
         XCTAssertEqual(kinds, [.paragraph, .tasks(board: false), .tasks(board: true), .paragraph])
     }

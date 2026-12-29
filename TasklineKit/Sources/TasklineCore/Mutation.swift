@@ -17,7 +17,7 @@ public enum DBTable: String, Codable, Sendable {
     }
 }
 
-/// Toda mudança do app. Vale na tela na hora e depois sobe para o Supabase.
+/// Toda mudança do app. Vale na tela na hora e vai para os arquivos `.md`.
 public enum Mutation: Codable, Sendable {
     case insert(DBTable, JSONObject)
     case upsert(DBTable, JSONObject)
@@ -231,7 +231,7 @@ extension Snapshot {
         tasks.append(task)
     }
 
-    /// Próxima ocorrência no modo Demo. No Supabase quem faz isso é o banco.
+    /// Próxima ocorrência de uma tarefa que repete.
     public func nextOccurrence(of task: TaskItem, today: Day) -> TaskItem? {
         guard let every = task.recurInterval, every > 0, let unit = task.recurUnit else { return nil }
         let calendar = Calendar.app()

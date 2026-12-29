@@ -21,7 +21,6 @@ struct SettingsView: View {
                 case .sync:
                     SyncSettings(studio: studio, host: model)
                     UpdateSection()
-                    AdvancedSection(open: model.needsLogin) { connection }
                 case .agentes:
                     AgentSettings()
                 case .calendarios:
@@ -36,27 +35,6 @@ struct SettingsView: View {
         .tint(TLColor.accentText)
         // tema novo redesenha as páginas sem fechar a folha
         .preferredColorScheme(model.theme.scheme)
-    }
-
-    private var connection: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            SettingGroup("Sync com Supabase") {
-                SettingRow(model.isDemo ? "Modo Demo" : "Conectado ao seu Supabase",
-                           detail: model.isDemo ? "Dados de exemplo, só neste iPhone."
-                               : model.needsLogin ? "Entre de novo para sincronizar." : "") {
-                    if model.isDemo || model.needsLogin {
-                        Button("Entrar") { model.openLogin() }.buttonStyle(AeliraButtonStyle(filled: true))
-                    }
-                }
-                if !model.isDemo {
-                    Button("Sair e voltar ao modo Demo", role: .destructive) { model.useDemo() }
-                        .foregroundStyle(TLColor.red)
-                        .padding(12)
-                }
-            }
-            Text("Use a chave publicável do projeto. A chave secreta é recusada. A senha não é guardada.")
-                .font(.caption).foregroundStyle(TLColor.muted)
-        }
     }
 
     private var calendarList: some View {

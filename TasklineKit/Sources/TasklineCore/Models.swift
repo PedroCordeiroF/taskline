@@ -1,6 +1,6 @@
 import Foundation
 
-// Espelho de supabase/migrations/001_initial.sql.
+// Modelos do vault (arquivos `.md`).
 
 /// Data sem hora ("2026-01-31"). Ordena como texto.
 public struct Day: Hashable, Comparable, Codable, Sendable {
@@ -118,9 +118,11 @@ public struct TaskItem: Identifiable, Codable, Hashable, Sendable {
     public var agentState: AgentState?
     public var source: String
     public var externalRef: String?
+    /// Cor própria da tarefa (token da TLPalette). Preenchida, destaca o cartão.
+    public var color: String?
 
     enum CodingKeys: String, CodingKey {
-        case id, title, description, status, priority, pinned, position, location, source
+        case id, title, description, status, priority, pinned, position, location, source, color
         case projectID = "project_id", parentID = "parent_id", dueDate = "due_date", dueTime = "due_time"
         case scheduledAt = "scheduled_at", durationMin = "duration_min"
         case recurInterval = "recur_interval", recurUnit = "recur_unit", meetingURL = "meeting_url"

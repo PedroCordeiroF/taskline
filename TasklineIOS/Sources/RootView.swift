@@ -10,25 +10,7 @@ struct RootView: View {
     @State private var barBottom: CGFloat = 0
 
     var body: some View {
-        Group {
-            if model.showLogin {
-                login
-            } else {
-                main
-            }
-        }
-        .tint(TLColor.text)
-    }
-
-    private var login: some View {
-        let expired = model.needsLogin
-        return LoginScreen(
-            notice: expired ? "Sua sessão expirou. Entre de novo para sincronizar." : nil,
-            form: LoginForm(draft: model.loginDraft,
-                            secondaryTitle: expired ? "Agora não" : "Explorar em modo Demo",
-                            secondary: { expired ? model.dismissLogin() : model.useDemo() },
-                            submit: { await model.connect(url: $0, key: $1, email: $2, password: $3) })
-        )
+        main.tint(TLColor.text)
     }
 
     private var main: some View {
@@ -71,7 +53,7 @@ struct RootView: View {
             }
         }
         .onAppear {
-            if !model.showLogin, !UserDefaults.standard.bool(forKey: OnboardingView<AppModel>.doneKey) {
+            if !UserDefaults.standard.bool(forKey: OnboardingView<AppModel>.doneKey) {
                 studio.onboardingOpen = true
             }
         }

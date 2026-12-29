@@ -32,11 +32,6 @@ private struct TodayScreen: View {
         ScreenScroll {
             VStack(alignment: .leading, spacing: 14) {
                 header
-                if model.needsLogin {
-                    AccountNotice(AccountNotice.expired, actionTitle: "Entrar") { model.openLogin() }
-                } else if model.emptyAccount {
-                    AccountNotice(AccountNotice.empty, actionTitle: "Ok") { model.emptyAccount = false }
-                }
                 if !model.status.isEmpty {
                     Text(model.status).font(.caption).foregroundStyle(TLColor.muted)
                 }
@@ -84,7 +79,7 @@ private struct TodayScreen: View {
                 Text(Format.longDay(today)).font(.system(.title3, design: .serif, weight: .semibold))
                 Spacer(minLength: 4)
                 if model.isDemo {
-                    Button("Demo · Entrar") { model.openLogin() }
+                    Button("Demo · Usar meus arquivos") { model.useMyFiles() }
                         .buttonStyle(.plain)
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(TLColor.muted)

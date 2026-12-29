@@ -38,11 +38,6 @@ final class AppModel: ObservableObject, StudioHost {
     @Published var captureOpen = false
     @Published var toast: Toast?
     @Published var isDemo = true
-    @Published var needsLogin = false
-    /// Tela de login aberta.
-    @Published var showLogin = false
-    /// Entrou, mas a conta não tem projeto nem tarefa.
-    @Published var emptyAccount = false
     @Published var status = ""
     @Published var now = Date()
     @Published var localEvents: [LocalEvent] = [] {
@@ -72,21 +67,13 @@ final class AppModel: ObservableObject, StudioHost {
 
     private let folder: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("taskline", isDirectory: true)
-    private lazy var engine = SyncEngine(file: folder.appendingPathComponent("queue.json"))
-    private var client: SupabaseClient?
     private let calendar = EventKitSource()
     /// Só a leitura de eventos mais recente vale.
     private var eventsRead = 0
-    private var chain: Task<Void, Never>?
-    private var reloadTask: Task<Void, Never>?
     private var timer: Timer?
     private var started = false
-    /// "Agora não": não reabrir o login sozinho.
-    private var loginDismissed = false
-    private var checkEmpty = false
 
-    private var configFile: URL { folder.appendingPathComponent("config.json") }
-    private var cacheFile: URL { folder.appendingPathComponent(isDemo ? "demo-aelira.json" : "cache.json") }
+    private var store: FileStore { FileStore(studio.vault) }
 
     var today: Day { Day(date: now) }
 
@@ -121,10 +108,9 @@ final class AppModel: ObservableObject, StudioHost {
     func start() {
         if started { return }
         started = true
-        restoreConnection()
-        loadCache()
-        studio.configure(demo: isDemo, today: today)
-        studio.sync(snapshot, demo: isDemo)
+        isDemo = Library.startsInDemo(Vault(root: StudioModel.root(demo: false)))
+        openLibrary()
+        studio.onFilesChanged = { [weak self] in self?.readFiles() }
         timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.tick() }
         }
@@ -144,18 +130,22 @@ final class AppModel: ObservableObject, StudioHost {
         refresh()
     }
 
-    private func loadCache() {
-        if let data = try? Data(contentsOf: cacheFile), let saved = try? TLJSON.decoder.decode(Snapshot.self, from: data) {
-            snapshot = saved
-        } else {
-            snapshot = isDemo ? Demo.snapshot() : Snapshot()
+    /// Abre a pasta (Demo ou a sua) e lê tudo dos arquivos.
+    private func openLibrary() {
+        studio.configure(demo: isDemo, today: today)
+        do {
+            snapshot = try Library.open(studio.vault, demo: isDemo, today: today)
+            status = ""
+        } catch {
+            status = "Não consegui abrir os seus arquivos."
         }
-        // demonstração salva antes dos Hábitos ganha os exemplos
-        if isDemo, snapshot.habitData == nil { snapshot.habitData = Demo.snapshot().habitData }
+        studio.reload()
+        studio.sync(snapshot, demo: isDemo)
+        runHabitAutoComplete()
     }
 
-    private func saveCache() {
-        if let data = try? TLJSON.encoder.encode(snapshot) { PrivateFile.write(data, to: cacheFile) }
+    private func readFiles() {
+        snapshot = store.load()
     }
 
     func habitToast(_ text: String, undo: [Mutation]) {
@@ -164,177 +154,39 @@ final class AppModel: ObservableObject, StudioHost {
 
     // MARK: mudanças e sincronização
 
+    /// Vale na tela na hora e vai para os arquivos `.md`.
     func perform(_ mutations: [Mutation]) {
+        let old = snapshot
         for mutation in mutations { snapshot.apply(mutation) }
-        saveCache()
+        do {
+            try store.commit(from: old, to: snapshot)
+            status = ""
+        } catch {
+            status = "Não consegui salvar no arquivo."
+        }
         studio.sync(snapshot, demo: isDemo)
         Notifications.schedule(snapshot)
-        // banco sem a parte de Hábitos: eles ficam só no aparelho e não vão para a fila
-        var outgoing = mutations
-        if let habits = snapshot.habitData, habits.localOnly == true {
-            HabitLocalStore.save(habits)
-            outgoing = mutations.filter { !$0.isHabit }
-        }
-        guard client != nil, !outgoing.isEmpty else { return }
-        let queued = outgoing
-        let previous = chain
-        chain = Task {
-            await previous?.value
-            for mutation in queued { await engine.enqueue(mutation) }
-            await flush()
-        }
     }
 
-    private func flush() async {
-        guard let client else { return }
-        let result = await engine.flush(using: client)
-        if let message = result.rejected.first { toast = Toast(text: "O servidor recusou: " + message) }
-        switch result.stoppedBy {
-        case .unauthorized?: askLogin()
-        case .unavailable?: status = "Sem conexão. Mudanças guardadas neste iPhone."
-        default:
-            status = ""
-            if result.sent > 0 { scheduleReload() }
-        }
-    }
-
-    private func scheduleReload() {
-        reloadTask?.cancel()
-        reloadTask = Task {
-            try? await Task.sleep(nanoseconds: 1_500_000_000)
-            if !Task.isCancelled { await reload() }
-        }
-    }
-
+    /// Relê os arquivos (podem ter mudado por fora).
     func refresh() {
-        guard client != nil else {
-            Notifications.schedule(snapshot)
-            return
-        }
-        Task {
-            await chain?.value
-            await flush()
-            await reload()
-        }
+        readFiles()
+        studio.reload()
+        runHabitAutoComplete()
+        Notifications.schedule(snapshot)
     }
 
-    private func reload() async {
-        guard let client else { return }
-        do {
-            var fresh = try await client.load()
-            if fresh.habitData == nil { fresh.habitData = HabitLocalStore.load() }
-            for mutation in await engine.pending { fresh.apply(mutation) }
-            snapshot = fresh
-            runHabitAutoComplete()
-            saveCache()
-            studio.sync(snapshot, demo: isDemo)
-            needsLogin = false
-            status = ""
-            let empty = fresh.projects.isEmpty && fresh.tasks.isEmpty
-            if checkEmpty { emptyAccount = empty } else if !empty { emptyAccount = false }
-            checkEmpty = false
-            Notifications.schedule(snapshot)
-        } catch SendError.unauthorized {
-            askLogin()
-        } catch SendError.rejected(let message) {
-            status = "Erro do servidor: " + message
-        } catch {
-            status = "Sem conexão. Mudanças guardadas neste iPhone."
-        }
-    }
+    // MARK: modo
 
-    // MARK: conexão
+    func useMyFiles() { switchLibrary(demo: false) }
 
-    private func restoreConnection() {
-        let saved = SupabaseConfig.load(from: configFile)
-        let bundled = SupabaseConfig.bundled()
-        let route = LaunchRoute.decide(hasSavedConfig: saved != nil, hasBundledConfig: bundled != nil,
-                                       hasSession: KeychainSessionStorage().load() != nil,
-                                       prefersDemo: UserDefaults.standard.bool(forKey: "prefersDemo"))
-        if route == .welcome { showLogin = true }
-        guard route == .connected || route == .sessionExpired, let config = saved ?? bundled else { return }
-        client = SupabaseClient(config: config, storage: KeychainSessionStorage())
-        isDemo = false
-        if route == .sessionExpired {
-            needsLogin = true
-            showLogin = true
-        }
-    }
+    func useDemo() { switchLibrary(demo: true) }
 
-    var loginDraft: LoginDraft {
-        LoginDraft(config: SupabaseConfig.load(from: configFile) ?? SupabaseConfig.bundled(),
-                   email: UserDefaults.standard.string(forKey: LoginDraft.lastEmailKey) ?? "")
-    }
-
-    func openLogin() {
-        studio.settingsOpen = false
-        studio.paletteOpen = false
-        showLogin = true
-    }
-
-    func dismissLogin() {
-        loginDismissed = true
-        showLogin = false
-    }
-
-    private func askLogin() {
-        needsLogin = true
-        if !loginDismissed { openLogin() }
-    }
-
-    /// Devolve a mensagem de erro, ou nil quando conectou.
-    func connect(url: String, key: String, email: String, password: String) async -> String? {
-        guard let config = SupabaseConfig(url: url, key: key) else {
-            return ConfigPaste.containsSecret(key)
-                ? AuthError.invalidAPIKey.localizedDescription
-                : "Confira o endereço (precisa começar com https://) e a chave publicável."
-        }
-        let candidate = SupabaseClient(config: config, storage: KeychainSessionStorage())
-        do {
-            try await candidate.signIn(email: email, password: password)
-        } catch {
-            return error.localizedDescription
-        }
-        config.save(to: configFile)
-        UserDefaults.standard.set(email.trimmingCharacters(in: .whitespacesAndNewlines), forKey: LoginDraft.lastEmailKey)
-        UserDefaults.standard.set(false, forKey: "prefersDemo")
-        client = candidate
-        isDemo = false
-        needsLogin = false
-        showLogin = false
-        loginDismissed = false
-        emptyAccount = false
-        checkEmpty = true
-        status = ""
+    private func switchLibrary(demo: Bool) {
+        Library.remember(demo: demo)
+        isDemo = demo
         inspected = nil
-        loadCache()
-        studio.configure(demo: false, today: today)
-        studio.sync(snapshot, demo: isDemo)
-        refresh()
-        return nil
-    }
-
-    /// Guarda endereço e chave (são públicos) para voltar ao login sem digitar de novo.
-    func useDemo() {
-        let old = client
-        client = nil
-        Task {
-            await old?.signOut()
-            await engine.clear()
-        }
-        try? FileManager.default.removeItem(at: folder.appendingPathComponent("cache.json"))
-        UserDefaults.standard.set(true, forKey: "prefersDemo")
-        isDemo = true
-        needsLogin = false
-        showLogin = false
-        loginDismissed = false
-        emptyAccount = false
-        checkEmpty = false
-        status = ""
-        inspected = nil
-        loadCache()
-        studio.configure(demo: true, today: today)
-        studio.sync(snapshot, demo: isDemo)
+        openLibrary()
     }
 
     // MARK: calendário (só leitura; o iPhone não envia eventos à nuvem)
@@ -415,8 +267,7 @@ final class AppModel: ObservableObject, StudioHost {
     func toggleDone(_ task: TaskItem) {
         let done = task.status != .done
         var mutations: [Mutation] = [.patch(.tasks, id: key(task.id), ["status": .string(done ? "done" : "todo")])]
-        // no modo Demo a próxima repetição é criada aqui; no Supabase, pelo banco
-        if done, isDemo, let next = snapshot.nextOccurrence(of: task, today: today), let add = Mutation.add(.tasks, next) {
+        if done, let next = snapshot.nextOccurrence(of: task, today: today), let add = Mutation.add(.tasks, next) {
             mutations.append(add)
         }
         perform(mutations)
@@ -475,7 +326,7 @@ final class AppModel: ObservableObject, StudioHost {
 
     // MARK: Estúdio
 
-    var syncStatus: String { status.isEmpty ? "Sincronizado com o seu Supabase." : status }
+    var syncStatus: String { !status.isEmpty ? status : isDemo ? "Modo Demo: dados de exemplo." : "Salvo neste iPhone." }
 
     var schemeName: String {
         get { theme.rawValue }

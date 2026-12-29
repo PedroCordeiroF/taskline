@@ -33,9 +33,6 @@ jobs:
       - name: Testes do TasklineKit
         run: swift test --package-path TasklineKit
       - name: Compilar e empacotar
-        env:
-          TASKLINE_SUPABASE_URL: ${{ secrets.TASKLINE_SUPABASE_URL }}
-          TASKLINE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.TASKLINE_SUPABASE_PUBLISHABLE_KEY }}
         run: bash ./scripts/make_app.sh
       - name: Conferência SHA-256
         working-directory: dist

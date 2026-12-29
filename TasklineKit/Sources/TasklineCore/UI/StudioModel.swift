@@ -42,6 +42,9 @@ public protocol StudioHost: HabitHost, ObservableObject {
     /// Claro ↔ Escuro na hora.
     func toggleScheme()
     func useVelaIcon(_ icon: VelaIcon)
+    /// Sai do Demo e passa a usar a sua pasta.
+    func useMyFiles()
+    func useDemo()
 }
 
 /// Estado do Estúdio e da navegação, igual no Mac e no iPhone.
@@ -82,6 +85,8 @@ public final class StudioModel: ObservableObject {
     @Published public var icon = VelaIcon(rawValue: UserDefaults.standard.string(forKey: "aelira.icon") ?? "") ?? .aurora
 
     public private(set) var vault: Vault
+    /// Os arquivos mudaram: quem guarda as tarefas em memória relê.
+    public var onFilesChanged: (() -> Void)?
 
     public static func root(demo: Bool) -> URL {
         #if os(iOS)
@@ -121,6 +126,7 @@ public final class StudioModel: ObservableObject {
         folders = vault.directories()
         projectFolders = vault.projects()
         proposals = vault.proposals()
+        onFilesChanged?()
     }
 
     /// Projetos não arquivados, para Início, Mapa, busca e coleções.
@@ -132,14 +138,9 @@ public final class StudioModel: ObservableObject {
         project(folder: path)?.project.name ?? String(path.split(separator: "/").last ?? "")
     }
 
-    /// Projetos do banco (ou do Demo) viram `_project.md`; tarefas citadas em notas são espelhadas.
+    /// Tarefas citadas em notas aparecem iguais nas notas.
     public func sync(_ snapshot: Snapshot, demo: Bool) {
         guard vault.root == Self.root(demo: demo) else { return }
-        do {
-            if try vault.mirror(snapshot.projects) { reload() }
-        } catch {
-            message = "Não consegui atualizar as pastas de projetos."
-        }
         mirror(snapshot.tasks)
     }
 

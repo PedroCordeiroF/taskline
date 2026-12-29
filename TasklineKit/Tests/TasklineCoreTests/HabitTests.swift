@@ -195,16 +195,4 @@ final class HabitTests: XCTestCase {
         """
         XCTAssertEqual(try TLJSON.decoder.decode([HabitLog].self, from: Data(log.utf8)).first?.appliedOps.count, 1)
     }
-
-    func testServerWithoutHabitTablesStillLoads() async throws {
-        let transport: Transport = { request in
-            let path = request.url!.path
-            return path.contains("habit") ? (Data("{\"message\":\"relation does not exist\"}".utf8), 404) : (Data("[]".utf8), 200)
-        }
-        let storage = MemorySessionStorage(Session(accessToken: "a", refreshToken: "b"))
-        let client = SupabaseClient(config: SupabaseConfig(url: "https://exemplo.supabase.co", key: "sb_publishable_ficticia")!,
-                                    storage: storage, transport: transport)
-        let snapshot = try await client.load(today: today)
-        XCTAssertNil(snapshot.habitData)
-    }
 }
