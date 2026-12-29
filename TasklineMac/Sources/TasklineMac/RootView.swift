@@ -31,7 +31,6 @@ struct RootView: View {
         .id(studio.stamp)
         .background(AmbientBackground().id(studio.stamp))
         .overlay { detailOverlay }
-        .overlay { captureOverlay }
         .overlay { paletteOverlay }
         .overlay { themeOverlay }
         .overlay { settingsOverlay }
@@ -249,19 +248,6 @@ struct RootView: View {
         }
     }
 
-    @ViewBuilder private var captureOverlay: some View {
-        if let origin = model.capture {
-            let fromPlus = origin == .plus
-            ZStack(alignment: fromPlus ? .topLeading : .top) {
-                Color.black.opacity(0.25).onTapGesture { model.capture = nil }
-                CaptureView(close: { model.capture = nil })
-                    .padding(.top, 56)
-                    .padding(.leading, fromPlus ? 20 : 0)
-                    .transition(.scale(scale: 0.1, anchor: fromPlus ? .topLeading : .top).combined(with: .opacity))
-            }
-        }
-    }
-
     @ViewBuilder private var toast: some View {
         if let toast = model.toast {
             HStack(spacing: 14) {
@@ -314,7 +300,7 @@ struct Sidebar: View {
                     }
                 }
             }
-            if !model.isDemo { UpdateBadge(studio: studio) }
+            if !model.isDemo { UpdateBadge(studio: studio, collapsed: collapsed) }
             footer
         }
         .foregroundStyle(TLColor.text)
@@ -359,7 +345,7 @@ struct Sidebar: View {
         Rectangle().fill(TLColor.line).frame(height: 1).padding(.vertical, 4)
         row("Configurações", "gearshape", hint: "⌘,", active: studio.settingsOpen) { studio.settingsOpen = true }
         let tools = Group {
-            small("Nova tarefa (N)", "plus.circle") { model.openCapture(.plus) }
+            small("Nova tarefa (N)", "plus.circle") { model.openCapture() }
             small("Claro ↔ Escuro (⌘⇧L)", "circle.lefthalf.filled") { model.toggleScheme() }
             small(collapsed ? "Abrir barra (⌘\\)" : "Recolher (⌘\\)", "sidebar.left") { collapsed.toggle() }
         }

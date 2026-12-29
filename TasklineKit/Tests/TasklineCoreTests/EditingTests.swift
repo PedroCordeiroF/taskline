@@ -38,4 +38,15 @@ final class EditingTests: XCTestCase {
         XCTAssertEqual(Markdown.blocks("![a](b.png \"t\")").first?.kind, .image(path: "b.png", alt: "a"))
         XCTAssertEqual(Markdown.blocks("![[d.excalidraw]]").first?.kind, .drawing(path: "d.excalidraw"))
     }
+
+    func testCaptureProjectSuggestion() {
+        let home = Project(name: "Casa Nova")
+        let projects = [home, Project(name: "Estudos")]
+        XCTAssertEqual(QuickCapture.suggestions(for: "pintar #cas", projects: projects).map(\.id), [home.id])
+        XCTAssertEqual(QuickCapture.suggestions(for: "pintar #", projects: projects).count, 2)
+        XCTAssertTrue(QuickCapture.suggestions(for: "pintar #cas ", projects: projects).isEmpty)
+        let done = QuickCapture.complete("pintar #cas", with: home)
+        XCTAssertEqual(done, "pintar #CasaNova ")
+        XCTAssertEqual(QuickCapture.parse(done, today: Day("2026-01-05"), projects: projects).projectID, home.id)
+    }
 }

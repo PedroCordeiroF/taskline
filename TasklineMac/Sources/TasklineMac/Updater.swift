@@ -200,10 +200,11 @@ struct UpdateSettings: View {
     }
 }
 
-/// Selo discreto na barra lateral, só quando há versão nova.
+/// Linha discreta na barra lateral, só quando há versão nova.
 struct UpdateBadge: View {
     @EnvironmentObject private var updater: Updater
     @ObservedObject var studio: StudioModel
+    var collapsed: Bool
 
     var body: some View {
         if let release = updater.release {
@@ -211,16 +212,25 @@ struct UpdateBadge: View {
                 studio.settingsTab = "sync"
                 studio.settingsOpen = true
             } label: {
-                VStack(spacing: 4) {
-                    Image(systemName: "arrow.down.circle.fill").font(.system(size: 17))
-                    Text("Atualizar").font(.system(size: 10, weight: .semibold))
+                HStack(spacing: 8) {
+                    Image(systemName: "arrow.down.circle").font(.system(size: 14, weight: .semibold))
+                    if !collapsed {
+                        Text("Atualizar").font(.system(size: 13, weight: .semibold))
+                        Spacer()
+                        Text(release.version).font(.system(size: 11)).foregroundStyle(TLColor.muted)
+                    }
                 }
                 .foregroundStyle(TLColor.text)
-                .frame(width: 62, height: 50)
+                .padding(.horizontal, collapsed ? 0 : 10)
+                .frame(maxWidth: .infinity, minHeight: 32)
+                .background(TLColor.card, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(TLColor.edge))
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .padding(.top, 4)
             .help("Versão \(release.version) disponível")
+            .accessibilityLabel("Atualizar para a versão \(release.version)")
         }
     }
 }

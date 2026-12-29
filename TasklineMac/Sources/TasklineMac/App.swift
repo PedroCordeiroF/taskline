@@ -24,7 +24,7 @@ struct TasklineApp: App {
         .defaultSize(width: 1240, height: 800)
         .commands {
             CommandGroup(replacing: .newItem) {
-                Button("Nova tarefa") { model.openCapture(.center) }
+                Button("Nova tarefa") { model.openCapture() }
                     .keyboardShortcut("n", modifiers: .command)
             }
             CommandGroup(replacing: .appSettings) { SettingsCommand(studio: model.studio) }

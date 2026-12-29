@@ -2,7 +2,7 @@
 
 Tarefas, agenda e notas num só lugar (antes chamado taskline), em SwiftUI nativo para macOS 14+ e iOS 17+. Interface em português.
 
-Início (o dia e o que pede atenção), Agenda (Hoje, Semana, Mês, Hábitos), Tarefas, Estúdio de notas em `.md`, Mapa Geral, busca `⌘K`, 16 temas, captura rápida em português e leitura do Calendário. `⌘⇧L` alterna Claro e Escuro. Agentes, webhooks e envio das notas ao GitHub ainda são simulados.
+Início (o dia e o que pede atenção), Agenda (Hoje, Semana, Mês, Hábitos), Tarefas, Estúdio de notas em `.md`, Mapa Geral, busca `⌘K`, 16 temas, captura rápida em português e leitura do Calendário. `⌘⇧L` alterna Claro e Escuro. Os arquivos `.md` são a fonte de verdade e podem ser sincronizados com um repositório seu no GitHub. Agentes e webhooks ainda são simulados.
 
 ## Instalar no Mac (Apple Silicon)
 
@@ -65,55 +65,21 @@ No iPhone, o Calendário é só leitura e **nada dele é enviado à nuvem**. Par
 
 ## Modo Demo
 
-Sem configuração, o app abre com dados fictícios guardados só no Mac. Dá para testar todas as telas.
+Sem configuração, o app abre com dados fictícios guardados só no aparelho. Dá para testar todas as telas.
 
-## Conectar ao Supabase
+## Sincronizar com o GitHub
 
-1. Crie um projeto em [supabase.com](https://supabase.com) e rode `supabase/migrations/001_initial.sql` no SQL Editor (ou `supabase db push`).
-2. Em **Authentication**, crie o seu usuário (e-mail e senha) e **desligue o cadastro público**.
-3. Diga ao banco quem é o dono, trocando pelo ID do usuário criado:
+Sem GitHub, tudo fica só no aparelho. Para sincronizar:
 
-   ```sql
-   insert into public.app_owner (user_id) values ('<id do usuário>');
-   ```
+1. Crie um repositório **privado** para as suas notas.
+2. Crie um token *fine-grained* só para ele, com a permissão **Contents: Read and write**.
+3. No app, siga os 3 passos de conexão. O token pode ser preenchido pelo 1Password ou Bitwarden; no Mac também vale um endereço `op://Cofre/Item/token`.
 
-4. Na tela de login do app, informe o endereço do projeto, a chave **publicável** (ou use **Colar**), o e-mail e a senha.
+O token só vai para as Chaves (Keychain) se você marcar essa opção. Em **Só nesta sessão** ele é esquecido ao fechar o app. Ele nunca é gravado nas notas nem nas preferências.
 
-Opcional: os secrets `TASKLINE_SUPABASE_URL` e `TASKLINE_SUPABASE_PUBLISHABLE_KEY` do GitHub Actions deixam o app compilado já configurado (o login pede só e-mail e senha).
-Use só valores públicos, **nunca** `sb_secret_`/`service_role`: eles ficam legíveis dentro do app publicado.
+O app junta as alterações, envia em lote (sem `force`) e, quando o mesmo arquivo muda nos dois lados, avisa o conflito em vez de sobrescrever. O selo mostra `Salvo`, `Enviando`, `Sem rede` ou `Conflito`.
 
-Endereço e chave ficam em `~/Library/Application Support/taskline/config.json` (permissão `0600`). A sessão fica nas Chaves do macOS. A chave secreta nunca vai no app.
-
-## O que sobe para a nuvem
-
-Dos calendários marcados em Ajustes, só horário e título (ou "Ocupado"). Local, link e notas das reuniões não saem do Mac.
-
-## API para agentes (opcional)
-
-```sh
-supabase functions deploy agent-api
-```
-
-Gere um token com `openssl rand -hex 32` e registre só o hash:
-
-```sql
-insert into public.agent_tokens (agent, token_hash, scopes)
-values ('assistente', encode(sha256('<token>'::bytea), 'hex'), array['read', 'propose']);
-```
-
-Escopos: `read`, `create`, `update`, `propose`, `briefing_write`. Envie o token em `Authorization: Bearer <token>`. Para revogar, preencha `revoked_at`.
-
-| Rota (após `/functions/v1/agent-api`) | Escopo |
-| --- | --- |
-| `GET /v1/briefing`, `/v1/tasks`, `/v1/projects`, `/v1/day-reviews/{data}` | `read` |
-| `POST /v1/tasks` (exige `external_ref`) | `create` |
-| `PATCH /v1/tasks/{id}` | `update` |
-| `POST /v1/proposals` | `propose` |
-| `PUT /v1/briefings/{data}` | `briefing_write` |
-
-## Migrar do Notion (opcional)
-
-`scripts/migrate_notion.mjs` (Node 22) só lê o Notion e, por padrão, apenas simula. As variáveis e os nomes de campo esperados estão no começo e nas funções `mapProject` e `mapTask` do arquivo. Passe os segredos por variável de ambiente, nunca em arquivo do repositório.
+Cada tarefa é um arquivo `tasks/<id>.md` com as propriedades no cabeçalho.
 
 ## Desenvolver
 
@@ -121,12 +87,12 @@ Escopos: `read`, `create`, `update`, `propose`, `briefing_write`. Envie o token 
 swift test --package-path TasklineKit     # núcleo (também roda no Linux)
 swift run --package-path TasklineMac      # app, sem notificações fora do .app
 ./scripts/make_app.sh                     # gera dist/taskline-macos.zip
-(cd supabase/tests && npm ci && npm test) # banco, API e migração
+(cd supabase/tests && npm ci && npm test) # SQL antigo, mantido no repositório; o app não usa mais
 ```
 
 ## Limites desta versão
 
 - No Mac não há mapa em miniatura: o cartão mostra o local e o botão **Abrir no Mapas**.
-- A repetição de tarefas no modo Demo é simplificada; a completa roda no banco.
+- A repetição de tarefas é simplificada.
 - Anexos são apenas links.
 - O app do iPhone ainda não sincroniza em segundo plano, e os avisos são locais.

@@ -88,6 +88,25 @@ public enum QuickCapture {
         return (hours, minutes, colon)
     }
 
+    /// Projetos para completar o `#…` que está sendo digitado no fim do texto.
+    public static func suggestions(for text: String, projects: [Project], limit: Int = 4) -> [Project] {
+        guard let word = text.split(separator: " ", omittingEmptySubsequences: false).last,
+              word.hasPrefix("#") else { return [] }
+        let typed = fold(String(word.dropFirst()))
+        let matches = projects.filter { squash($0).hasPrefix(typed) }
+        return Array(matches.prefix(limit))
+    }
+
+    /// Troca o `#…` do fim pelo projeto escolhido.
+    public static func complete(_ text: String, with project: Project) -> String {
+        guard let start = text.lastIndex(of: "#") else { return text }
+        return String(text[..<start]) + "#" + project.name.replacingOccurrences(of: " ", with: "") + " "
+    }
+
+    private static func squash(_ project: Project) -> String {
+        fold(project.name).replacingOccurrences(of: " ", with: "")
+    }
+
     public static func parse(_ text: String, today: Day, projects: [Project] = [], ignoring: Set<String> = []) -> Result {
         var result = Result()
         let words = text.split(whereSeparator: { $0 == " " || $0 == "\n" }).map(String.init)
@@ -122,9 +141,8 @@ public enum QuickCapture {
             if used == 0, !ignoring.contains(raw) {
                 if word.hasPrefix("#"), word.count > 1 {
                     let name = String(word.dropFirst())
-                    let squashed = { (p: Project) in fold(p.name).replacingOccurrences(of: " ", with: "") }
-                    if let project = projects.first(where: { squashed($0) == name })
-                        ?? projects.first(where: { squashed($0).hasPrefix(name) }) {
+                    if let project = projects.first(where: { squash($0) == name })
+                        ?? projects.first(where: { squash($0).hasPrefix(name) }) {
                         result.projectID = project.id
                         add(.project, project.name, raw)
                     } else {

@@ -3,7 +3,6 @@ import SwiftUI
 import TasklineCalendar
 import TasklineCore
 
-enum CaptureOrigin { case plus, center }
 
 enum ThemeChoice: String, CaseIterable, Identifiable {
     case system = "Sistema", light = "Claro", dark = "Escuro"
@@ -36,7 +35,6 @@ final class AppModel: ObservableObject, StudioHost {
     @Published var inspected: UUID?
     /// Evento do Calendário com a ficha aberta (`event:<chave>`).
     @Published var openedMeeting: String?
-    @Published var capture: CaptureOrigin?
     @Published var toast: Toast?
     @Published var isDemo = true
     @Published var status = ""
@@ -263,15 +261,16 @@ final class AppModel: ObservableObject, StudioHost {
         openedMeeting = nil
     }
 
-    func openCapture(_ origin: CaptureOrigin) {
-        capture = origin
+    /// Sempre a mesma janelinha, no topo e no centro da tela, com ou sem o app à frente.
+    func openCapture() {
+        capturePanel.show(model: self)
     }
 
     private func registerHotKey() {
         hotKeyCenter.register(hotKey) { [weak self] in
             Task { @MainActor in
                 guard let self else { return }
-                self.capturePanel.show(model: self)
+                self.openCapture()
             }
         }
         // ⌘⇧L vale no Mac inteiro
@@ -300,7 +299,7 @@ final class AppModel: ObservableObject, StudioHost {
         inspected = id
     }
 
-    func startNewTask() { openCapture(.center) }
+    func startNewTask() { openCapture() }
 
     /// N abre a captura, Esc fecha os Detalhes (no popup, mesmo digitando), Espaço abre/fecha.
     private func installKeyMonitor() {
@@ -315,7 +314,7 @@ final class AppModel: ObservableObject, StudioHost {
             }
             guard !(NSApp.keyWindow?.firstResponder is NSText), !popupOpen else { return event }
             if event.charactersIgnoringModifiers?.lowercased() == "n" {
-                self.openCapture(.center)
+                self.openCapture()
                 return nil
             }
             if self.studio.section == .agenda,

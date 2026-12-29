@@ -66,6 +66,7 @@ private struct CaptureCard: View {
                     if line.submit { submit(keepOpen: false) }
                 }
                 .offset(x: shake)
+            projectSuggestions
             chips
             footer
             handle
@@ -85,12 +86,31 @@ private struct CaptureCard: View {
         .onChange(of: model.captureOpen) { _, open in focused = open }
     }
 
+    @ViewBuilder private var projectSuggestions: some View {
+        let list = QuickCapture.suggestions(for: text, projects: model.snapshot.projects)
+        if !list.isEmpty {
+            FlowLayout {
+                ForEach(list) { project in
+                    Button {
+                        text = QuickCapture.complete(text, with: project)
+                    } label: {
+                        Label(project.name, systemImage: "folder")
+                    }
+                    .buttonStyle(PillStyle())
+                }
+            }
+        }
+    }
+
     private var chips: some View {
         let list = result.chips
         return FlowLayout {
             if list.isEmpty {
-                ForEach(["hoje 14h", "1h", "!alta"], id: \.self) { hint in
-                    Button(hint) { text = text.isEmpty ? hint + " " : text + " " + hint }
+                ForEach(["hoje 14h", "1h", "!alta", "#"], id: \.self) { hint in
+                    Button(hint == "#" ? "#projeto" : hint) {
+                        let base = text.isEmpty || text.hasSuffix(" ") ? text : text + " "
+                        text = base + (hint == "#" ? hint : hint + " ")
+                    }
                         .buttonStyle(PillStyle())
                 }
             }
