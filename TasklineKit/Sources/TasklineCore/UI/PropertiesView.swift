@@ -176,7 +176,7 @@ struct PropertiesEditor: View {
             HStack(spacing: 4) {
                 Text(current).font(.callout).foregroundStyle(current == "Vazio" ? TLColor.faint : TLColor.text)
                 Image(systemName: "chevron.up.chevron.down").font(.caption2).foregroundStyle(TLColor.faint)
-                    .opacity(hovering ? 1 : 0)
+                    .opacity(hovering || Self.touch ? 1 : 0)
             }
         }
         .menuStyle(.button)
