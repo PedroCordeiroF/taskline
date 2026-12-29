@@ -13,6 +13,8 @@ private typealias PlatformColor = UIColor
 private extension NSAttributedString.Key {
     /// Onde fica uma caixa `[ ]` (guarda o intervalo).
     static let aeliraBox = NSAttributedString.Key("aelira.box")
+    /// Caixa a desenhar no lugar do `[ ]` (guarda se está marcada).
+    static let aeliraDrawn = NSAttributedString.Key("aelira.drawn")
     /// Nome da nota de um `[[link]]`.
     static let aeliraLink = NSAttributedString.Key("aelira.link")
 }
@@ -97,6 +99,12 @@ private enum LiveStyle {
                 storage.addAttributes([.font: PlatformFont.monospacedSystemFont(ofSize: size, weight: .bold),
                                        .foregroundColor: PlatformColor(done ? TLColor.ok : TLColor.accentText),
                                        .aeliraBox: NSValue(range: range)], range: range)
+                let editing = active.map { range.location >= $0.location && range.location < NSMaxRange($0) } ?? false
+                if !editing {
+                    // fora da linha do cursor: some o "- " e a caixa é desenhada por cima do "[ ]"
+                    if range.location >= 2 { hide(NSRange(location: range.location - 2, length: 2)) }
+                    storage.addAttributes([.foregroundColor: PlatformColor.clear, .aeliraDrawn: done], range: range)
+                }
             case .marker:
                 hide(range)
             case .soft:
@@ -122,6 +130,51 @@ private enum LiveStyle {
     static func line(of location: Int, in text: String) -> Int {
         let ns = text as NSString
         return ns.substring(to: min(location, ns.length)).reduce(0) { $0 + ($1.isNewline ? 1 : 0) }
+    }
+}
+
+/// Desenha as caixas de checklist por cima do texto, sem mexer no Markdown.
+private final class LiveLayoutManager: NSLayoutManager {
+    override func drawGlyphs(forGlyphRange glyphsToShow: NSRange, at origin: CGPoint) {
+        super.drawGlyphs(forGlyphRange: glyphsToShow, at: origin)
+        guard let storage = textStorage else { return }
+        let characters = characterRange(forGlyphRange: glyphsToShow, actualGlyphRange: nil)
+        storage.enumerateAttribute(.aeliraDrawn, in: characters) { value, range, _ in
+            guard let done = value as? Bool else { return }
+            let glyphs = self.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+            guard let container = self.textContainer(forGlyphAt: glyphs.location, effectiveRange: nil) else { return }
+            let text = self.boundingRect(forGlyphRange: glyphs, in: container).offsetBy(dx: origin.x, dy: origin.y)
+            let side = LiveStyle.size + 1
+            let box = CGRect(x: text.minX + 1, y: text.minY + (min(text.height, side + 5) - side) / 2,
+                             width: side, height: side)
+            let start = CGPoint(x: box.minX + side * 0.24, y: box.minY + side * 0.53)
+            let middle = CGPoint(x: box.minX + side * 0.43, y: box.minY + side * 0.71)
+            let end = CGPoint(x: box.minX + side * 0.76, y: box.minY + side * 0.31)
+            #if os(macOS)
+            let path = NSBezierPath(roundedRect: box, xRadius: 4, yRadius: 4)
+            let check = NSBezierPath()
+            check.move(to: start)
+            check.line(to: middle)
+            check.line(to: end)
+            #else
+            let path = UIBezierPath(roundedRect: box, cornerRadius: 4)
+            let check = UIBezierPath()
+            check.move(to: start)
+            check.addLine(to: middle)
+            check.addLine(to: end)
+            #endif
+            if done {
+                PlatformColor(TLColor.ok).setFill()
+                path.fill()
+                PlatformColor(TLColor.card).setStroke()
+                check.lineWidth = 2
+                check.stroke()
+            } else {
+                PlatformColor(TLColor.muted).setStroke()
+                path.lineWidth = 1.3
+                path.stroke()
+            }
+        }
     }
 }
 
@@ -211,6 +264,7 @@ extension LiveEditor: NSViewRepresentable {
     public func makeNSView(context: Context) -> NSTextView {
         let view = LiveTextView(frame: .zero)
         _ = view.layoutManager
+        view.textContainer?.replaceLayoutManager(LiveLayoutManager())
         view.delegate = context.coordinator
         view.isRichText = false
         view.allowsUndo = true
@@ -317,8 +371,14 @@ extension LiveEditor: UIViewRepresentable {
     public func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     public func makeUIView(context: Context) -> UITextView {
-        let view = UITextView(frame: .zero)
-        _ = view.layoutManager
+        // TextKit 1 montado à mão para desenhar as caixas do checklist
+        let storage = NSTextStorage()
+        let layout = LiveLayoutManager()
+        let container = NSTextContainer(size: CGSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
+        container.widthTracksTextView = true
+        layout.addTextContainer(container)
+        storage.addLayoutManager(layout)
+        let view = UITextView(frame: .zero, textContainer: container)
         view.delegate = context.coordinator
         view.isScrollEnabled = false
         view.backgroundColor = .clear

@@ -8,59 +8,109 @@ struct ReviewView: View {
     @State private var adjusting = false
     @State private var draft = ""
 
+    private var when: String {
+        Calendar.current.isDateInToday(proposal.created)
+            ? proposal.created.formatted(date: .omitted, time: .shortened)
+            : proposal.created.formatted(date: .abbreviated, time: .shortened)
+    }
+
     var body: some View {
         let current = studio.vault.source(proposal.target)
         let conflict = proposal.conflicts(with: current)
-        VStack(alignment: .leading, spacing: 10) {
-            Label("\(proposal.author) sugeriu uma mudança", systemImage: "sparkles").font(.headline).foregroundStyle(TLColor.ai)
-            Text(proposal.reason).font(.callout).foregroundStyle(TLColor.muted)
-            if conflict {
-                Label("Você mexeu neste texto depois da IA. Aceitar troca pela versão dela (a sua fica no histórico).",
-                      systemImage: "exclamationmark.triangle")
-                    .font(.callout.weight(.semibold))
-                    .foregroundStyle(TLColor.warn)
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
+                    Chip(proposal.author, symbol: "sparkles", color: TLColor.ai)
+                    Text(when).font(.caption).foregroundStyle(TLColor.muted)
+                    Spacer(minLength: 0)
+                }
+                Text(proposal.reason).font(.callout).foregroundStyle(TLColor.text)
+                if conflict {
+                    Label("Você mexeu neste texto depois da IA. Aceitar troca pela versão dela (a sua fica no histórico).",
+                          systemImage: "exclamationmark.triangle")
+                        .font(.callout.weight(.semibold))
+                        .foregroundStyle(TLColor.warn)
+                }
             }
+            .padding(14)
+            Hairline()
             if adjusting {
-                TextEditor(text: $draft).font(.system(.callout, design: .monospaced)).frame(minHeight: 220)
+                TextEditor(text: $draft).font(.body).scrollContentBackground(.hidden).frame(minHeight: 220).padding(10)
             } else {
                 DiffView(old: current ?? "", new: proposal.proposed)
             }
-            HStack {
-                Button(conflict ? "Aceitar mesmo assim" : "Aceitar") {
-                    studio.accept(proposal, edited: adjusting ? draft : nil, force: conflict)
-                }
-                .buttonStyle(AeliraButtonStyle(filled: true))
-                Button(adjusting ? "Ver diferenças" : "Ajustar") {
-                    if !adjusting, draft.isEmpty { draft = proposal.proposed }
-                    adjusting.toggle()
-                }
-                .buttonStyle(AeliraButtonStyle())
-                Button("Descartar") { studio.discard(proposal) }.buttonStyle(AeliraButtonStyle())
-            }
+            Hairline()
+            actions(conflict).padding(12)
         }
-        .padding(14)
         .glass()
+    }
+
+    private func actions(_ conflict: Bool) -> some View {
+        HStack(spacing: 8) {
+            Button(conflict ? "Aceitar mesmo assim" : "Aceitar") {
+                studio.accept(proposal, edited: adjusting ? draft : nil, force: conflict)
+            }
+            .buttonStyle(AeliraButtonStyle(filled: true))
+            #if os(macOS)
+            Button(adjusting ? "Ver diferenças" : "Ajustar") { adjust() }.buttonStyle(AeliraButtonStyle())
+            Spacer(minLength: 8)
+            Button("Descartar") { studio.discard(proposal) }.buttonStyle(AeliraButtonStyle())
+            #else
+            Spacer(minLength: 8)
+            Menu {
+                Button(adjusting ? "Ver diferenças" : "Ajustar") { adjust() }
+                Button("Descartar", role: .destructive) { studio.discard(proposal) }
+            } label: {
+                Image(systemName: "ellipsis").frame(width: 44, height: 32)
+            }
+            .accessibilityLabel("Mais ações da sugestão")
+            #endif
+        }
+    }
+
+    private func adjust() {
+        if !adjusting, draft.isEmpty { draft = proposal.proposed }
+        adjusting.toggle()
     }
 }
 
+/// Só o que mudou, em fonte de leitura, com faixas de ponta a ponta.
 struct DiffView: View {
     let old: String
     let new: String
 
+    /// A linha sem as marcas do Markdown.
+    private func readable(_ raw: String) -> String {
+        var text = raw.trimmingCharacters(in: .whitespaces)
+        for (mark, shown) in [("- [ ] ", "☐ "), ("- [x] ", "☑ "), ("- [X] ", "☑ "), ("- ", "• "), ("* ", "• "), ("> ", "")]
+        where text.hasPrefix(mark) {
+            text = shown + text.dropFirst(mark.count)
+            break
+        }
+        if text.hasPrefix("#") { text = String(text.drop { $0 == "#" }).trimmingCharacters(in: .whitespaces) }
+        return Markdown.plain(text).replacingOccurrences(of: "**", with: "").replacingOccurrences(of: "`", with: "")
+    }
+
     var body: some View {
-        // só as linhas que mudaram e as vizinhas
         let lines = Diff.lines(old, new)
-        let changed = lines.indices.filter { lines[$0].kind != .same }
-        let shown = lines.indices.filter { i in changed.contains { abs($0 - i) <= 2 } }
-        VStack(alignment: .leading, spacing: 1) {
-            if shown.isEmpty { Text("Sem diferenças.").foregroundStyle(TLColor.muted) }
-            ForEach(shown, id: \.self) { i in
-                let line = lines[i]
-                Text((line.kind == .added ? "+ " : line.kind == .removed ? "- " : "  ") + Markdown.plain(line.text))
-                    .font(.system(.caption, design: .monospaced))
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 6)
-                    .background(line.kind == .added ? TLColor.ok.opacity(0.18) : line.kind == .removed ? TLColor.bad.opacity(0.18) : Color.clear)
+        let shown = lines.filter { $0.kind != .same && !$0.text.trimmingCharacters(in: .whitespaces).isEmpty }
+        VStack(alignment: .leading, spacing: 0) {
+            if shown.isEmpty { Text("Sem diferenças.").foregroundStyle(TLColor.muted).padding(14) }
+            ForEach(shown) { line in
+                let added = line.kind == .added
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(added ? "+" : "−").font(.body.weight(.bold)).foregroundStyle(added ? TLColor.ok : TLColor.bad)
+                    Text(readable(line.text))
+                        .font(.body)
+                        .strikethrough(!added, color: TLColor.bad.opacity(0.6))
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background((added ? TLColor.ok : TLColor.bad).opacity(0.14))
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel((added ? "Entra: " : "Sai: ") + readable(line.text))
             }
         }
     }

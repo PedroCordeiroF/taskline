@@ -1,7 +1,29 @@
 #if canImport(SwiftUI)
 import SwiftUI
 
-/// Propriedades da nota em linhas limpas, como no Obsidian. Tudo salva sozinho no cabeçalho do `.md`.
+/// Uma propriedade na grade: nome em cima, valor embaixo; controles só com o ponteiro em cima.
+private struct PropertyCell<Content: View>: View {
+    let label: String
+    let symbol: String
+    @ViewBuilder let content: (Bool) -> Content
+    @State private var hovering = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Label(label, systemImage: symbol)
+                .font(.caption)
+                .foregroundStyle(TLColor.muted)
+                .lineLimit(1)
+            content(hovering)
+                .frame(maxWidth: .infinity, minHeight: 22, alignment: .leading)
+        }
+        .padding(.vertical, 6)
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+    }
+}
+
+/// Propriedades da nota em grade, como no Obsidian. Tudo salva sozinho no cabeçalho do `.md`.
 struct PropertiesEditor: View {
     @ObservedObject var studio: StudioModel
     let doc: StudioDoc
@@ -13,6 +35,8 @@ struct PropertiesEditor: View {
     @State private var newName = ""
     @State private var adding: [String: String] = [:]
     @FocusState private var focus: String?
+    /// Propriedades vazias que a pessoa pediu para preencher.
+    @State private var revealed: Set<String> = []
 
     private static let standard = ["type", "project", "status", "tags", "scope"]
 
@@ -20,12 +44,18 @@ struct PropertiesEditor: View {
         Self.standard + meta.keys.filter { !Self.standard.contains($0) && $0 != "title" }
     }
 
+    private func isEmpty(_ key: String) -> Bool { key != "type" && meta.list(key).isEmpty }
+
+    private var filled: [String] { keys.filter { !isEmpty($0) || revealed.contains($0) } }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(keys, id: \.self) { key in
-                row(key)
-                Rectangle().fill(TLColor.line).frame(height: 1)
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 16, alignment: .topLeading),
+                                GridItem(.flexible(), spacing: 16, alignment: .topLeading)],
+                      alignment: .leading, spacing: 4) {
+                ForEach(filled, id: \.self) { key in row(key) }
             }
+            Hairline()
             footer
         }
         .padding(.horizontal, 4)
@@ -68,38 +98,27 @@ struct PropertiesEditor: View {
     }
 
     private func row(_ key: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Image(systemName: key == "type" ? "square.grid.2x2" : key == "project" ? "folder" : key == "status" ? "circle.dashed" : type(key).symbol)
-                .font(.caption)
-                .foregroundStyle(TLColor.faint)
-                .frame(width: 16)
-            Text(PropertyNames.label(key))
-                .font(.callout)
-                .foregroundStyle(TLColor.muted)
-                .frame(width: 104, alignment: .leading)
-                .lineLimit(1)
-            value(key)
-                .frame(maxWidth: .infinity, alignment: .leading)
+        PropertyCell(label: PropertyNames.label(key),
+                     symbol: key == "type" ? "square.grid.2x2" : key == "project" ? "folder" : key == "status" ? "circle.dashed" : type(key).symbol) { hovering in
+            value(key, hovering: hovering)
         }
-        .padding(.vertical, 7)
-        .contentShape(Rectangle())
         .contextMenu {
             if key != "type" {
-                Button("Limpar propriedade", role: .destructive) { meta[key] = nil }
+                Button("Limpar propriedade", role: .destructive) { meta[key] = nil; revealed.remove(key) }
             }
         }
     }
 
-    @ViewBuilder private func value(_ key: String) -> some View {
+    @ViewBuilder private func value(_ key: String, hovering: Bool) -> some View {
         switch key {
         case "type":
-            choice(current: PropertyNames.types.first { $0.0 == (meta.text("type") ?? doc.kind.rawValue) }?.1 ?? "Nota") {
+            choice(hovering: hovering, current: PropertyNames.types.first { $0.0 == (meta.text("type") ?? doc.kind.rawValue) }?.1 ?? "Nota") {
                 ForEach(PropertyNames.types, id: \.0) { id, label in
                     Button(label) { meta["type"] = .text(id) }
                 }
             }
         case "status":
-            choice(current: meta.text("status") ?? "Vazio") {
+            choice(hovering: hovering, current: meta.text("status") ?? "Vazio") {
                 ForEach(PropertyNames.statuses, id: \.self) { s in Button(s) { meta["status"] = .text(s) } }
                 Button("Sem status") { meta["status"] = nil }
             }
@@ -116,6 +135,7 @@ struct PropertiesEditor: View {
                 .buttonStyle(.plain)
                 .menuIndicator(.hidden)
                 .fixedSize()
+                .opacity(hovering || Self.touch ? 1 : 0)
                 .accessibilityLabel("Escolher projeto")
             }
         default:
@@ -145,11 +165,18 @@ struct PropertiesEditor: View {
         }
     }
 
-    private func choice<Items: View>(current: String, @ViewBuilder items: () -> Items) -> some View {
+    #if os(iOS)
+    private static let touch = true
+    #else
+    private static let touch = false
+    #endif
+
+    private func choice<Items: View>(hovering: Bool, current: String, @ViewBuilder items: () -> Items) -> some View {
         Menu { items() } label: {
             HStack(spacing: 4) {
                 Text(current).font(.callout).foregroundStyle(current == "Vazio" ? TLColor.faint : TLColor.text)
                 Image(systemName: "chevron.up.chevron.down").font(.caption2).foregroundStyle(TLColor.faint)
+                    .opacity(hovering ? 1 : 0)
             }
         }
         .menuStyle(.button)
@@ -248,6 +275,11 @@ struct PropertiesEditor: View {
                 Button("Cancelar") { newType = nil; newName = "" }.buttonStyle(.plain).font(.caption)
             } else {
                 Menu {
+                    let hidden = keys.filter { isEmpty($0) && !revealed.contains($0) }
+                    ForEach(hidden, id: \.self) { key in
+                        Button(PropertyNames.label(key)) { revealed.insert(key) }
+                    }
+                    if !hidden.isEmpty { Divider() }
                     ForEach(PropertyType.allCases) { kind in
                         Button { newType = kind; focus = "__new" } label: { Label(kind.rawValue, systemImage: kind.symbol) }
                     }
@@ -268,6 +300,7 @@ struct PropertiesEditor: View {
     private func create(_ kind: PropertyType) {
         guard let key = PropertyNames.key(newName), meta[key] == nil, key != "title" else { return }
         meta[key] = kind.emptyValue
+        revealed.insert(key)
         newType = nil
         newName = ""
     }
