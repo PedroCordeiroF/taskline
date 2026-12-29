@@ -27,6 +27,7 @@ struct Toast: Identifiable {
 final class AppModel: ObservableObject, StudioHost {
     /// Estúdio (.md) e navegação.
     let studio = StudioModel()
+    let github = GitHubSync()
     /// Sugestões de hábito recusadas neste aparelho.
     @Published var habitDismissed = HabitDismissals.load() {
         didSet { HabitDismissals.save(habitDismissed) }
@@ -112,7 +113,11 @@ final class AppModel: ObservableObject, StudioHost {
         started = true
         isDemo = Library.startsInDemo(Vault(root: StudioModel.root(demo: false)))
         openLibrary()
-        studio.onFilesChanged = { [weak self] in self?.readFiles() }
+        studio.onFilesChanged = { [weak self] in
+            self?.readFiles()
+            self?.github.changed()
+        }
+        github.onPulled = { [weak self] in self?.studio.reload() }
         applyVelaIcon(studio.icon)
         registerHotKey()
         installKeyMonitor()
@@ -144,6 +149,7 @@ final class AppModel: ObservableObject, StudioHost {
         studio.reload()
         studio.sync(snapshot, demo: isDemo)
         runHabitAutoComplete()
+        github.attach(root: isDemo ? nil : studio.vault.root)
     }
 
     private func readFiles() {
@@ -167,6 +173,7 @@ final class AppModel: ObservableObject, StudioHost {
             status = "Não consegui salvar no arquivo."
         }
         studio.sync(snapshot, demo: isDemo)
+        github.changed()
         Notifications.schedule(snapshot)
     }
 
@@ -176,6 +183,7 @@ final class AppModel: ObservableObject, StudioHost {
         studio.reload()
         runHabitAutoComplete()
         Notifications.schedule(snapshot)
+        Task { await github.syncNow() }
     }
 
     // MARK: modo

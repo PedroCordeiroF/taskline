@@ -440,9 +440,16 @@ public struct SyncSettings<Host: StudioHost>: View {
                 SettingRow("Arquivos do Estúdio", detail: "Arquivos .md neste aparelho. Cada mudança guarda a versão anterior.") {
                     Button("Copiar caminho") { Clipboard.copy(studio.vault.root.path) }.buttonStyle(AeliraButtonStyle())
                 }
-                SettingRow("GitHub", detail: "Envio ainda não está ligado (próxima fase).", divider: false) {
-                    Chip("Simulado", symbol: "clock", color: TLColor.warn)
+                SettingRow("GitHub", detail: host.isDemo ? "O modo Demo nunca envia nada." : "Repositório privado seu.",
+                           divider: false) {
+                    SyncBadge(sync: host.github) { Task { await host.github.syncNow() } }
                 }
+            }
+            if host.isDemo {
+                Button("Usar meus arquivos") { host.useMyFiles() }.buttonStyle(AeliraButtonStyle(filled: true))
+            } else {
+                GitHubSection(sync: host.github)
+                Button("Ver o modo Demo") { host.useDemo() }.buttonStyle(AeliraButtonStyle())
             }
             Button {
                 studio.settingsOpen = false
@@ -453,6 +460,37 @@ public struct SyncSettings<Host: StudioHost>: View {
                 }
             } label: { Label("Configurar em 3 passos", systemImage: "wand.and.stars") }
                 .buttonStyle(AeliraButtonStyle(filled: true))
+        }
+    }
+}
+
+/// Conectar, ver conflitos e desconectar.
+private struct GitHubSection: View {
+    @ObservedObject var sync: GitHubSync
+
+    var body: some View {
+        SettingGroup("GitHub") {
+            VStack(alignment: .leading, spacing: 10) {
+                if let repo = sync.repo, !sync.needsToken {
+                    Text(repo).font(.headline)
+                    if case .failed(let message) = sync.status {
+                        Text(message).font(.callout).foregroundStyle(TLColor.warn)
+                    }
+                    if !sync.conflicts.isEmpty {
+                        Text("Os dois lados mudaram. As duas versões foram guardadas:\n" + sync.conflicts.joined(separator: "\n"))
+                            .font(.callout).foregroundStyle(TLColor.warn).textSelection(.enabled)
+                        Button("Entendi") { sync.clearConflicts() }.buttonStyle(AeliraButtonStyle())
+                    }
+                    HStack(spacing: 10) {
+                        Button("Sincronizar agora") { Task { await sync.syncNow() } }.buttonStyle(AeliraButtonStyle())
+                        Button("Desconectar") { sync.disconnect() }.buttonStyle(AeliraButtonStyle())
+                    }
+                } else {
+                    GitHubConnectView(sync: sync)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(14)
         }
     }
 }

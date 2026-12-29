@@ -39,7 +39,7 @@ public struct OnboardingView<Host: StudioHost>: View {
             }
             #if os(macOS)
             // no Mac a janela tem a altura do conteúdo
-            page.id(studio.stamp + String(step))
+            if step == 0, github { ScrollView { page }.frame(height: 460) } else { page.id(studio.stamp + String(step)) }
             #else
             ScrollView { page }.id(studio.stamp + String(step))
             #endif
@@ -48,6 +48,7 @@ public struct OnboardingView<Host: StudioHost>: View {
                 Spacer()
                 if step > 0 { Button("Voltar") { step -= 1 }.buttonStyle(AeliraButtonStyle()) }
                 Button(step == 2 ? "Começar" : "Continuar") {
+                    if step == 0 { host.useMyFiles() }
                     if step == 2 { finish() } else { step += 1 }
                 }
                 .buttonStyle(AeliraButtonStyle(filled: true))
@@ -135,9 +136,14 @@ public struct OnboardingView<Host: StudioHost>: View {
         choice("Repositório privado no GitHub", "Criar ou ligar um repositório seu para Mac e iPhone verem o mesmo.",
                symbol: "arrow.triangle.2.circlepath", on: github) { github = true }
         if github {
-            Label("Simulado por enquanto: o login do GitHub ainda não está ligado. Nada é criado nem enviado; suas notas seguem neste aparelho.",
-                  systemImage: "clock")
-                .font(.callout).foregroundStyle(TLColor.warn)
+            if let repo = host.github.repo, !host.github.needsToken {
+                Label("Ligado a \(repo)", systemImage: "checkmark.circle").font(.callout)
+            } else {
+                GitHubConnectView(sync: host.github) {
+                    host.useMyFiles()
+                    step = 1
+                }
+            }
         }
     }
 

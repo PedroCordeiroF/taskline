@@ -228,3 +228,25 @@ final class GitHubSyncTests: XCTestCase {
         }
     }
 }
+
+final class DeviceFlowTests: XCTestCase {
+    func testPollsUntilTheCodeIsAccepted() async throws {
+        let answers = Answers([
+            #"{"device_code":"d","user_code":"ABCD-1234","verification_uri":"https://github.com/login/device","expires_in":900,"interval":5}"#,
+            #"{"error":"authorization_pending"}"#,
+            #"{"error":"slow_down","interval":10}"#,
+            #"{"access_token":"token-ficticio","token_type":"bearer","scope":"repo"}"#,
+        ])
+        let flow = DeviceFlow(clientID: "publico", transport: { _ in answers.next() }, pause: { _ in })
+        let code = try await flow.start()
+        XCTAssertEqual(code.userCode, "ABCD-1234")
+        let token = try await flow.token(code)
+        XCTAssertEqual(token, "token-ficticio")
+    }
+}
+
+private final class Answers: @unchecked Sendable {
+    private var list: [String]
+    init(_ list: [String]) { self.list = list }
+    func next() -> HTTPReply { HTTPReply(status: 200, body: Data(list.removeFirst().utf8)) }
+}

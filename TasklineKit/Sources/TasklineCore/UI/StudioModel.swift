@@ -45,6 +45,7 @@ public protocol StudioHost: HabitHost, ObservableObject {
     /// Sai do Demo e passa a usar a sua pasta.
     func useMyFiles()
     func useDemo()
+    var github: GitHubSync { get }
 }
 
 /// Estado do Estúdio e da navegação, igual no Mac e no iPhone.
