@@ -40,7 +40,7 @@ struct GraphCanvas<Host: StudioHost>: View {
             let center = CGPoint(x: geo.size.width / 2, y: geo.size.height / 2)
             let marked = highlights(graph)
             let scale = fit(geo.size)
-            func place(_ id: String) -> CGPoint {
+            let place: (String) -> CGPoint = { id in
                 let p = positions[id] ?? GraphLayout.Point(0, 0)
                 return CGPoint(x: center.x + p.x * scale, y: center.y + p.y * scale)
             }
