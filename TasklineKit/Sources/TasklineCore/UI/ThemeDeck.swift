@@ -169,6 +169,8 @@ public struct ThemeDeck<Host: StudioHost>: View {
                 if on { Image(systemName: "checkmark.circle.fill").foregroundStyle(TLColor.accentText) }
             }
             .foregroundStyle(TLColor.text)
+            // os cartões de trás não mostram texto, para o da frente não cortar o nome
+            .opacity(depth == 0 ? 1 : 0)
             .padding(.horizontal, 14)
             .frame(height: 76)
             .background(TLColor.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -275,12 +277,6 @@ public struct ThemeHud<Host: StudioHost>: View {
             deck
             #if os(macOS)
             Text("↑↓ troca · Enter aplica · Esc cancela").font(.caption2).foregroundStyle(TLColor.faint)
-            #else
-            HStack {
-                Button("Cancelar") { studio.closeThemeHud(apply: false) }.buttonStyle(AeliraButtonStyle())
-                Spacer()
-                Button("Aplicar tema") { studio.closeThemeHud(apply: true) }.buttonStyle(AeliraButtonStyle(.primary))
-            }
             #endif
         }
         .padding(16)
@@ -293,6 +289,17 @@ public struct ThemeHud<Host: StudioHost>: View {
         .onAppear { focused = true }
         #else
         .frame(maxHeight: .infinity, alignment: .top)
+        .clipped()
+        // os botões ficam presos no rodapé, mesmo na folha de meia altura
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            HStack {
+                Button("Cancelar") { studio.closeThemeHud(apply: false) }.buttonStyle(AeliraButtonStyle())
+                Spacer()
+                Button("Aplicar tema") { studio.closeThemeHud(apply: true) }.buttonStyle(AeliraButtonStyle(.primary))
+            }
+            .padding(16)
+            .background(TLColor.bg)
+        }
         .background(TLColor.bg)
         #endif
     }

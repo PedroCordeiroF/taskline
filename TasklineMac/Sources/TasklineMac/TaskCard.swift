@@ -53,7 +53,7 @@ struct TaskCard: View {
     private var titleRow: some View {
         HStack(alignment: .top, spacing: 8) {
             Button { model.toggleDone(task) } label: {
-                Image(systemName: task.status == .done ? "checkmark.square.fill" : "square").font(.system(size: 17))
+                Image(systemName: task.status == .done ? "checkmark.circle.fill" : "circle").font(.system(size: 17))
             }
             .buttonStyle(.plain)
             .help(task.status == .done ? "Reabrir" : "Concluir")

@@ -12,6 +12,8 @@ public struct NoteView<Host: StudioHost>: View {
     @State private var prefix = ""
     @State private var title = ""
     @State private var cursorLine: Int?
+    /// Linha da tabela que está aberta como texto.
+    @State private var editingTable: Int?
     @State private var raw = false
     @State private var connections = false
     /// No Mac a trilha abre sozinha em janela larga; o botão manda (M13).
@@ -213,7 +215,7 @@ public struct NoteView<Host: StudioHost>: View {
             Chip(doc.kind.title, symbol: doc.kind.symbol)
             if doc.isPrivate { Chip("Privado", symbol: "lock") }
             if let scope = doc.scope.first { Chip(scope) }
-            if let review = doc.review { Chip("rever em \(review.value)") }
+            if let review = doc.review { Chip("rever em \(review.date(minute: 720).formatted(.dateTime.day().month(.abbreviated).year().locale(Locale(identifier: "pt_BR"))))") }
             ForEach(doc.tags.prefix(2), id: \.self) { Chip("#" + $0) }
             Image(systemName: studio.showProperties ? "chevron.up" : "chevron.down").font(.caption).foregroundStyle(TLColor.muted)
         }
@@ -242,7 +244,9 @@ public struct NoteView<Host: StudioHost>: View {
             let parts = NoteParts.split(draft)
             ForEach(parts.indices, id: \.self) { index in
                 let part = parts[index]
-                if part.isMedia {
+                if part.isMedia, part.text.trimmingCharacters(in: .whitespaces).hasPrefix("|") {
+                    tableBlock(doc, index: index, part: part)
+                } else if part.isMedia {
                     media(doc, part.text)
                 } else {
                     NoteEditor(text: partText(index), minHeight: parts.count == 1 ? 320 : index == parts.count - 1 ? 120 : 28,
@@ -261,11 +265,11 @@ public struct NoteView<Host: StudioHost>: View {
         Binding(
             get: {
                 let parts = NoteParts.split(draft)
-                return parts.indices.contains(index) && !parts[index].isMedia ? parts[index].text : ""
+                return parts.indices.contains(index) ? parts[index].text : ""
             },
             set: { value in
                 var parts = NoteParts.split(draft)
-                guard parts.indices.contains(index), !parts[index].isMedia else { return }
+                guard parts.indices.contains(index) else { return }
                 parts[index].text = value
                 draft = NoteParts.join(parts)
             })
@@ -282,6 +286,21 @@ public struct NoteView<Host: StudioHost>: View {
                 let value = line.map { first + $0 }
                 if cursorLine != value { DispatchQueue.main.async { cursorLine = value } }
             })
+    }
+
+    /// Tabela desenhada no lugar; o texto só aparece enquanto a pessoa edita.
+    @ViewBuilder private func tableBlock(_ doc: StudioDoc, index: Int, part: NoteParts.Part) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if editingTable == part.line {
+                NoteEditor(text: partText(index), minHeight: 80, actions: editorActions(line: part.line))
+            } else if case .table(let rows)? = Markdown.blocks(part.text).first?.kind {
+                NoteTable(rows: rows)
+            }
+            Button(editingTable == part.line ? "Pronto" : "Editar tabela") {
+                editingTable = editingTable == part.line ? nil : part.line
+            }
+            .buttonStyle(.plain).font(.caption).foregroundStyle(TLColor.accentText)
+        }
     }
 
     /// Imagem, desenho ou diagrama no lugar em que está escrito.
@@ -342,7 +361,7 @@ public struct MarkdownBody<Host: StudioHost>: View {
 
     private func isPreview(_ block: Markdown.Block) -> Bool {
         switch block.kind {
-        case .table, .task, .tasks: return true
+        case .task, .tasks: return true
         default: return false
         }
     }
@@ -401,19 +420,7 @@ public struct MarkdownBody<Host: StudioHost>: View {
         case .image(let path, let alt):
             NoteImage(studio: studio, note: doc.id, path: path, alt: alt)
         case .table(let rows):
-            ScrollView(.horizontal) {
-                Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 8) {
-                    ForEach(rows.indices, id: \.self) { r in
-                        GridRow {
-                            ForEach(rows[r].indices, id: \.self) { c in
-                                Text(rows[r][c]).font(r == 0 ? .callout.weight(.bold) : .callout)
-                            }
-                        }
-                    }
-                }
-                .padding(12)
-            }
-            .glass()
+            NoteTable(rows: rows)
         case .tasks(let board):
             let linked = StudioCollection.tasks(of: [doc], projects: studio.projects, tasks: host.snapshot.liveTasks)
             if linked.isEmpty {
@@ -563,6 +570,27 @@ struct MermaidView: View {
     }
 }
 
+struct NoteTable: View {
+    let rows: [[String]]
+
+    var body: some View {
+        ScrollView(.horizontal) {
+            Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 8) {
+                ForEach(rows.indices, id: \.self) { r in
+                    GridRow {
+                        ForEach(rows[r].indices, id: \.self) { c in
+                            Text(rows[r][c]).font(r == 0 ? .callout.weight(.bold) : .callout)
+                        }
+                    }
+                }
+            }
+            .foregroundStyle(TLColor.text)
+            .padding(12)
+        }
+        .glass()
+    }
+}
+
 /// Desenho guardado ao lado da nota: lê sempre, edita o arquivo só quando pedir.
 struct DrawingView: View {
     @ObservedObject var studio: StudioModel
@@ -570,6 +598,7 @@ struct DrawingView: View {
     @State private var editing = false
     @State private var draft = ""
     @State private var version = 0
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         let source = studio.vault.asset(path)
@@ -578,7 +607,7 @@ struct DrawingView: View {
                 TextEditor(text: $draft).font(.system(.caption, design: .monospaced)).frame(height: 180)
                     .onAppear { draft = source }
             } else if let source, path.hasSuffix(".svg") {
-                SVGView(svg: source).frame(height: 160).clipShape(RoundedRectangle(cornerRadius: 8)).id(version)
+                SVGView(svg: source, ink: scheme == .dark ? "#ECEAE6" : "#1F1E1C").frame(height: 160).clipShape(RoundedRectangle(cornerRadius: 8)).id(version)
             } else if let source, path.hasSuffix(".excalidraw") {
                 ExcalidrawView(json: source).frame(height: 220).id(version)
             } else {

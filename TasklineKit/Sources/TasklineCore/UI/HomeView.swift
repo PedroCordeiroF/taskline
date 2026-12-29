@@ -73,7 +73,7 @@ public struct HomeView<Host: StudioHost>: View {
             })
             .padding(.horizontal, wide ? 24 : phone ? 20 : 16)
             .padding(.top, wide ? 40 : 16)
-            .padding(.bottom, phone ? 96 : 24)
+            .padding(.bottom, 24)
             .padding(.trailing, trailing)
             .frame(maxWidth: .infinity)
         }
@@ -361,13 +361,14 @@ public struct HomeView<Host: StudioHost>: View {
     private var attentionItems: [AttentionItem] {
         var out: [AttentionItem] = []
         for proposal in studio.proposals {
-            out.append(AttentionItem(id: "change:" + proposal.id.uuidString, title: "Revisar mudança de \(proposal.author)", detail: proposal.reason,
+            out.append(AttentionItem(id: "change:" + proposal.id.uuidString, title: "Revisar mudança de \(proposal.author.capitalizedFirst)", detail: proposal.reason,
                                      symbol: "plus.forwardslash.minus", color: TLColor.ai, chip: "Mudança",
                                      action: "Ver diff") { studio.open(proposal.target) })
         }
         for doc in drafts {
-            out.append(AttentionItem(id: "draft:" + doc.id, title: doc.title, detail: "Rascunho de \(doc.author)",
-                                     symbol: "sparkles", color: TLColor.ai, chip: "Rascunho") { studio.open(doc.id) })
+            out.append(AttentionItem(id: "draft:" + doc.id, title: doc.title, detail: "Rascunho de \(doc.author.capitalizedFirst)",
+                                     symbol: "sparkles", color: TLColor.ai, chip: "Rascunho",
+                                     action: "Abrir") { studio.open(doc.id) })
         }
         for proposal in host.snapshot.pendingProposals {
             out.append(AttentionItem(id: "proposal:" + proposal.id.uuidString, title: proposalTitle(proposal), detail: proposal.reason,
@@ -403,7 +404,7 @@ public struct HomeView<Host: StudioHost>: View {
 
     private func proposalTitle(_ proposal: AgentProposal) -> String {
         let title = host.snapshot.task(proposal.taskID)?.title ?? proposal.payload["title"]?.stringValue ?? "Nova tarefa"
-        return "\(proposal.agent) sugere: \(title)"
+        return "\(proposal.agent.capitalizedFirst) sugere: \(title)"
     }
 
     private func decide(_ proposal: AgentProposal, _ accept: Bool) {
@@ -672,7 +673,8 @@ private struct AttentionRow: View {
                         Image(systemName: item.symbol).foregroundStyle(item.color).frame(width: compact ? 28 : 22)
                     }
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(item.title).font(.callout.weight(.semibold)).foregroundStyle(TLColor.text).lineLimit(1)
+                        Text(item.title).font(.callout.weight(.semibold)).foregroundStyle(TLColor.text).lineLimit(compact ? 2 : 1)
+                            .multilineTextAlignment(.leading)
                         if !item.detail.isEmpty { Text(item.detail).font(.caption).foregroundStyle(TLColor.muted).lineLimit(1) }
                     }
                     Spacer(minLength: 0)
@@ -685,10 +687,16 @@ private struct AttentionRow: View {
             }
             .buttonStyle(.plain)
             if let proposal = item.proposal {
-                icon("checkmark", "Aceitar", TLColor.ok) { decide(proposal, true) }
-                icon("xmark", "Descartar", TLColor.muted) { decide(proposal, false) }
+                if compact {
+                    icon("checkmark", "Aceitar", TLColor.ok) { decide(proposal, true) }
+                    icon("xmark", "Descartar", TLColor.muted) { decide(proposal, false) }
+                } else {
+                    Button("Aceitar") { decide(proposal, true) }.buttonStyle(AeliraButtonStyle(.quiet)).fixedSize()
+                    Button("Descartar") { decide(proposal, false) }.buttonStyle(AeliraButtonStyle(.quiet)).fixedSize()
+                }
             } else if !compact {
-                Chip(item.chip, color: item.color).fixedSize()
+                // o selo só diz o estado; quando ele repetiria o botão, fica de fora
+                if item.chip != "Rascunho", item.chip != "Mudança" { Chip(item.chip, color: item.color).fixedSize() }
                 if let title = item.action {
                     Button(title, action: item.complete ?? item.open)
                         .buttonStyle(AeliraButtonStyle(.quiet))
@@ -746,7 +754,10 @@ public struct TasksView<Host: StudioHost>: View {
                 HStack {
                     Text("Tarefas").screenTitle().foregroundStyle(TLColor.text)
                     Spacer()
+                    // no iPhone o + da barra já cria
+                    #if os(macOS)
                     Button("Nova tarefa") { host.startNewTask() }.buttonStyle(AeliraButtonStyle(filled: true))
+                    #endif
                 }
                 PillSegments("Filtro", selection: $filter, options: Filter.allCases, expands: true) { $0.rawValue }
                 ProjectPill(projects: host.snapshot.projects, selection: $project)
@@ -829,5 +840,14 @@ public struct TasksView<Host: StudioHost>: View {
 }
 private extension String {
     var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
+}
+
+extension StudioModel {
+    /// O número de "coisas que pedem você": o mesmo no Início e no selo da barra.
+    public func attentionCount(_ snapshot: Snapshot) -> Int {
+        let open = snapshot.liveTasks.filter(\.isOpen)
+        return proposals.count + docs.filter { $0.folder == .outputs }.count + snapshot.pendingProposals.count
+            + open.filter { $0.agentState == .awaitingOK }.count + open.filter { $0.blocker != nil }.count
+    }
 }
 #endif

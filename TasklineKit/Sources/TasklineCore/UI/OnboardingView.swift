@@ -157,6 +157,7 @@ public struct OnboardingView<Host: StudioHost>: View {
             PillSegments("Superfície", selection: Binding(get: { Appearance.surface }, set: { studio.setSurface($0) }),
                          options: SurfaceStyle.allCases) { $0.title }
         }
+        ScrollViewReader { proxy in
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 ForEach(ThemeCatalog.all) { theme in
@@ -168,7 +169,10 @@ public struct OnboardingView<Host: StudioHost>: View {
                                     Circle().fill(TLColor.swatch(theme.dots[i])).frame(width: 18, height: 18)
                                 }
                             }
-                            Text(theme.name).font(.caption.weight(.semibold)).lineLimit(1)
+                            HStack(spacing: 3) {
+                                if on { Image(systemName: "checkmark.circle.fill").font(.caption).foregroundStyle(TLColor.accentText) }
+                                Text(theme.name).font(.caption.weight(.semibold)).lineLimit(1)
+                            }
                         }
                         .padding(10)
                         .frame(width: 110)
@@ -176,8 +180,11 @@ public struct OnboardingView<Host: StudioHost>: View {
                         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(on ? TLColor.accent : TLColor.line))
                     }
                     .buttonStyle(.plain)
+                    .id(theme.id)
                 }
             }
+        }
+        .onAppear { proxy.scrollTo(Appearance.themeID, anchor: .center) }
         }
     }
 

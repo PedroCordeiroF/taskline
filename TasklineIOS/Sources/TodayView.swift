@@ -79,10 +79,9 @@ private struct TodayScreen: View {
                 Text(Format.longDay(today)).font(.system(.title3, design: .serif, weight: .semibold))
                 Spacer(minLength: 4)
                 if model.isDemo {
-                    Button("Demo · Usar meus arquivos") { model.useMyFiles() }
+                    Button { model.useMyFiles() } label: { Chip("Modo Demo · sair") }
                         .buttonStyle(.plain)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(TLColor.muted)
+                        .accessibilityLabel("Modo Demo. Usar meus arquivos")
                         .frame(minHeight: 32)
                         .accessibilityHint("Dados de exemplo, só neste iPhone")
                 }
@@ -116,7 +115,7 @@ private struct TodayScreen: View {
             SectionTitle(text: "Agora · livre")
             if let first = Urgency.urgent(model.snapshot.tasks, today: today).visible.first {
                 TaskCard(task: first)
-                Button("Começar agora") { model.startNow(first) }.buttonStyle(PillStyle(filled: true))
+                Button("Começar agora") { model.startNow(first) }.buttonStyle(AeliraButtonStyle(.primary))
             } else {
                 EmptyNote(text: "Nada urgente hoje.")
             }

@@ -282,7 +282,7 @@ struct Sidebar: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             header
-            item(.home, badge: model.snapshot.pendingProposals.count + studio.proposals.count)
+            item(.home, badge: studio.attentionCount(model.snapshot))
             item(.agenda)
             item(.tasks, badge: model.snapshot.liveTasks.filter(\.isOpen).count)
             item(.map)

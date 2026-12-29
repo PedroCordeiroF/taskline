@@ -327,7 +327,7 @@ public struct MonthView: View {
                 Spacer(minLength: 0)
                 if let id = entry.taskID {
                     Button { actions.toggle(id) } label: {
-                        Image(systemName: entry.done ? "checkmark.square.fill" : "square")
+                        Image(systemName: entry.done ? "checkmark.circle.fill" : "circle")
                             .font(.system(size: 20))
                             .frame(width: 32, height: 32)
                             .contentShape(Rectangle())

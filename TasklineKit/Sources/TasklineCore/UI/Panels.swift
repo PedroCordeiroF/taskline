@@ -10,8 +10,8 @@ struct ReviewView: View {
 
     private var when: String {
         Calendar.current.isDateInToday(proposal.created)
-            ? proposal.created.formatted(date: .omitted, time: .shortened)
-            : proposal.created.formatted(date: .abbreviated, time: .shortened)
+            ? proposal.created.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: Locale(identifier: "pt_BR")))
+            : proposal.created.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: Locale(identifier: "pt_BR")))
     }
 
     var body: some View {
