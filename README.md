@@ -1,24 +1,24 @@
-# taskline
+# Aelira
 
-Tarefas e agenda num só lugar, em SwiftUI nativo para macOS 14+ e iOS 17+. Interface em português.
+Tarefas, agenda e notas num só lugar (antes chamado taskline), em SwiftUI nativo para macOS 14+ e iOS 17+. Interface em português.
 
-Hoje com briefing e agenda (conflitos lado a lado), Semana com sugestão de encaixe, Lista com inspetor, Métricas, captura rápida em português e leitura do Calendário do Mac.
+Início (o dia e o que pede atenção), Agenda (Hoje, Semana, Mês, Hábitos), Tarefas, Estúdio de notas em `.md`, Mapa Geral, busca `⌘K`, 16 temas, captura rápida em português e leitura do Calendário. `⌘⇧L` alterna Claro e Escuro. Agentes, webhooks e envio das notas ao GitHub ainda são simulados.
 
 ## Instalar no Mac (Apple Silicon)
 
 1. No GitHub, abra **Releases** e baixe o `taskline-macos.zip` mais recente. Antes da primeira Release, use o artifact **taskline-macos** em **Actions > macOS**.
-2. Descompacte e arraste `taskline.app` para **Aplicativos**.
+2. Descompacte e arraste `Aelira.app` para **Aplicativos**. Quem tinha o `taskline.app` pode apagá-lo depois; os dados continuam.
 3. O app tem assinatura *ad-hoc* (sem conta paga da Apple), então o macOS bloqueia a primeira abertura. Libere em **Ajustes do Sistema > Privacidade e Segurança > Abrir Mesmo Assim**, ou rode:
 
    ```sh
-   xattr -dr com.apple.quarantine /Applications/taskline.app
+   xattr -dr com.apple.quarantine /Applications/Aelira.app
    ```
 
 A cada nova versão o macOS pode pedir de novo acesso ao Calendário e às Chaves.
 
 ## Atualizar o app do Mac
 
-Em **Ajustes > Geral > Atualizações**, aperte **Verificar atualizações** e depois **Atualizar agora**. O app também verifica sozinho ao abrir, no máximo uma vez por dia, e mostra o selo **Atualizar** na barra lateral. A consulta vai só ao GitHub, sem login.
+Em **Configurações > Sync / GitHub**, aperte **Verificar atualizações** e depois **Atualizar agora**. O app também verifica sozinho ao abrir, no máximo uma vez por dia, e mostra o selo **Atualizar** na barra lateral. A consulta vai só ao GitHub, sem login.
 
 A atualização baixa o pacote da Release, confere o SHA-256, a assinatura e o identificador do app, troca o app, fecha e abre de novo. Se algo falhar, o app anterior é mantido.
 
