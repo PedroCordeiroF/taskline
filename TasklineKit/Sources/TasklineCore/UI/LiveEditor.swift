@@ -306,8 +306,9 @@ struct SlashBar: View {
                             .font(.callout)
                             .padding(.horizontal, 12)
                             .frame(height: 36)
-                            .background(TLColor.card, in: Capsule())
-                            .overlay(Capsule().strokeBorder(TLColor.edge))
+                            // o destacado é o que o Enter insere
+                            .background(index == controller.selected ? TLColor.card2 : TLColor.card, in: Capsule())
+                            .overlay(Capsule().strokeBorder(index == controller.selected ? TLColor.accent : TLColor.edge))
                     }
                     .buttonStyle(.plain)
                 }
