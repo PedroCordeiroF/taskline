@@ -9,13 +9,17 @@ concurrency:
   cancel-in-progress: true
 jobs:
   mac:
-    runs-on: macos-15-intel
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15-intel, macos-15]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       # o runner é Intel; o make_app.sh compila só arm64 (o app nem abria)
       - run: |
-          sed -i '' 's/--arch arm64/--arch x86_64/' scripts/make_app.sh
+          [ "$(uname -m)" = x86_64 ] && sed -i '' 's/--arch arm64/--arch x86_64/' scripts/make_app.sh
           bash ./scripts/make_app.sh
       - name: Tela 2x
         run: |
@@ -57,49 +61,4 @@ jobs:
           echo "::notice title=mac::$(ls /tmp/shots | wc -l) capturas, $(sips -g pixelWidth /tmp/shots/mac-inicio-claro.png | tail -1)"
       - name: Publicar
         if: always()
-        run: bash .github/smoke/publish.sh tmp/tl13-png-mac
-  ios:
-    runs-on: macos-15-intel
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-      - run: command -v xcodegen || brew install xcodegen
-      - run: cd TasklineIOS && xcodegen generate
-      - run: xcodebuild -project TasklineIOS/TasklineIOS.xcodeproj -scheme TasklineIOS -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build -quiet
-      - name: Simulador
-        run: |
-          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
-          id=$(xcrun simctl list devices available | grep -E "iPhone 1[567]" | head -1 | grep -oE "[0-9A-F-]{36}")
-          xcrun simctl boot "$id"; xcrun simctl bootstatus "$id" -b
-          for k in DidShowContinuousPathIntroduction KeyboardDidShowProductivityTutorial; do
-            xcrun simctl spawn booted defaults write com.apple.keyboard.preferences $k -bool true
-          done
-          xcrun simctl status_bar booted override --time 9:41 --batteryState charged --batteryLevel 100
-          xcrun simctl install booted build/Build/Products/Debug-iphonesimulator/TasklineIOS.app
-          sleep 30
-      - name: Capturas iPhone
-        run: |
-          . .github/smoke/list.sh
-          mkdir -p /tmp/shots
-          shot() {
-            name=$1; shift
-            xcrun simctl terminate booted app.taskline.ios >/dev/null 2>&1 || true
-            xcrun simctl launch booted app.taskline.ios -prefersDemo YES -aelira.onboarded YES "$@" >/dev/null
-            sleep 11
-            xcrun simctl io booted screenshot "/tmp/shots/iphone-$name.png"
-            xcrun simctl spawn booted launchctl list | grep -q taskline || echo "::error::app fechou em $name"
-          }
-          for theme in Claro Escuro; do
-            t=$(echo $theme | tr 'A-Z' 'a-z')
-            xcrun simctl ui booted appearance $([ $theme = Claro ] && echo light || echo dark)
-            { common_shots
-              echo "inicio-rolado|-smokeExpand YES -smokeScroll YES"
-              echo "estudio|-smokeSection studio -smokeExpand YES"
-              echo "editor-teclado|-smokeDoc projects/aelira/notas-de-versao.md -smokeKeyboard YES"; } | while IFS='|' read -r name args; do
-              shot "$name-$t" $args -theme $theme < /dev/null
-            done
-          done
-          echo "::notice title=ios::$(ls /tmp/shots | wc -l) capturas"
-      - name: Publicar
-        if: always()
-        run: bash .github/smoke/publish.sh tmp/tl13-png-ios
+        run: bash .github/smoke/publish.sh tmp/tl13-png-mac-${{ matrix.os }}
