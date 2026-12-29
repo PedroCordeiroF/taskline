@@ -55,7 +55,8 @@ struct DayColumn: View {
             Calendar.current.dateInterval(of: .hour, for: date)?.start ?? date
         }
         let all = items
-        var start = floorHour(model.now.addingTimeInterval(-3600))
+        let conflict = OverlapLayout.clusters(all).first { $0.isConflict }?.items.first?.item.start
+        var start = floorHour(conflict ?? model.now.addingTimeInterval(-3600))
         while let cut = all.filter({ $0.start < start && start < $0.end && $0.start >= window.start })
             .map(\.start).min() {
             start = floorHour(cut)

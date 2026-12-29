@@ -177,11 +177,17 @@ struct ConnectionsList<Host: StudioHost>: View {
             if nodes.isEmpty { Text("Nada ainda").font(.caption).foregroundStyle(TLColor.faint) }
             ForEach(nodes) { node in
                 Button { open(node) } label: {
-                    Label(node.title, systemImage: node.kind.symbol).font(.callout).multilineTextAlignment(.leading)
+                    Label(node.title, systemImage: symbol(node)).font(.callout).multilineTextAlignment(.leading)
                 }
                 .buttonStyle(.plain)
             }
         }
+    }
+
+    private func symbol(_ node: GraphNode) -> String {
+        guard node.kind == .task else { return node.kind.symbol }
+        let done = host.snapshot.tasks.contains { StudioGraph.taskID($0.id) == node.id && $0.status == .done }
+        return done ? "checkmark.circle.fill" : "circle"
     }
 
     private func open(_ node: GraphNode) {
@@ -391,6 +397,7 @@ struct TaskBoard<Host: StudioHost>: View {
                             Button { host.showTask(task.id) } label: {
                                 VStack(alignment: .leading, spacing: 6) {
                                     Text(task.title).font(.callout).multilineTextAlignment(.leading)
+                                        .fixedSize(horizontal: false, vertical: true)
                                     TaskMarks(task: task, today: host.today, wraps: true)
                                 }
                                 .padding(10).frame(width: 170, alignment: .leading)

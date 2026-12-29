@@ -697,7 +697,7 @@ private struct AttentionRow: View {
                         Image(systemName: item.symbol).foregroundStyle(item.color).frame(width: compact ? 28 : 22)
                     }
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(item.title).font(.callout.weight(.semibold)).foregroundStyle(TLColor.text).lineLimit(compact ? 2 : 1)
+                        Text(item.title).font(.callout.weight(.semibold)).foregroundStyle(TLColor.text).lineLimit(compact ? 3 : 2)
                             .multilineTextAlignment(.leading)
                         if !item.detail.isEmpty { Text(item.detail).font(.caption).foregroundStyle(TLColor.muted).lineLimit(1) }
                     }

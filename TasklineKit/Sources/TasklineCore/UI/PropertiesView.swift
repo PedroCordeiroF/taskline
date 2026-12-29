@@ -105,14 +105,14 @@ struct PropertiesEditor: View {
                      symbol: key == "type" ? "square.grid.2x2" : key == "project" ? "folder" : key == "status" ? "circle.dashed" : type(key).symbol) { hovering in
             HStack(spacing: 4) {
                 value(key, hovering: hovering).frame(maxWidth: .infinity, alignment: .leading)
-                if key != "type" {
+                // no toque o × ficava colado no das etiquetas: lá, só pelo toque longo
+                if key != "type", !Self.touch {
                     Button { drop(key) } label: {
                         Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(TLColor.faint)
                             .frame(width: 22, height: 22).contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    // no Mac aparece com o ponteiro em cima; no toque fica sempre à vista
-                    .opacity(hovering || Self.touch ? 1 : 0)
+                    .opacity(hovering ? 1 : 0)
                     .help("Remover propriedade")
                     .accessibilityLabel("Remover propriedade \(PropertyNames.label(key))")
                 }

@@ -103,6 +103,11 @@ private enum LiveStyle {
                 if name.hasPrefix("task:") {
                     // a referência à tarefa não precisa aparecer na leitura
                     hide(NSRange(location: range.location, length: range.length))
+                    // e o espaço depois do "]]", que recuava a linha
+                    let after = NSMaxRange(range) + 2
+                    if after < storage.length, (storage.string as NSString).substring(with: NSRange(location: after, length: 1)) == " " {
+                        hide(NSRange(location: after, length: 1))
+                    }
                 } else {
                     storage.addAttributes([.foregroundColor: PlatformColor(TLColor.accentText), .aeliraLink: name], range: range)
                 }

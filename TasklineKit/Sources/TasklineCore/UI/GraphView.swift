@@ -169,7 +169,7 @@ struct GraphCanvas<Host: StudioHost>: View {
         let outdated = StudioGraph.stale(studio.docs).contains { $0.doc.id == node.id }
         return Image(systemName: node.isPrivate ? "lock.fill" : isTask ? (done ? "checkmark.circle.fill" : "circle") : node.kind.symbol)
             .font(.system(size: side * 0.42))
-            .foregroundStyle(node.kind.color)
+            .foregroundStyle(isTask && !done ? TLColor.muted : node.kind.color)
             .frame(width: side, height: side)
             .background(TLColor.card, in: Circle())
             .overlay(Circle().strokeBorder(selected ? TLColor.accent : state ?? TLColor.edge,

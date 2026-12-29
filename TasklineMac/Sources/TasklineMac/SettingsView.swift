@@ -24,7 +24,7 @@ struct SettingsView: View {
                     }
                 case .sync:
                     SyncSettings(studio: studio, host: model)
-                    SettingGroup("Versão") {
+                    SettingGroup("Atualizações") {
                         UpdateSettings().padding(12)
                     }
                 case .agentes:
