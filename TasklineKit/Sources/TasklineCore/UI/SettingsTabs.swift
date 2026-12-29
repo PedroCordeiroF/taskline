@@ -214,6 +214,7 @@ public struct AppearanceSettings<Host: StudioHost>: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 18) {
+            if !UserDefaults.standard.bool(forKey: "smokeFonts") {
             SettingGroup("Modo") {
                 SettingRow("Seguir o sistema", divider: false) {
                     Toggle("Seguir o sistema", isOn: Binding(
@@ -250,6 +251,7 @@ public struct AppearanceSettings<Host: StudioHost>: View {
                     #endif
                 }
                 .padding(12)
+            }
             }
             FontSettings(studio: studio)
             VimSettings()

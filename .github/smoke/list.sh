@@ -16,6 +16,15 @@ busca|-smokePalette YES
 temas|-smokeThemes YES
 captura|-smokeCapture YES -smokeCaptureText #ku
 config-aparencia|-smokeTab aparencia
+config-fontes|-smokeTab aparencia -smokeFonts YES
+imagem-na-nota|-smokeDoc $D -smokeImage YES
+abas|-smokeTabs projects/kuroe/diagrama-de-release.md,$D -smokeDoc $D
+changes|-smokeSection changes
+fonte-atkinson|-smokeDoc $D -note.font atkinson
+fonte-opendyslexic|-smokeDoc $D -note.font opendyslexic
+fonte-jetbrains|-smokeDoc $D -note.font jetbrains
+vim|-smokeDoc $D -editor.vim YES
+atalhos|-smokeTab atalhos
 config-sync|-smokeTab sync
 changes|-smokeSection changes
 abas|-smokeTabs YES
