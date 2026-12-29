@@ -265,4 +265,11 @@ final class LiveEditorTests: XCTestCase {
         let kinds = Markdown.blocks("Texto\n\n/tabela\n/board\n/tabelas").map(\.kind)
         XCTAssertEqual(kinds, [.paragraph, .tasks(board: false), .tasks(board: true), .paragraph])
     }
+
+    func testDividerLineAndRemovedProperties() {
+        XCTAssertEqual(MarkdownStyle.spans("a\n---\nb").map(\.kind), [.divider])
+        XCTAssertEqual(MarkdownStyle.spans("```\n---\n```").map(\.kind), [.codeBlock, .codeBlock, .codeBlock])
+        let keys = PropertyNames.visible(type: "note", keys: ["type", "artista", "hidden"], hidden: ["project"])
+        XCTAssertEqual(keys, ["type", "status", "tags", "scope", "artista"])
+    }
 }
