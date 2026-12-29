@@ -17,6 +17,12 @@ temas|-smokeThemes YES
 captura|-smokeCapture YES -smokeCaptureText #ku
 config-aparencia|-smokeTab aparencia
 config-sync|-smokeTab sync
+changes|-smokeSection changes
+abas|-smokeTabs YES
+imagem|-smokeImage YES
+fonte-jetbrains|-smokeDoc $D -note.font jetbrains
+fonte-dislexia|-smokeDoc $D -note.font opendyslexic
+vim|-smokeDoc $D -editor.vim YES
 onboarding-1|-aelira.onboarded NO -smokeStep 0
 onboarding-2|-aelira.onboarded NO -smokeStep 1
 onboarding-3|-aelira.onboarded NO -smokeStep 2
