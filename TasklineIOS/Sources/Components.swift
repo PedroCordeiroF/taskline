@@ -29,7 +29,10 @@ enum Format {
     static func range(_ interval: DateInterval) -> String { time(interval.start) + "–" + time(interval.end) }
     static func weekday(_ day: Day) -> String { weekdayShort.string(from: day.date(minute: 720)).capitalized }
     static func number(_ day: Day) -> String { String(Int(day.value.suffix(2)) ?? 0) }
-    static func longDay(_ day: Day) -> String { long.string(from: day.date(minute: 720)).capitalized }
+    static func longDay(_ day: Day) -> String {
+        let text = long.string(from: day.date(minute: 720))
+        return text.prefix(1).uppercased() + text.dropFirst()
+    }
     static func short(_ day: Day) -> String { dayMonth.string(from: day.date(minute: 720)) }
     static func hours(_ minutes: Int) -> String {
         if minutes < 60 { return "\(minutes)min" }

@@ -181,6 +181,12 @@ public struct HabitStrip<Host: HabitHost & ObservableObject>: View {
         }
     }
 
+    #if os(iOS)
+    private static var hint: String { "Segure: horário, folga e mais" }
+    #else
+    private static var hint: String { "Clique direito: horário, folga e mais" }
+    #endif
+
     private func strip(_ data: HabitData) -> some View {
         let list = data.todays(host.today)
         let summary = data.summary(host.today)
@@ -190,7 +196,7 @@ public struct HabitStrip<Host: HabitHost & ObservableObject>: View {
                 Text("\(summary.done) de \(summary.total)").font(.system(size: 12)).foregroundStyle(TLColor.muted)
                 Spacer()
                 Text(summary.total > 0 && summary.done == summary.total
-                     ? "Tudo marcado por hoje. Bom ritmo." : "Clique direito: horário, folga e mais")
+                     ? "Tudo marcado por hoje. Bom ritmo." : Self.hint)
                     .font(.system(size: 11)).foregroundStyle(TLColor.muted).lineLimit(1)
                 Button("Ver todos", action: seeAll)
                     .buttonStyle(.plain)

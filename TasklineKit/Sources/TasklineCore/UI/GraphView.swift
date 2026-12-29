@@ -37,34 +37,42 @@ struct GraphCanvas<Host: StudioHost>: View {
     var body: some View {
         let graph = graph
         GeometryReader { geo in
-            let center = CGPoint(x: geo.size.width / 2, y: geo.size.height / 2)
+            // em andares os itens não encolhem: a área cresce e rola
+            let floors = layered ? Self.layers(graph.nodes).values.map { abs($0.y) }.max() ?? 0 : 0
+            let height = max(geo.size.height, CGFloat(floors * 2 + 80))
+            let size = CGSize(width: geo.size.width, height: height)
+            let center = CGPoint(x: size.width / 2, y: size.height / 2)
             let marked = highlights(graph)
-            let scale = fit(geo.size)
+            let scale = layered ? 1 : fit(size)
             let place: (String) -> CGPoint = { id in
                 let p = positions[id] ?? GraphLayout.Point(0, 0)
                 return CGPoint(x: center.x + p.x * scale, y: center.y + p.y * scale)
             }
-            ZStack {
-                Canvas { context, _ in
-                    for edge in graph.edges {
-                        var path = Path()
-                        path.move(to: place(edge.from))
-                        path.addLine(to: place(edge.to))
-                        let lit = marked.map { $0.contains(edge.from) && $0.contains(edge.to) } ?? true
-                        context.stroke(path, with: .color(TLColor.edge.opacity(lit ? 1 : 0.25)),
-                                       style: StrokeStyle(lineWidth: 1.2, dash: edge.kind == .belongs ? [3, 4] : []))
+            ScrollView {
+                ZStack {
+                    Canvas { context, _ in
+                        for edge in graph.edges {
+                            var path = Path()
+                            path.move(to: place(edge.from))
+                            path.addLine(to: place(edge.to))
+                            let lit = marked.map { $0.contains(edge.from) && $0.contains(edge.to) } ?? true
+                            context.stroke(path, with: .color(TLColor.edge.opacity(lit ? 1 : 0.25)),
+                                           style: StrokeStyle(lineWidth: 1.2, dash: edge.kind == .belongs ? [3, 4] : []))
+                        }
+                    }
+                    ForEach(graph.nodes) { node in
+                        nodeView(node, dim: marked.map { !$0.contains(node.id) } ?? false)
+                            .position(place(node.id))
+                            .gesture(drag(node.id, scale: scale))
+                            #if os(macOS)
+                            .onTapGesture(count: 2) { togglePin(node.id) }
+                            #endif
+                            .onTapGesture { select(node.id) }
                     }
                 }
-                ForEach(graph.nodes) { node in
-                    nodeView(node, dim: marked.map { !$0.contains(node.id) } ?? false)
-                        .position(place(node.id))
-                        .gesture(drag(node.id, scale: scale))
-                        #if os(macOS)
-                        .onTapGesture(count: 2) { togglePin(node.id) }
-                        #endif
-                        .onTapGesture { select(node.id) }
-                }
+                .frame(width: size.width, height: size.height)
             }
+            .scrollDisabled(!layered)
         }
         .clipped()
         .task(id: "\(layered)|\(reorganize)|" + graph.nodes.map(\.id).joined()) { await run(graph) }

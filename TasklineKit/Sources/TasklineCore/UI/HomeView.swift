@@ -58,7 +58,8 @@ public struct HomeView<Host: StudioHost>: View {
         f.locale = Locale(identifier: "pt_BR")
         f.timeZone = .app
         f.setLocalizedDateFormatFromTemplate("EEEEdMMMM")
-        return f.string(from: host.now).capitalized(with: f.locale)
+        let text = f.string(from: host.now)
+        return text.prefix(1).uppercased() + text.dropFirst()
     }
 
     private var summary: some View {
