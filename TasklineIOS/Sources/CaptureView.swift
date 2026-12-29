@@ -103,7 +103,8 @@ private struct CaptureCard: View {
     }
 
     private var chips: some View {
-        let list = result.chips
+        let typing = !QuickCapture.suggestions(for: text, projects: model.snapshot.projects).isEmpty
+        let list = result.chips.filter { !(typing && $0.kind == .project) }
         return FlowLayout {
             if list.isEmpty {
                 ForEach(["hoje 14h", "1h", "!alta", "#"], id: \.self) { hint in

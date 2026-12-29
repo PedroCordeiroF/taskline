@@ -42,10 +42,17 @@ public struct HomeView<Host: StudioHost>: View {
                     phoneHome(attention)
                 } else {
                     if width >= 900 {
-                        HStack(alignment: .bottom, spacing: gap) {
-                            title(attention.count)
-                            Spacer(minLength: 0)
-                            actions
+                        // a data não quebra ao meio: sem espaço ao lado, as ações descem
+                        ViewThatFits(in: .horizontal) {
+                            HStack(alignment: .bottom, spacing: gap) {
+                                title(attention.count).fixedSize()
+                                Spacer(minLength: 0)
+                                actions
+                            }
+                            VStack(alignment: .leading, spacing: gap) {
+                                title(attention.count)
+                                actions
+                            }
                         }
                     } else {
                         title(attention.count)

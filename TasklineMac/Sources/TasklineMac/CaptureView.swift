@@ -82,7 +82,8 @@ struct CaptureView: View {
     }
 
     @ViewBuilder private var chips: some View {
-        let list = result.chips
+        let typing = !QuickCapture.suggestions(for: text, projects: model.snapshot.projects).isEmpty
+        let list = result.chips.filter { !(typing && $0.kind == .project) }
         if !list.isEmpty {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {

@@ -391,7 +391,7 @@ struct TaskBoard<Host: StudioHost>: View {
                             Button { host.showTask(task.id) } label: {
                                 VStack(alignment: .leading, spacing: 6) {
                                     Text(task.title).font(.callout).multilineTextAlignment(.leading)
-                                    TaskMarks(task: task, today: host.today)
+                                    TaskMarks(task: task, today: host.today, wraps: true)
                                 }
                                 .padding(10).frame(width: 170, alignment: .leading)
                                 .projectSurface(TLColor.project(host.snapshot.project(task.projectID)?.color), radius: 10,
@@ -413,16 +413,24 @@ struct TaskBoard<Host: StudioHost>: View {
 struct TaskMarks: View {
     let task: TaskItem
     let today: Day
+    /// No cartão estreito do board os selos descem de linha em vez de cortar.
+    var wraps = false
 
     var body: some View {
-        HStack(spacing: 4) {
+        if wraps {
+            TLChipFlow(spacing: 4) { marks }
+        } else {
+            HStack(spacing: 4) { marks }
+        }
+    }
+
+    @ViewBuilder private var marks: some View {
             if task.priority == .high { Chip("Alta", color: TLColor.bad) }
             if let due = task.dueDate, task.isOpen {
                 Chip(due < today ? "atrasada" : due == today ? "hoje" : due.value.suffix(5).split(separator: "-").reversed().joined(separator: "/"),
                      symbol: "calendar", color: due <= today ? TLColor.warn : TLColor.muted)
             }
             if task.blocker != nil { Chip("Bloqueada", color: TLColor.bad) }
-        }
     }
 }
 
