@@ -33,7 +33,7 @@ jobs:
           for theme in Claro Escuro; do
             t=$(echo $theme | tr 'A-Z' 'a-z')
             { common_shots; echo "inicio-barra-recolhida|-sidebarCollapsed YES"; } | while IFS='|' read -r name args; do
-              shot "$name-$t" $args -theme $theme
+              shot "$name-$t" $args -theme $theme < /dev/null
             done
           done
           echo "::notice title=mac::$(ls /tmp/shots | wc -l) capturas, $(sips -g pixelWidth /tmp/shots/mac-inicio-claro.png | tail -1)"
@@ -75,7 +75,7 @@ jobs:
               echo "inicio-rolado|-smokeExpand YES -smokeScroll YES"
               echo "estudio|-smokeSection studio -smokeExpand YES"
               echo "editor-teclado|-smokeDoc projects/aelira/notas-de-versao.md -smokeKeyboard YES"; } | while IFS='|' read -r name args; do
-              shot "$name-$t" $args -theme $theme
+              shot "$name-$t" $args -theme $theme < /dev/null
             done
           done
           echo "::notice title=ios::$(ls /tmp/shots | wc -l) capturas"
