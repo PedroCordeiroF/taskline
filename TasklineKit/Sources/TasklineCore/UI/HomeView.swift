@@ -32,19 +32,19 @@ public struct HomeView<Host: StudioHost>: View {
                     habits
                     actions
                     HStack(alignment: .top, spacing: 12) {
-                        VStack(spacing: 12) { attentionCard; projects; briefing }
+                        VStack(spacing: 12) { projects; attentionCard; briefing }
                             .frame(maxWidth: .infinity)
                         VStack(spacing: 12) { day; favorites; recent }
                             .frame(width: min(360, width * 0.4))
                     }
                 } else {
                     // no iPhone o que pede atenção vem antes do resto (I07)
+                    projects
                     attentionCard
                     habits
                     actions
                     day
                     favorites
-                    projects
                     recent
                     briefing
                 }

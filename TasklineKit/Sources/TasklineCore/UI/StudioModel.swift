@@ -114,6 +114,9 @@ public final class StudioModel: ObservableObject {
         openDoc = nil
         openFolder = nil
         reload()
+        let d = UserDefaults.standard
+        if let raw = d.string(forKey: "smokeSection"), let value = AeliraSection(rawValue: raw) { section = value }
+        if d.bool(forKey: "smokeExpand") { expanded.insert("projects") }
     }
 
     public func reload() {

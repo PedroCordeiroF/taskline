@@ -1,0 +1,64 @@
+name: Fumaca
+on: push
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash ./scripts/make_app.sh
+      - name: Mac inicio
+        if: always()
+        run: |
+          . ./shoot.sh
+          pkill -x taskline || true; sleep 2
+          open -n dist/Aelira.app --args -prefersDemo YES -aelira.onboarded YES -theme Escuro -smokeExpand YES
+          sleep 14
+          screencapture -x /tmp/shot.png
+          pgrep -x taskline >/dev/null || echo "::error::app fechou em inicio"
+          emit mac-inicio /tmp/shot.png 1400
+      - name: Mac inicio-claro
+        if: always()
+        run: |
+          . ./shoot.sh
+          pkill -x taskline || true; sleep 2
+          open -n dist/Aelira.app --args -prefersDemo YES -aelira.onboarded YES -theme Claro -smokeExpand YES
+          sleep 14
+          screencapture -x /tmp/shot.png
+          pgrep -x taskline >/dev/null || echo "::error::app fechou em inicio-claro"
+          emit mac-inicio-claro /tmp/shot.png 1400
+  ios:
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: command -v xcodegen || brew install xcodegen
+      - run: cd TasklineIOS && xcodegen generate
+      - run: xcodebuild -project TasklineIOS/TasklineIOS.xcodeproj -scheme TasklineIOS -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build -quiet
+      - run: |
+          id=$(xcrun simctl list devices available | grep -E "iPhone 1[567]" | head -1 | grep -oE "[0-9A-F-]{36}")
+          xcrun simctl boot "$id"; xcrun simctl bootstatus "$id" -b
+          xcrun simctl install booted build/Build/Products/Debug-iphonesimulator/TasklineIOS.app
+          sleep 30
+      - name: iPhone inicio
+        if: always()
+        run: |
+          . ./shoot.sh
+          xcrun simctl terminate booted app.taskline.ios || true
+          xcrun simctl launch booted app.taskline.ios -prefersDemo YES -aelira.onboarded YES -theme Claro 
+          sleep 14
+          xcrun simctl io booted screenshot /tmp/shot.png
+          xcrun simctl spawn booted launchctl list | grep -q taskline || echo "::error::app fechou em inicio"
+          emit ios-inicio /tmp/shot.png 750
+      - name: iPhone pasta
+        if: always()
+        run: |
+          . ./shoot.sh
+          xcrun simctl terminate booted app.taskline.ios || true
+          xcrun simctl launch booted app.taskline.ios -prefersDemo YES -aelira.onboarded YES -theme Escuro -smokeSection studio -smokeExpand YES
+          sleep 14
+          xcrun simctl io booted screenshot /tmp/shot.png
+          xcrun simctl spawn booted launchctl list | grep -q taskline || echo "::error::app fechou em pasta"
+          emit ios-pasta /tmp/shot.png 750
