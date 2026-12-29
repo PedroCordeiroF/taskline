@@ -94,7 +94,11 @@ public struct HomeView<Host: StudioHost>: View {
                 action("Buscar", "magnifyingglass") { studio.paletteOpen = true }
             }
             .padding(.vertical, 4)
+            .padding(.trailing, 36)
         }
+        // o que passa da borda esmaece, em vez de parecer cortado
+        .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.9),
+                                     .init(color: .clear, location: 1)], startPoint: .leading, endPoint: .trailing))
     }
 
     private func action(_ title: String, _ symbol: String, perform: @escaping () -> Void) -> some View {

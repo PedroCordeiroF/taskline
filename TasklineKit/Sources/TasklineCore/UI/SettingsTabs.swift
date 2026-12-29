@@ -244,12 +244,12 @@ public struct AppearanceSettings<Host: StudioHost>: View {
                         .accessibilityLabel("Próximo tema")
                     Text("\(index + 1) de \(themes.count)").font(.caption).foregroundStyle(TLColor.muted)
                     Spacer()
-                    Button("Desfazer") { studio.revertTheme() }
+                    Button { studio.revertTheme() } label: { Text("Desfazer").lineLimit(1).fixedSize() }
                         .buttonStyle(AeliraButtonStyle())
                         .keyboardShortcut(.cancelAction)
                         .disabled(studio.themeBeforePreview == nil)
                         .opacity(studio.themeBeforePreview == nil ? 0.45 : 1)
-                    Button("Aplicar tema") { studio.applyTheme() }
+                    Button { studio.applyTheme() } label: { Text("Aplicar tema").lineLimit(1).fixedSize() }
                         .buttonStyle(AeliraButtonStyle(filled: true))
                         .keyboardShortcut(.defaultAction)
                 }

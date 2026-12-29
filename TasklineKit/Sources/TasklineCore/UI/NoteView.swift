@@ -132,11 +132,17 @@ public struct NoteView<Host: StudioHost>: View {
     private func header(_ doc: StudioDoc) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                TextField("Título da nota", text: $title)
+                TextField("Título da nota", text: $title, axis: .vertical)
                     .textFieldStyle(.plain)
                     .font(.largeTitle.weight(.heavy))
                     .focused($titleFocused)
                     .onSubmit { commitTitle() }
+                    // o título quebra em linhas; Enter confirma em vez de abrir linha
+                    .onChange(of: title) { _, value in
+                        guard value.contains("\n") else { return }
+                        title = value.replacingOccurrences(of: "\n", with: "")
+                        titleFocused = false
+                    }
                     .onChange(of: titleFocused) { _, focused in if !focused { commitTitle() } }
                     .accessibilityLabel("Título da nota")
                 Button { connections.toggle() } label: { Image(systemName: "point.3.connected.trianglepath.dotted") }
