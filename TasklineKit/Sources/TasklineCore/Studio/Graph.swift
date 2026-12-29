@@ -161,7 +161,8 @@ extension ProjectPulse {
                 waiting: mine.filter { $0.isOpen && $0.agentState == .awaitingOK }.count
                     + proposals.filter { p in own.contains { $0.id == p.target } }.count,
                 done: mine.filter { $0.status == .done }.count,
-                documents: own.count)
+                // o mesmo que a página do projeto conta: os arquivos da pasta dele
+                documents: own.filter { $0.id.hasPrefix("projects/") && !$0.id.hasSuffix("_project.md") }.count)
         }
     }
 }

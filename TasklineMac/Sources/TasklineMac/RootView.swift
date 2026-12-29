@@ -345,7 +345,7 @@ struct Sidebar: View {
 
     @ViewBuilder private var footer: some View {
         if model.isDemo {
-            row("Demo · Meus arquivos", "testtube.2", active: false) { model.useMyFiles() }
+            row("Modo Demo · sair", "testtube.2", active: false) { model.useMyFiles() }
                 .accessibilityHint("Dados de exemplo, só neste Mac")
         }
         Rectangle().fill(TLColor.line).frame(height: 1).padding(.vertical, 4)

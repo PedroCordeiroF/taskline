@@ -177,7 +177,8 @@ public struct OnboardingView<Host: StudioHost>: View {
                             }
                             HStack(spacing: 3) {
                                 if on { Image(systemName: "checkmark.circle.fill").font(.caption).foregroundStyle(TLColor.accentText) }
-                                Text(theme.name).font(.caption.weight(.semibold)).lineLimit(1)
+                                Text(theme.name).font(.caption.weight(.semibold)).lineLimit(2)
+                                    .multilineTextAlignment(.center)
                             }
                         }
                         .padding(10)
