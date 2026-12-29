@@ -23,6 +23,15 @@ final class UpdateCheckerTests: XCTestCase {
         UpdateChecker(fetch: { _ in (data, status) })
     }
 
+    func testFindsTheAppWhateverItsName() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root.appendingPathComponent("OutroNome.app"),
+                                                withIntermediateDirectories: true)
+        XCTAssertEqual(UpdateBundle.find(in: root)?.lastPathComponent, "OutroNome.app")
+        XCTAssertNil(UpdateBundle.find(in: root.appendingPathComponent("OutroNome.app")))
+    }
+
     func testSemVer() {
         XCTAssertEqual(SemVer("v0.2.0"), SemVer("0.2.0"))
         XCTAssertTrue(UpdateChecker.isNewer("v0.10.0", than: "0.9.9"))

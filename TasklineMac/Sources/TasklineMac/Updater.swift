@@ -111,9 +111,8 @@ private enum Installer {
 
         let unpacked = work.appendingPathComponent("unpacked")
         try tool("/usr/bin/ditto", ["-x", "-k", zip.path, unpacked.path])
-        // releases antigas traziam taskline.app
-        let named = unpacked.appendingPathComponent("Kuroe.app")
-        let new = files.fileExists(atPath: named.path) ? named : unpacked.appendingPathComponent("taskline.app")
+        // qualquer nome serve: assinatura, identificador e versão são conferidos a seguir
+        guard let new = UpdateBundle.find(in: unpacked) else { throw InstallError.invalidApp }
         try validate(new, version: release.version)
         // Cópia ao lado do app atual: a troca vira um simples renomear no mesmo disco.
         try tool("/usr/bin/ditto", [new.path, staged.path])
