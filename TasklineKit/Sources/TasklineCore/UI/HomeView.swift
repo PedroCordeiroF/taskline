@@ -610,6 +610,7 @@ public struct TasksView<Host: StudioHost>: View {
                         .foregroundStyle(TLColor.muted)
                     }
                     Spacer(minLength: 0)
+                    if task.priority == .high { Chip("Alta", color: TLColor.bad) }
                     if task.blocker != nil { Chip("Bloqueada", color: TLColor.bad) }
                     if task.agentState == .awaitingOK {
                         Chip("Aguardando OK", color: TLColor.warn)
@@ -628,6 +629,10 @@ public struct TasksView<Host: StudioHost>: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
         .frame(minHeight: TLShape.row)
+        .background(task.color.map { TLColor.project($0).opacity(0.24) } ?? .clear)
+        .overlay(alignment: .leading) {
+            if let color = task.color { Rectangle().fill(TLColor.project(color)).frame(width: 4) }
+        }
     }
 
     private func restore(_ task: TaskItem) {

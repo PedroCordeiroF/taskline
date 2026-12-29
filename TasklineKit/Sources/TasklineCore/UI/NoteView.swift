@@ -17,6 +17,8 @@ public struct NoteView<Host: StudioHost>: View {
     /// No Mac a trilha abre sozinha em janela larga; o botão manda (M13).
     @State private var wide = false
     @AppStorage("note.rail") private var rail = true
+    /// Padrão de todas as notas; cada nota pode ter o seu em `width:`.
+    @AppStorage("note.fullWidth") private var fullByDefault = false
     @State private var sending = false
     @State private var history = false
     @FocusState private var titleFocused: Bool
@@ -51,8 +53,8 @@ public struct NoteView<Host: StudioHost>: View {
                     if connections { ConnectionsList(studio: studio, host: host, id: doc.id) }
                     #endif
                 }
-                .frame(maxWidth: 760, alignment: .leading)
-                .padding(20)
+                .frame(maxWidth: full(doc) ? .infinity : 760, alignment: .leading)
+                .padding(full(doc) ? 16 : 20)
                 .padding(.trailing, trailing)
                 .frame(maxWidth: .infinity)
                 #if os(iOS)
@@ -64,7 +66,16 @@ public struct NoteView<Host: StudioHost>: View {
             #endif
             #if os(macOS)
             if connections || (wide && rail) {
-                ScrollView { ConnectionsList(studio: studio, host: host, id: doc.id).padding(12) }
+                ScrollView {
+                    VStack(alignment: .trailing, spacing: 4) {
+                        Button { rail = false; connections = false } label: {
+                            Label("Recolher", systemImage: "sidebar.right").font(.caption)
+                        }
+                        .buttonStyle(AeliraButtonStyle(.quiet))
+                        ConnectionsList(studio: studio, host: host, id: doc.id)
+                    }
+                    .padding(12)
+                }
                     .frame(width: 220)
                     .glass(0)
             }
@@ -96,6 +107,17 @@ public struct NoteView<Host: StudioHost>: View {
             flush()
             commitTitle()
         }
+    }
+
+    private func full(_ doc: StudioDoc) -> Bool {
+        doc.meta.text("width").map { $0 == "full" } ?? fullByDefault
+    }
+
+    private func setWidth(_ value: String?) {
+        flush()
+        guard var doc = studio.doc(id) else { return }
+        doc.meta["width"] = value.map { .text($0) }
+        studio.save(doc)
     }
 
     private func load(_ doc: StudioDoc) {
@@ -159,6 +181,13 @@ public struct NoteView<Host: StudioHost>: View {
                     .accessibilityLabel("Conexões")
                 KMenu("Mais opções da nota") {
                     [KItem(raw ? "Ver formatado" : "Ver Markdown cru", id: "raw") { raw.toggle() },
+                     KItem("Largura total nesta nota", id: "width", checked: full(doc)) {
+                         setWidth(full(doc) ? "center" : "full")
+                     },
+                     KItem("Largura total em todas as notas", id: "widthAll", checked: fullByDefault) {
+                         fullByDefault.toggle()
+                         setWidth(nil)
+                     },
                      KItem("Inserir tabela de tarefas") { insert("/tabela") },
                      KItem("Inserir board de tarefas") { insert("/board") },
                      KItem("Versões anteriores") { flush(); history = true },

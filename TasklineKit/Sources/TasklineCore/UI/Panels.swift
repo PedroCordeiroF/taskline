@@ -147,26 +147,40 @@ struct ConnectionsList<Host: StudioHost>: View {
     @ObservedObject var studio: StudioModel
     @ObservedObject var host: Host
     let id: String
+    @AppStorage("note.links.in.folded") private var inFolded = false
+    @AppStorage("note.links.out.folded") private var outFolded = false
 
     var body: some View {
         let graph = StudioGraph(docs: studio.docs, projects: studio.projects, tasks: host.snapshot.tasks)
         let out = graph.edges.filter { $0.from == id }.compactMap { graph.node($0.to) }
         let back = graph.edges.filter { $0.to == id }.compactMap { graph.node($0.from) }
         VStack(alignment: .leading, spacing: 8) {
-            section("Alimenta esta nota", out)
-            section("Citam esta nota", back)
+            section("Alimenta esta nota", out, folded: $inFolded)
+            section("Citam esta nota", back, folded: $outFolded)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    @ViewBuilder private func section(_ title: String, _ nodes: [GraphNode]) -> some View {
-        Text(title).font(.caption.weight(.bold)).foregroundStyle(TLColor.muted)
-        if nodes.isEmpty { Text("Nada ainda").font(.caption).foregroundStyle(TLColor.faint) }
-        ForEach(nodes) { node in
-            Button { open(node) } label: {
-                Label(node.title, systemImage: node.kind.symbol).font(.callout).multilineTextAlignment(.leading)
+    @ViewBuilder private func section(_ title: String, _ nodes: [GraphNode], folded: Binding<Bool>) -> some View {
+        Button { folded.wrappedValue.toggle() } label: {
+            HStack(spacing: 4) {
+                Image(systemName: folded.wrappedValue ? "chevron.right" : "chevron.down").font(.caption2).frame(width: 10)
+                Text("\(title) (\(nodes.count))").font(.caption.weight(.bold))
+                Spacer(minLength: 0)
             }
-            .buttonStyle(.plain)
+            .foregroundStyle(TLColor.muted)
+            .frame(minHeight: 28)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        if !folded.wrappedValue {
+            if nodes.isEmpty { Text("Nada ainda").font(.caption).foregroundStyle(TLColor.faint) }
+            ForEach(nodes) { node in
+                Button { open(node) } label: {
+                    Label(node.title, systemImage: node.kind.symbol).font(.callout).multilineTextAlignment(.leading)
+                }
+                .buttonStyle(.plain)
+            }
         }
     }
 
@@ -375,9 +389,13 @@ struct TaskBoard<Host: StudioHost>: View {
                         Text("\(column.0) · \(column.1.count)").font(.caption.weight(.bold)).foregroundStyle(TLColor.muted)
                         ForEach(column.1) { task in
                             Button { host.showTask(task.id) } label: {
-                                Text(task.title).font(.callout).multilineTextAlignment(.leading)
-                                    .padding(10).frame(width: 170, alignment: .leading)
-                                    .background(TLColor.card2, in: RoundedRectangle(cornerRadius: 10))
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Text(task.title).font(.callout).multilineTextAlignment(.leading)
+                                    TaskMarks(task: task, today: host.today)
+                                }
+                                .padding(10).frame(width: 170, alignment: .leading)
+                                .projectSurface(TLColor.project(host.snapshot.project(task.projectID)?.color), radius: 10,
+                                                own: task.color)
                             }
                             .buttonStyle(.plain)
                         }
@@ -387,6 +405,23 @@ struct TaskBoard<Host: StudioHost>: View {
                     .glass()
                 }
             }
+        }
+    }
+}
+
+/// Selos das propriedades preenchidas: prioridade alta, prazo e bloqueio.
+struct TaskMarks: View {
+    let task: TaskItem
+    let today: Day
+
+    var body: some View {
+        HStack(spacing: 4) {
+            if task.priority == .high { Chip("Alta", color: TLColor.bad) }
+            if let due = task.dueDate, task.isOpen {
+                Chip(due < today ? "atrasada" : due == today ? "hoje" : due.value.suffix(5).split(separator: "-").reversed().joined(separator: "/"),
+                     symbol: "calendar", color: due <= today ? TLColor.warn : TLColor.muted)
+            }
+            if task.blocker != nil { Chip("Bloqueada", color: TLColor.bad) }
         }
     }
 }
@@ -401,7 +436,9 @@ struct TaskTable<Host: StudioHost>: View {
             ForEach(tasks) { task in
                 Button { host.showTask(task.id) } label: {
                     HStack {
+                        if let color = task.color { Circle().fill(TLColor.project(color)).frame(width: 9, height: 9) }
                         Text(task.title).font(.callout).frame(maxWidth: .infinity, alignment: .leading).lineLimit(2)
+                        TaskMarks(task: task, today: host.today)
                         Text(status(task.status)).font(.caption).foregroundStyle(TLColor.muted)
                     }
                     .padding(.vertical, 8)

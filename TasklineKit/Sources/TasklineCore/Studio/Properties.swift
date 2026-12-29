@@ -43,6 +43,15 @@ public enum PropertyNames {
          "title": "Título", "created": "Criada em", "updated": "Atualizada em", "rev": "Revisão",
          "review": "Rever em", "author": "Autor", "uses": "Usa"][key] ?? key
     }
+    /// As propriedades que toda nota de um tipo mostra, preenchidas ou não.
+    public static func schema(_ type: String) -> [String] {
+        switch type {
+        case "knowledge": return ["type", "project", "status", "tags", "scope", "review"]
+        case "skill": return ["type", "project", "status", "tags", "scope", "uses"]
+        case "diary": return ["type", "tags"]
+        default: return ["type", "project", "status", "tags"]
+        }
+    }
     public static let types = [("note", "Nota"), ("knowledge", "Conhecimento"), ("skill", "Skill"), ("diary", "Diário")]
     public static let statuses = ["Rascunho", "Em andamento", "Em revisão", "Concluído", "Arquivado"]
 

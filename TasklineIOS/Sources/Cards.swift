@@ -30,7 +30,7 @@ struct TaskCard: View {
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .foregroundStyle(TLColor.text)
-        .projectSurface(color, radius: TLMetrics.blockRadius)
+        .projectSurface(color, radius: TLMetrics.blockRadius, own: task.color)
         .contentShape(shape)
         .onTapGesture { model.inspected = task.id }
     }

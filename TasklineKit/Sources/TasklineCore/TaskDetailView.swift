@@ -78,7 +78,7 @@ public struct TaskDetailView<Accessory: View>: View {
     }
 
     private var project: Project? { projects.first { $0.id == draft.projectID } }
-    private var tint: Color { TLColor.project(project?.color) }
+    private var tint: Color { TLColor.project(draft.color ?? project?.color) }
 
     public var body: some View {
         VStack(spacing: 0) {
@@ -189,6 +189,21 @@ public struct TaskDetailView<Accessory: View>: View {
                 priorityChip("Baixa", .low)
                 priorityChip("Média", .medium)
                 priorityChip("Alta", .high)
+            }
+            label("Cor de destaque")
+            TLChipFlow {
+                chip("Sem cor", selected: draft.color == nil) { draft.color = nil }
+                ForEach(TLPalette.names, id: \.self) { name in
+                    Button { draft.color = name } label: {
+                        Circle().fill(TLColor.project(name)).frame(width: 26, height: 26)
+                            .overlay(Circle().strokeBorder(TLColor.text, lineWidth: draft.color == name ? 2 : 0))
+                            .frame(width: 32, height: 32)
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Cor " + name)
+                    .accessibilityAddTraits(draft.color == name ? .isSelected : [])
+                }
             }
         }
     }

@@ -25,7 +25,7 @@ struct TaskCard: View {
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .foregroundStyle(TLColor.text)
-        .projectSurface(color, radius: TLLayout.blockRadius)
+        .projectSurface(color, radius: TLLayout.blockRadius, own: task.color)
         .contentShape(Rectangle())
         .onTapGesture { model.inspected = task.id }
         .draggable("task:" + task.id.uuidString)

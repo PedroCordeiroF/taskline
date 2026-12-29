@@ -129,11 +129,17 @@ extension View {
     }
 
     /// Superfície neutra com a barra de 3 pt na cor do projeto (M17, I02).
-    public func projectSurface(_ color: Color, radius: CGFloat = TLShape.card, highlight: Bool = false) -> some View {
+    /// `own`: a cor escrita no `.md` da tarefa; pinta o cartão inteiro.
+    public func projectSurface(_ color: Color, radius: CGFloat = TLShape.card, highlight: Bool = false,
+                               own: String? = nil) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        let tint = own.map { TLColor.project($0) }
         return background(highlight ? TLColor.accentSoft : Color.clear)
+            .background((tint ?? Color.clear).opacity(0.24))
             .background(TLColor.card)
-            .overlay(alignment: .leading) { Rectangle().fill(color).frame(width: 3).allowsHitTesting(false) }
+            .overlay(alignment: .leading) {
+                Rectangle().fill(tint ?? color).frame(width: tint == nil ? 3 : 6).allowsHitTesting(false)
+            }
             .clipShape(shape)
             .overlay(shape.strokeBorder(highlight ? TLColor.accent : TLColor.line).allowsHitTesting(false))
     }

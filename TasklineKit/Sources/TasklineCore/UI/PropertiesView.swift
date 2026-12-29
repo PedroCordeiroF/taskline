@@ -39,14 +39,16 @@ struct PropertiesEditor: View {
     @State private var revealed: Set<String> = []
 
     private static let standard = ["type", "project", "status", "tags", "scope"]
+    private var schema: [String] { PropertyNames.schema(meta.text("type") ?? doc.kind.rawValue) }
 
     private var keys: [String] {
-        Self.standard + meta.keys.filter { !Self.standard.contains($0) && $0 != "title" }
+        schema + (Self.standard + meta.keys.filter { !Self.standard.contains($0) })
+            .filter { !schema.contains($0) && $0 != "title" }
     }
 
     private func isEmpty(_ key: String) -> Bool { key != "type" && meta.list(key).isEmpty }
 
-    private var filled: [String] { keys.filter { !isEmpty($0) || revealed.contains($0) } }
+    private var filled: [String] { keys.filter { schema.contains($0) || !isEmpty($0) || revealed.contains($0) } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -93,7 +95,8 @@ struct PropertiesEditor: View {
     }
 
     private func type(_ key: String) -> PropertyType {
-        if key == "tags" || key == "scope" { return .list }
+        if key == "tags" || key == "scope" || key == "uses" { return .list }
+        if key == "review" { return .date }
         return meta[key].map { PropertyType.infer(key: key, value: $0) } ?? .text
     }
 
@@ -123,17 +126,10 @@ struct PropertiesEditor: View {
                    items: PropertyNames.statuses.map { s in KItem(s, checked: s == status) { meta["status"] = .text(s) } }
                     + [KItem("Sem status", id: "__none", checked: status == nil) { meta["status"] = nil }])
         case "project":
-            HStack(spacing: 6) {
-                field(key, placeholder: "Vazio")
-                KMenu("Escolher projeto") {
-                    projects.map { p in KItem(p, checked: meta.text("project") == p) { meta["project"] = .text(p) } }
-                        + [KItem("Sem projeto", id: "__none", checked: meta.text("project") == nil) { meta["project"] = nil }]
-                } label: {
-                    Image(systemName: "chevron.down").font(.caption2).frame(width: 24, height: 24)
-                }
-                .fixedSize()
-                .opacity(hovering || Self.touch ? 1 : 0)
-            }
+            let current = meta.text("project")
+            choice(hovering: hovering, current: current ?? "Vazio", title: "Projeto",
+                   items: projects.map { p in KItem(p, checked: current == p) { meta["project"] = .text(p) } }
+                    + [KItem("Sem projeto", id: "__none", checked: current == nil) { meta["project"] = nil }])
         default:
             switch type(key) {
             case .list:
@@ -190,7 +186,7 @@ struct PropertiesEditor: View {
     }
 
     private var projects: [String] {
-        Array(Set(studio.docs.compactMap(\.project))).sorted()
+        Array(Set(studio.docs.compactMap(\.project) + studio.projects.map(\.name))).sorted()
     }
 
     private func suggestions(_ key: String) -> [String] {
@@ -271,7 +267,7 @@ struct PropertiesEditor: View {
                 Button("Cancelar") { newType = nil; newName = "" }.buttonStyle(.plain).font(.caption)
             } else {
                 KMenu("Adicionar propriedade") {
-                    keys.filter { isEmpty($0) && !revealed.contains($0) }.map { key in
+                    keys.filter { !schema.contains($0) && isEmpty($0) && !revealed.contains($0) }.map { key in
                         KItem(PropertyNames.label(key), id: key) { revealed.insert(key) }
                     } + PropertyType.allCases.map { kind in
                         KItem("Nova: " + kind.rawValue, id: "__" + kind.rawValue, symbol: kind.symbol) { newType = kind; focus = "__new" }
