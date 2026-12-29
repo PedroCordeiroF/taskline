@@ -2,7 +2,7 @@
 import SwiftUI
 
 public enum AeliraSection: String, CaseIterable, Identifiable, Sendable {
-    case home, agenda, studio, tasks, map
+    case home, agenda, studio, tasks, map, changes
     public var id: String { rawValue }
     public var title: String {
         switch self {
@@ -11,6 +11,7 @@ public enum AeliraSection: String, CaseIterable, Identifiable, Sendable {
         case .studio: return "Estúdio"
         case .tasks: return "Tarefas"
         case .map: return "Mapa Geral"
+        case .changes: return "Changes"
         }
     }
     public var symbol: String {
@@ -20,6 +21,7 @@ public enum AeliraSection: String, CaseIterable, Identifiable, Sendable {
         case .studio: return "folder"
         case .tasks: return "checklist"
         case .map: return "point.3.connected.trianglepath.dotted"
+        case .changes: return "plus.forwardslash.minus"
         }
     }
 }
@@ -55,7 +57,11 @@ public final class StudioModel: ObservableObject {
     @Published public private(set) var docs: [StudioDoc] = []
     @Published public private(set) var proposals: [Proposal] = []
     /// Documento aberto no Estúdio.
-    @Published public var openDoc: String?
+    @Published public var openDoc: String? {
+        didSet { if let openDoc { tabs.open(openDoc, after: oldValue) } }
+    }
+    /// Notas abertas em abas.
+    @Published public private(set) var tabs = NoteTabs()
     /// Pasta ou projeto aberto como coleção, quando não há documento aberto.
     @Published public var openFolder: String?
     @Published public var collectionLens: CollectionLens = .list
@@ -123,11 +129,13 @@ public final class StudioModel: ObservableObject {
         }
         openDoc = nil
         openFolder = nil
+        tabs = NoteTabs()
         reload()
     }
 
     public func reload() {
         docs = vault.docs()
+        tabs.prune(Set(docs.map(\.id)))
         folders = vault.directories()
         projectFolders = vault.projects()
         proposals = vault.proposals()
@@ -164,6 +172,27 @@ public final class StudioModel: ObservableObject {
         remember([id] + recents.filter { $0 != id })
     }
 
+    /// Gancho para `kuroe://open?note=…` (atalhos e, no futuro, App Intents).
+    public func open(link url: URL) {
+        guard let note = DeepLink.note(url), let found = doc(note) ?? doc(titled: note) else { return }
+        open(found.id)
+    }
+
+    // MARK: abas
+
+    public func closeTab(_ id: String) {
+        let next = tabs.close(id)
+        if openDoc == id { openDoc = next }
+    }
+
+    public func closeOtherTabs() {
+        if let openDoc { tabs.keep(only: openDoc) }
+    }
+
+    public func stepTab(_ step: Int) {
+        if let openDoc, let next = tabs.next(after: openDoc, by: step) { open(next) }
+    }
+
     private func remember(_ list: [String]) {
         recents = Array(list.prefix(8))
         UserDefaults.standard.set(recents, forKey: "aelira.recents")
@@ -190,6 +219,7 @@ public final class StudioModel: ObservableObject {
 
     private func moved(_ old: String, _ new: String) {
         guard old != new else { return }
+        tabs.rename(old, new)
         if openDoc == old { openDoc = new }
         if graphSelection == old { graphSelection = new }
         remember(recents.map { $0 == old ? new : $0 })

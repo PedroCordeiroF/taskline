@@ -6,12 +6,15 @@ import SwiftUI
 public final class GitHubSync: ObservableObject {
     public enum Status: Equatable {
         case off, saved, sending, offline, conflict
+        /// Há mudanças esperando o Commit & Push.
+        case waiting
         case failed(String)
 
         public var title: String {
             switch self {
             case .off: return "Só neste aparelho"
             case .saved: return "Salvo"
+            case .waiting: return "Por enviar"
             case .sending: return "Enviando"
             case .offline: return "Sem rede"
             case .conflict: return "Conflito"
@@ -23,6 +26,7 @@ public final class GitHubSync: ObservableObject {
             switch self {
             case .off: return "internaldrive"
             case .saved: return "checkmark.circle"
+            case .waiting: return "circle.dashed"
             case .sending: return "arrow.up.circle"
             case .offline: return "wifi.slash"
             case .conflict: return "exclamationmark.triangle"
@@ -31,6 +35,7 @@ public final class GitHubSync: ObservableObject {
         }
     }
 
+    private static let reviewKey = "github.review"
     private static let repoKey = "github.repo", rememberKey = "github.remember", referenceKey = "github.opReference"
 
     @Published public private(set) var status: Status = .off
@@ -52,6 +57,16 @@ public final class GitHubSync: ObservableObject {
         text += "Cole o token de novo; o preenchimento automático de senhas também serve."
         #endif
         return text
+    }
+
+    /// O que ainda não subiu, para a página Changes.
+    @Published public private(set) var pending: [FileChange] = []
+    /// Ligado: nada sobe sozinho, só pelo Commit & Push. Desligado (padrão): envio automático.
+    @Published public var reviewBeforeSending = UserDefaults.standard.bool(forKey: GitHubSync.reviewKey) {
+        didSet {
+            UserDefaults.standard.set(reviewBeforeSending, forKey: Self.reviewKey)
+            if !reviewBeforeSending { Task { await syncNow() } }
+        }
     }
 
     /// Chamado quando chegaram mudanças de outro aparelho.
@@ -98,6 +113,7 @@ public final class GitHubSync: ObservableObject {
 
     private func rebuild() {
         engine = nil
+        pending = []
         needsToken = false
         guard let root, let repo, let ref = RepoRef(repo) else {
             status = .off
@@ -209,21 +225,50 @@ public final class GitHubSync: ObservableObject {
         waiting?.cancel()
         waiting = Task {
             try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
-            guard !Task.isCancelled, await engine.pending() > 0 else { return }
+            guard !Task.isCancelled else { return }
+            await refreshPending()
+            guard !pending.isEmpty else { return }
             await syncNow()
         }
     }
 
+    public func refreshPending() async {
+        guard let engine else { return }
+        let found = await engine.changes()
+        guard engine === self.engine else { return }
+        pending = found
+        if status == .saved, reviewBeforeSending, !found.isEmpty { status = .waiting }
+        if status == .waiting, found.isEmpty { status = .saved }
+    }
+
+    /// A versão do arquivo que está no GitHub.
+    public func published(_ path: String) async -> Data? {
+        guard let engine else { return nil }
+        return try? await engine.published(path)
+    }
+
     public func syncNow() async {
-        guard let engine, Date() >= notBefore else { return }
+        _ = await run(message: nil)
+    }
+
+    /// Commit & Push com a mensagem da pessoa. `true` quando subiu.
+    public func commit(message: String) async -> Bool {
+        await run(message: message)
+    }
+
+    private func run(message: String?) async -> Bool {
+        guard let engine, Date() >= notBefore else { return false }
         firstChange = nil
-        if await engine.pending() > 0 { status = .sending }
+        let push = message != nil || !reviewBeforeSending
+        if push, await engine.pending() > 0 { status = .sending }
+        var done = false
         do {
-            let outcome = try await engine.sync()
-            guard engine === self.engine else { return }
+            let outcome = try await engine.sync(push: push, message: message)
+            guard engine === self.engine else { return false }
             conflicts += outcome.conflicts.filter { !conflicts.contains($0) }
             status = conflicts.isEmpty ? .saved : .conflict
             if outcome.pulled > 0 || !outcome.conflicts.isEmpty { onPulled?() }
+            done = true
         } catch GitHubError.offline {
             status = .offline
         } catch GitHubError.moved {
@@ -235,6 +280,8 @@ public final class GitHubSync: ObservableObject {
         } catch {
             status = .failed((error as? GitHubError)?.localizedDescription ?? "Não consegui gravar os arquivos.")
         }
+        await refreshPending()
+        return done
     }
 
     /// A pessoa viu o aviso de conflito.
