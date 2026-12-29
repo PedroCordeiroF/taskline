@@ -26,14 +26,17 @@ public struct HabitRing: View {
     private let color: Color
     private let ink: Color
     private let size: CGFloat
+    private let track: Color?
 
-    public init(progress: Double, done: Bool, skipped: Bool, color: Color, ink: Color = TLColor.text, size: CGFloat = 22) {
+    public init(progress: Double, done: Bool, skipped: Bool, color: Color, ink: Color = TLColor.text, size: CGFloat = 22,
+                track: Color? = nil) {
         self.progress = progress
         self.done = done
         self.skipped = skipped
         self.color = color
         self.ink = ink
         self.size = size
+        self.track = track
     }
 
     public var body: some View {
@@ -42,7 +45,7 @@ public struct HabitRing: View {
                 Circle().fill(color)
                 Image(systemName: "checkmark").font(.system(size: size * 0.45, weight: .heavy)).foregroundStyle(TLColor.ink)
             } else {
-                Circle().stroke(ink.opacity(0.25), lineWidth: 3)
+                Circle().stroke(track ?? ink.opacity(0.25), lineWidth: 3)
                 Circle().trim(from: 0, to: progress)
                     .stroke(color, style: StrokeStyle(lineWidth: 3, lineCap: .round))
                     .rotationEffect(.degrees(-90))
@@ -143,7 +146,8 @@ private struct HabitPill<Host: HabitHost & ObservableObject>: View {
         let short = data.shortText(habit, day)
         return HStack(spacing: 8) {
             HabitRing(progress: data.progress(habit, day), done: data.isDone(habit, day),
-                      skipped: data.isSkipped(habit, day), color: TLColor.project(habit.color), ink: ink)
+                      skipped: data.isSkipped(habit, day), color: TLColor.project(habit.color), ink: ink,
+                      size: 16, track: ink == TLColor.text ? TLColor.project(habit.color).opacity(0.45) : nil)
             Text(habit.name).font(.system(size: 13, weight: .bold)).lineLimit(1)
             if let event {
                 HabitSeal(time: host.habitTime(event.end))

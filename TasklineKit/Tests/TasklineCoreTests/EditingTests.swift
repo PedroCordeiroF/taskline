@@ -34,6 +34,14 @@ final class EditingTests: XCTestCase {
         XCTAssertEqual(NoteParts.join(NoteParts.split("")), "")
     }
 
+    func testCompleteTableIsDrawnInPlace() {
+        let body = "Antes\n| A | B |\n| --- | --- |\n| 1 | 2 |\nDepois"
+        let parts = NoteParts.split(body)
+        XCTAssertEqual(parts.filter(\.isMedia).map(\.line), [1])
+        XCTAssertEqual(NoteParts.join(parts), body)
+        XCTAssertEqual(NoteParts.split("| A |\n| --- |").filter(\.isMedia).count, 0)
+    }
+
     func testImageBlocks() {
         XCTAssertEqual(Markdown.blocks("![a](b.png \"t\")").first?.kind, .image(path: "b.png", alt: "a"))
         XCTAssertEqual(Markdown.blocks("![[d.excalidraw]]").first?.kind, .drawing(path: "d.excalidraw"))

@@ -192,19 +192,43 @@ public struct Card<Content: View>: View {
 /// SVG desenhado pelo WebKit, com scripts desligados.
 public struct SVGView {
     let svg: String
-    public init(svg: String) { self.svg = svg }
+    /// Cor do texto do tema; com ela o fundo fica transparente e a letra é a do app.
+    let ink: String?
+    public init(svg: String, ink: String? = nil) {
+        self.svg = svg
+        self.ink = ink
+    }
+
+    /// Desenho com preto escrito à mão continua em fundo branco, para não sumir.
+    private var themed: String? {
+        guard let ink, !svg.contains("#000"), !svg.contains("black"),
+              let tag = svg.range(of: "<svg"), let end = svg.range(of: ">", range: tag.upperBound..<svg.endIndex)
+        else { return nil }
+        var out = svg
+        out.insert(contentsOf: "<style>svg{fill:\(ink);font-family:-apple-system,system-ui,sans-serif}</style>",
+                   at: end.upperBound)
+        return out
+    }
 
     fileprivate func make() -> WKWebView {
         let config = WKWebViewConfiguration()
         config.defaultWebpagePreferences.allowsContentJavaScript = false
-        return WKWebView(frame: .zero, configuration: config)
+        let view = WKWebView(frame: .zero, configuration: config)
+        #if os(iOS)
+        view.isOpaque = false
+        view.backgroundColor = .clear
+        view.scrollView.backgroundColor = .clear
+        #else
+        view.setValue(false, forKey: "drawsBackground")
+        #endif
+        return view
     }
 
     fileprivate var html: String {
         // como imagem: nada dentro do SVG roda nem busca arquivo de fora
-        "<meta name='viewport' content='width=device-width'><body style='margin:0;background:#fff'>"
+        "<meta name='viewport' content='width=device-width'><body style='margin:0;background:\(themed == nil ? "#fff" : "transparent")'>"
             + "<img style='width:100%;height:100vh;object-fit:contain' src='data:image/svg+xml;base64,"
-            + Data(svg.utf8).base64EncodedString() + "'></body>"
+            + Data((themed ?? svg).utf8).base64EncodedString() + "'></body>"
     }
 }
 

@@ -126,7 +126,7 @@ struct PropertiesEditor: View {
                    items: PropertyNames.statuses.map { s in KItem(s, checked: s == status) { meta["status"] = .text(s) } }
                     + [KItem("Sem status", id: "__none", checked: status == nil) { meta["status"] = nil }])
         case "project":
-            let current = meta.text("project")
+            let current = meta.text("project") ?? doc.project
             choice(hovering: hovering, current: current ?? "Vazio", title: "Projeto",
                    items: projects.map { p in KItem(p, checked: current == p) { meta["project"] = .text(p) } }
                     + [KItem("Sem projeto", id: "__none", checked: current == nil) { meta["project"] = nil }])

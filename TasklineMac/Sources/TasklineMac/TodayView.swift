@@ -38,7 +38,7 @@ struct TodayView: View {
         let meetings = IntervalUnion.minutes(IntervalUnion.busy(agenda.filter { $0.kind == .meeting }, in: window))
         let blocks = IntervalUnion.minutes(IntervalUnion.busy(agenda.filter { $0.kind == .task }, in: window))
         let free = IntervalUnion.minutes(IntervalUnion.free(agenda, in: window))
-        let text = "\(doneToday) feitas · \(Format.hours(meetings)) compromissos · \(Format.hours(blocks)) em blocos · \(Format.hours(free)) livres"
+        let text = "\(doneToday) \(doneToday == 1 ? "feita" : "feitas") · \(Format.hours(meetings)) compromissos · \(Format.hours(blocks)) em blocos · \(Format.hours(free)) livres"
         guard let habits = model.habitData?.summary(today), habits.total > 0 else { return text }
         return text + " · hábitos \(habits.done) de \(habits.total)"
     }
@@ -136,7 +136,7 @@ struct TodayView: View {
             SectionTitle(text: next.map { "Agora · livre até " + Format.time($0) } ?? "Agora · livre")
             if let first = urgent.visible.first {
                 TaskCard(task: first)
-                Button("Começar agora") { model.startNow(first) }.buttonStyle(PillStyle(filled: true))
+                Button("Começar agora") { model.startNow(first) }.buttonStyle(AeliraButtonStyle(.primary))
             } else {
                 EmptyNote(text: "Nada urgente hoje.")
             }

@@ -38,7 +38,7 @@ public struct CollectionView<Host: StudioHost>: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 Text(title).screenTitle()
-                Text("\(docs.count) arquivo(s) · \(tasks.count) tarefa(s)").font(.callout).foregroundStyle(TLColor.muted)
+                Text("\(docs.count) \(docs.count == 1 ? "arquivo" : "arquivos") · \(tasks.count) \(tasks.count == 1 ? "tarefa" : "tarefas")").font(.callout).foregroundStyle(TLColor.muted)
                 PillSegments("Visão", selection: $studio.collectionLens, options: CollectionLens.allCases) { $0.rawValue }
                 content
             }

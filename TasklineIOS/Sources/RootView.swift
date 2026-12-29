@@ -20,10 +20,13 @@ struct RootView: View {
                 content
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .contentShape(Rectangle())
-                    .clipped()
+                    // corta em cima e dos lados; embaixo a lista passa por trás da barra
+                    .mask(Rectangle().ignoresSafeArea(edges: .bottom))
                     .onPreferenceChange(ScreenTitleOffset.self) { titleBottom = $0 }
-                // com o teclado aberto a barra sai, para sobrar espaço de escrita
-                if !typing { FloatingBar(studio: studio).zIndex(10) }
+                    // com o teclado aberto a barra sai, para sobrar espaço de escrita
+                    .safeAreaInset(edge: .bottom, spacing: 0) {
+                        if !typing { FloatingBar(studio: studio) }
+                    }
             }
             if studio.paletteOpen {
                 PaletteView(studio: studio, host: model)
@@ -249,7 +252,7 @@ private struct FloatingBar: View {
 
     @State private var creating = false
 
-    private var badge: Int { model.snapshot.pendingProposals.count + studio.proposals.count }
+    private var badge: Int { studio.attentionCount(model.snapshot) }
 
     /// Toque: menu de criar. Toque longo: captura rápida.
     private var createButton: some View {

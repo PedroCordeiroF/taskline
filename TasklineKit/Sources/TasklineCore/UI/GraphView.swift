@@ -154,7 +154,7 @@ struct GraphCanvas<Host: StudioHost>: View {
         if studio.proposals.contains(where: { $0.target == node.id }) { return TLColor.ai }
         if node.kind == .task, let task = host.snapshot.tasks.first(where: { StudioGraph.taskID($0.id) == node.id }) {
             if task.status == .done { return TLColor.ok }
-            if task.agentState == .awaitingOK { return TLColor.ai }
+            if task.agentState == .awaitingOK { return TLColor.warn }
             if task.blocker != nil { return TLColor.bad }
         }
         return StudioGraph.stale(studio.docs).contains { $0.doc.id == node.id } ? TLColor.warn : nil
@@ -164,13 +164,17 @@ struct GraphCanvas<Host: StudioHost>: View {
         let selected = studio.graphSelection == node.id
         let state = ring(node)
         let side: CGFloat = node.kind == .project ? 36 : 28
-        return Image(systemName: node.isPrivate ? "lock.fill" : node.kind.symbol)
+        let isTask = node.kind == .task
+        let done = isTask && host.snapshot.tasks.contains { StudioGraph.taskID($0.id) == node.id && $0.status == .done }
+        let outdated = StudioGraph.stale(studio.docs).contains { $0.doc.id == node.id }
+        return Image(systemName: node.isPrivate ? "lock.fill" : isTask ? (done ? "checkmark.circle.fill" : "circle") : node.kind.symbol)
             .font(.system(size: side * 0.42))
             .foregroundStyle(node.kind.color)
             .frame(width: side, height: side)
             .background(TLColor.card, in: Circle())
             .overlay(Circle().strokeBorder(selected ? TLColor.accent : state ?? TLColor.edge,
-                                           lineWidth: selected || state != nil ? 2 : 1))
+                                           style: StrokeStyle(lineWidth: selected || state != nil ? 2 : 1,
+                                                              dash: outdated && !selected ? [3, 2] : [])))
             .overlay(alignment: .topTrailing) {
                 if studio.pinned.contains(node.id) { Image(systemName: "pin.fill").font(.system(size: 9)).foregroundStyle(TLColor.accentText) }
             }
@@ -184,7 +188,7 @@ struct GraphCanvas<Host: StudioHost>: View {
             .foregroundStyle(TLColor.text)
             .opacity(dim ? 0.3 : 1)
             .contentShape(Circle())
-            .accessibilityLabel(node.title + (state == TLColor.warn ? ", usa versão antiga" : ""))
+            .accessibilityLabel(node.title + (outdated ? ", usa versão antiga" : ""))
             .accessibilityAddTraits(.isButton)
     }
 
@@ -353,10 +357,11 @@ public struct MapView<Host: StudioHost>: View {
 
     private var legend: some View {
         HStack(spacing: 12) {
-            ForEach([("Esperando você", TLColor.ai), ("Travado", TLColor.bad), ("Versão antiga", TLColor.warn),
+            ForEach([("Esperando você", TLColor.warn), ("Travado", TLColor.bad), ("Versão antiga", TLColor.warn),
                      ("Feito", TLColor.ok)], id: \.0) { name, color in
                 HStack(spacing: 4) {
-                    Circle().strokeBorder(color, lineWidth: 2).frame(width: 9, height: 9)
+                    Circle().strokeBorder(color, style: StrokeStyle(lineWidth: 2, dash: name == "Versão antiga" ? [3, 2] : []))
+                        .frame(width: 9, height: 9)
                     Text(name).lineLimit(1)
                 }
             }
@@ -399,7 +404,11 @@ public struct MapView<Host: StudioHost>: View {
                     Button("Enviar ao agente") { sending = true }.buttonStyle(AeliraButtonStyle(filled: true))
                 }
             } else {
+                #if os(macOS)
+                Text("Clique num item do mapa para ver o que o agente receberia.").foregroundStyle(TLColor.muted)
+                #else
                 Text("Toque num item do mapa para ver o que o agente receberia.").foregroundStyle(TLColor.muted)
+                #endif
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

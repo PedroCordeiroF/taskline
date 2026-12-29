@@ -524,7 +524,11 @@ public struct PaletteView<Host: StudioHost>: View {
                     Image(systemName: item.symbol).frame(width: 22).foregroundStyle(TLColor.accentText)
                     Text(item.title).lineLimit(1)
                     Spacer(minLength: 8)
+                    #if os(macOS)
                     Text(item.detail).font(.caption).foregroundStyle(TLColor.muted)
+                    #else
+                    if !item.detail.hasPrefix("⌘") { Text(item.detail).font(.caption).foregroundStyle(TLColor.muted) }
+                    #endif
                 }
                 .contentShape(Rectangle())
             }

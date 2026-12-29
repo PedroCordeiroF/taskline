@@ -128,6 +128,16 @@ public enum NoteParts {
                 media(close + 1)
                 continue
             }
+            // tabela completa (título, divisória e uma linha): vira grade no lugar
+            if !insideCode, t.hasPrefix("|") {
+                var end = i
+                while end < lines.count, lines[end].trimmingCharacters(in: .whitespaces).hasPrefix("|") { end += 1 }
+                if end - i >= 3, isDivider(lines[i + 1]),
+                   lines[end - 1].trimmingCharacters(in: .whitespaces).hasSuffix("|") {
+                    media(end)
+                    continue
+                }
+            }
             if !insideCode, isMediaLine(t) {
                 media(i + 1)
                 continue
@@ -144,6 +154,11 @@ public enum NoteParts {
 
     public static func join(_ parts: [Part]) -> String {
         parts.filter { !$0.isVirtual || !$0.text.isEmpty }.map(\.text).joined(separator: "\n")
+    }
+
+    static func isDivider(_ line: String) -> Bool {
+        let t = line.trimmingCharacters(in: .whitespaces)
+        return t.contains("-") && t.allSatisfy { "|-: ".contains($0) }
     }
 
     static func isMediaLine(_ t: String) -> Bool {
