@@ -212,21 +212,37 @@ public struct HomeView<Host: StudioHost>: View {
     // MARK: ações rápidas
 
     @ViewBuilder private var actions: some View {
-        if width >= 900 {
-            HStack(spacing: 6) {
-                search
-                map
-                diary
-                newTask
-                newNote
+        #if os(macOS)
+        // cada botão no seu tamanho: numa linha só, ou em duas quando a janela é estreita
+        ViewThatFits(in: .horizontal) {
+            oneRow
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 6) { newNote; newTask }
+                HStack(spacing: 6) { diary; map; search }
             }
-            .fixedSize()
+        }
+        .padding(.bottom, 4)
+        #else
+        if width >= 900 {
+            oneRow
         } else {
             VStack(spacing: 8) {
                 HStack(spacing: 8) { newNote; newTask }
                 HStack(spacing: 8) { diary; map; search }
             }
         }
+        #endif
+    }
+
+    private var oneRow: some View {
+        HStack(spacing: 6) {
+            search
+            map
+            diary
+            newTask
+            newNote
+        }
+        .fixedSize()
     }
 
     private var newNote: some View { action("Nova nota", "doc.text", .primary) { studio.newNote(today: host.today) } }
@@ -235,10 +251,18 @@ public struct HomeView<Host: StudioHost>: View {
     private var map: some View { action("Mapa Geral", "point.3.connected.trianglepath.dotted", .quiet) { studio.section = .map } }
     private var search: some View { action("Buscar", "magnifyingglass", .quiet) { studio.paletteOpen = true } }
 
+    private var stretched: Bool {
+        #if os(macOS)
+        return false
+        #else
+        return width < 900
+        #endif
+    }
+
     private func action(_ title: String, _ symbol: String, _ kind: KButtonKind = .secondary,
                         perform: @escaping () -> Void) -> some View {
         Button(action: perform) {
-            Label(title, systemImage: symbol).lineLimit(1).frame(maxWidth: width >= 900 ? nil : .infinity)
+            Label(title, systemImage: symbol).lineLimit(1).frame(maxWidth: stretched ? .infinity : nil)
         }
         .buttonStyle(AeliraButtonStyle(kind))
     }

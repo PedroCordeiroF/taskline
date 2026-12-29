@@ -130,8 +130,8 @@ struct RootView: View {
                 ZStack {
                     Color.black.opacity(0.4).onTapGesture { studio.settingsOpen = false }
                     SettingsView(studio: studio)
-                        .frame(width: max(min(640, geo.size.width - 48), 320),
-                               height: max(min(580, geo.size.height - 48), 320))
+                        .frame(width: max(min(780, geo.size.width - 48), 320),
+                               height: max(min(760, geo.size.height - 48), 320))
                         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(TLColor.edge))
                         .shadow(color: .black.opacity(0.3), radius: 24, y: 10)
