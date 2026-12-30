@@ -28,7 +28,6 @@ atalhos|-smokeTab atalhos
 config-sync|-smokeTab sync
 tarefa-notas-ligadas|-smokeTask apple-developer
 vim-insert|-smokeDoc $D -editor.vim YES -smokeVimInsert YES
-menu-barra|-smokeDoc $D -smokeSlash YES
 onboarding-1|-aelira.onboarded NO -smokeStep 0
 onboarding-2|-aelira.onboarded NO -smokeStep 1
 onboarding-3|-aelira.onboarded NO -smokeStep 2

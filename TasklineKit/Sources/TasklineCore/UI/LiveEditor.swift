@@ -652,7 +652,12 @@ extension LiveEditor: NSViewRepresentable {
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak view] in
                 guard let view else { return }
                 view.window?.makeFirstResponder(view)
-                view.insertText("\n/", replacementRange: NSRange(location: (view.string as NSString).length, length: 0))
+                let end = (view.string as NSString).length
+                if view.string.hasSuffix("\n/") {
+                    view.insertText("/", replacementRange: NSRange(location: end - 1, length: 1))
+                } else {
+                    view.insertText("\n/", replacementRange: NSRange(location: end, length: 0))
+                }
             }
         }
         slash.apply = { [weak view, coordinator = context.coordinator] command in
@@ -853,7 +858,7 @@ extension LiveEditor: UIViewRepresentable {
                 guard let view else { return }
                 view.becomeFirstResponder()
                 view.selectedRange = NSRange(location: (view.text as NSString).length, length: 0)
-                view.insertText("\n/")
+                if view.text.hasSuffix("\n/") { view.deleteBackward(); view.insertText("/") } else { view.insertText("\n/") }
             }
         }
         slash.apply = { [weak view, coordinator = context.coordinator] command in
