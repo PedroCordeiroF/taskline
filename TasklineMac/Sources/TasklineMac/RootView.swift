@@ -20,10 +20,9 @@ struct RootView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .safeAreaInset(edge: .top, spacing: 0) {
                     VStack(spacing: 0) {
-                        topBar
-                        if studio.section == .studio, studio.openDoc != nil, studio.tabs.ids.count >= 2 {
-                            NoteTabsBar(studio: studio)
-                        }
+                        // uma linha só: abas e ⌘K (também é onde se arrasta a janela)
+                        NoteTabsBar(studio: studio, activeTask: model.inspected,
+                                    showTask: { model.showTask($0) }, closeTask: { model.inspected = nil })
                         banner
                     }
                 }
@@ -56,6 +55,9 @@ struct RootView: View {
             MeetingDetailView(detail, join: { Open.web($0) }, copy: { Open.copy($0) },
                               maps: { Open.maps($0) }, close: { model.openedMeeting = nil })
         }
+        .onChange(of: model.inspected) { _, id in
+            if let id { studio.openTab(task: id) }
+        }
         .onChange(of: studio.settingsOpen) { _, open in
             // o texto que estava em edição deixa de receber as teclas
             if open { NSApp.keyWindow?.makeFirstResponder(nil) }
@@ -68,82 +70,18 @@ struct RootView: View {
         }
     }
 
-    /// Título da tela e a busca, no lugar da barra de título do sistema.
-    private var topBar: some View {
-        HStack {
-            breadcrumb
-            Spacer()
-            Button { studio.paletteOpen = true } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "magnifyingglass")
-                    Text("Buscar")
-                    Keycap(ShortcutMap(stored: shortcuts).combo(.palette).display)
-                }
-                .font(.system(size: 12, weight: .medium))
-                .padding(.leading, 10)
-                .padding(.trailing, 4)
-                .padding(.vertical, 3)
-                .background(TLColor.card, in: RoundedRectangle(cornerRadius: 9))
-                .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(TLColor.line))
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Buscar ou agir")
-        }
-        .foregroundStyle(TLColor.text)
-        .padding(.horizontal, 16)
-        .frame(height: 48)
-        .background(.bar)
-        .overlay(alignment: .bottom) { Rectangle().fill(TLColor.line).frame(height: 1) }
-    }
-
-    /// `Projetos / x / nota`: cada pasta do caminho abre a coleção dela (M13).
-    private var breadcrumb: some View {
-        HStack(spacing: 6) {
-            ForEach(crumbs, id: \.path) { crumb in
-                Button(crumb.title) { studio.show(folder: crumb.path) }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(TLColor.muted)
-                    .font(.system(size: 13, weight: .medium))
-                Text("/").font(.system(size: 13)).foregroundStyle(TLColor.faint).accessibilityHidden(true)
-            }
-            Text(screenTitle).font(.system(size: 13, weight: .bold))
-        }
-        .lineLimit(1)
-    }
-
-    private var crumbs: [(path: String, title: String)] {
-        guard studio.section == .studio,
-              let path = studio.openDoc.flatMap({ studio.doc($0)?.directory }) ?? studio.openFolder else { return [] }
-        var parts = path.split(separator: "/").map(String.init)
-        // numa coleção, a última parte já é o título
-        if studio.openDoc == nil { parts = Array(parts.dropLast()) }
-        return parts.indices.map { i in
-            let prefix = parts[...i].joined(separator: "/")
-            return (prefix, StudioFolder(rawValue: prefix)?.title ?? studio.folderTitle(prefix))
-        }
-    }
-
-    private var screenTitle: String {
-        if studio.section == .studio, let id = studio.openDoc {
-            return studio.docs.first { $0.id == id }?.title ?? AeliraSection.studio.title
-        }
-        if studio.section == .studio, let folder = studio.openFolder {
-            return StudioFolder(rawValue: folder)?.title ?? studio.folderTitle(folder)
-        }
-        return studio.section.title
-    }
-
     @ViewBuilder private var settingsOverlay: some View {
         if studio.settingsOpen {
             GeometryReader { geo in
                 ZStack {
                     Color.black.opacity(0.4).onTapGesture { studio.settingsOpen = false }
+                    // 760×690; em tela grande cresce até 880×720, em tela baixa a página rola
+                    let large = geo.size.width >= 1400
                     SettingsView(studio: studio)
-                        .frame(width: max(min(780, geo.size.width - 48), 320),
-                               height: max(min(760, geo.size.height - 48), 320))
-                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(TLColor.edge))
+                        .frame(width: max(min(large ? 880 : 760, geo.size.width - 48), 320),
+                               height: max(min(large ? 720 : 690, geo.size.height - 48), 320))
+                        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(TLColor.edge))
                         .shadow(color: .black.opacity(0.3), radius: 24, y: 10)
                 }
                 .frame(width: geo.size.width, height: geo.size.height)

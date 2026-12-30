@@ -9,7 +9,7 @@ struct SettingsView: View {
 
     var body: some View {
         SettingsShell(studio: studio, close: { studio.settingsOpen = false }) { page in
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 24) {
                 switch page {
                 case .aparencia:
                     AppearanceSettings(studio: studio, host: model)

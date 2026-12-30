@@ -179,10 +179,13 @@ public struct KItem: Identifiable {
     public var dot: Color?
     public var checked: Bool
     public var destructive: Bool
+    /// Quando a própria linha mostra a fonte que ela escolhe.
+    public var font: Font?
     public var action: () -> Void
 
     public init(_ title: String, id: String? = nil, symbol: String? = nil, dot: Color? = nil, checked: Bool = false,
-                destructive: Bool = false, action: @escaping () -> Void) {
+                destructive: Bool = false, font: Font? = nil, action: @escaping () -> Void) {
+        self.font = font
         self.id = id ?? title
         self.title = title
         self.symbol = symbol
@@ -281,7 +284,7 @@ struct KList: View {
             HStack(spacing: 8) {
                 if let dot = item.dot { Circle().fill(dot).frame(width: 9, height: 9) }
                 if let symbol = item.symbol { Image(systemName: symbol).frame(width: 18) }
-                Text(item.title).lineLimit(1).truncationMode(.middle)
+                Text(item.title).font(item.font).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 8)
                 if item.checked { Image(systemName: "checkmark").foregroundStyle(TLColor.accentText) }
             }

@@ -65,6 +65,7 @@ public enum KuroeFonts {
     /// A fonte escolhida no tamanho pedido; a do sistema quando não há escolha ou ela sumiu.
     static func font(_ id: String, size: CGFloat, weight: KuroeFont.Weight = .regular) -> KuroeFont {
         let system = KuroeFont.systemFont(ofSize: size, weight: weight)
+        if id == "newyork" { return serif(system) }
         guard id != "system", let choice = choices.first(where: { $0.id == id }) else { return system }
         let scaled = size * CGFloat(FontCatalog.scale(id))
         guard let regular = KuroeFont(name: choice.postScript, size: scaled) else { return system }
@@ -72,6 +73,15 @@ public enum KuroeFonts {
         let name = choice.postScript.replacingOccurrences(of: "-Regular", with: "-Bold")
         if name != choice.postScript, let bold = KuroeFont(name: name, size: scaled) { return bold }
         return bold(regular) ?? regular
+    }
+
+    private static func serif(_ font: KuroeFont) -> KuroeFont {
+        guard let descriptor = font.fontDescriptor.withDesign(.serif) else { return font }
+        #if os(macOS)
+        return NSFont(descriptor: descriptor, size: font.pointSize) ?? font
+        #else
+        return UIFont(descriptor: descriptor, size: font.pointSize)
+        #endif
     }
 
     /// Fonte fora do padrão `-Regular`/`-Bold`: pede o negrito da mesma família, se houver.

@@ -37,6 +37,9 @@ public struct CollectionView<Host: StudioHost>: View {
     public var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
+                #if os(macOS)
+                Breadcrumb(studio: studio, path: folder, includesLast: false)
+                #endif
                 Text(title).screenTitle()
                 Text("\(docs.count) \(docs.count == 1 ? "arquivo" : "arquivos") · \(tasks.count) \(tasks.count == 1 ? "tarefa" : "tarefas")").font(.callout).foregroundStyle(TLColor.muted)
                 PillSegments("Visão", selection: $studio.collectionLens, options: CollectionLens.allCases) { $0.rawValue }

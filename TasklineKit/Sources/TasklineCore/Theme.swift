@@ -7,6 +7,12 @@ public enum TLPalette {
         "blue": 0xA9CCFF, "lilac": 0xC9BBFF, "pink": 0xFFB2DF, "mint": 0xAEEAC6, "peach": 0xFFC4A3,
         "aqua": 0x9FE6E6, "coral": 0xFFAAA5, "lime": 0xD6E89A, "slate": 0xD3D6E4,
     ]
+
+    /// Nome da cor em português, para menus e acessibilidade.
+    public static func title(_ name: String) -> String {
+        ["blue": "Azul", "lilac": "Lilás", "pink": "Rosa", "mint": "Menta", "peach": "Pêssego",
+         "aqua": "Água", "coral": "Coral", "lime": "Lima", "slate": "Ardósia"][name] ?? "Sem cor"
+    }
 }
 
 #if canImport(SwiftUI)

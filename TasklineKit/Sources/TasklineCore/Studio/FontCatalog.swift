@@ -19,6 +19,7 @@ public enum FontCatalog {
 
     public static let builtIn: [Choice] = [
         Choice(id: "system", title: "Do sistema", detail: "San Francisco, a fonte da Apple", postScript: ""),
+        Choice(id: "newyork", title: "New York", detail: "A serifada da Apple", postScript: ""),
         Choice(id: "atkinson", title: "Atkinson Hyperlegible", detail: "Letras bem diferentes entre si",
                postScript: "AtkinsonHyperlegible-Regular"),
         Choice(id: "opendyslexic", title: "OpenDyslexic", detail: "Base mais pesada, ajuda na dislexia",

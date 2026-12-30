@@ -100,7 +100,7 @@ public struct NoteView<Host: StudioHost>: View {
         #if os(iOS)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
-                if studio.tabs.ids.count > 1 { NoteTabsMenu(studio: studio) }
+                if studio.tabs.ids.count > 1 { NoteTabsMenu(studio: studio, showTask: { host.showTask($0) }) }
             }
         }
         #else
@@ -191,6 +191,9 @@ public struct NoteView<Host: StudioHost>: View {
 
     private func header(_ doc: StudioDoc) -> some View {
         VStack(alignment: .leading, spacing: 10) {
+            #if os(macOS)
+            Breadcrumb(studio: studio, path: doc.directory, includesLast: true)
+            #endif
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 TextField("Título da nota", text: $title, axis: .vertical)
                     .textFieldStyle(.plain)

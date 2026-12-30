@@ -12,9 +12,9 @@ public enum SettingsPage: String, CaseIterable, Identifiable, Sendable {
     public var id: String { rawValue }
     public var title: String {
         switch self {
-        case .aparencia: return "Aparência & Temas"
+        case .aparencia: return "Aparência"
         case .sync: return "Sync / GitHub"
-        case .agentes: return "Agentes & Webhooks"
+        case .agentes: return "Agentes e Webhooks"
         case .calendarios: return "Calendário"
         case .atalhos: return "Atalhos"
         }
@@ -45,66 +45,96 @@ public struct SettingsShell<Page: View>: View {
     private var current: SettingsPage { SettingsPage(rawValue: studio.settingsTab) ?? .aparencia }
 
     public var body: some View {
+        frame
+            .foregroundStyle(TLColor.text)
+            #if os(macOS)
+            .background(TLColor.bg.opacity(0.82))
+            .background(.regularMaterial)
+            #else
+            .background(TLColor.bg)
+            #endif
+            .onDisappear { studio.applyLook() }
+    }
+
+    /// Sem faixa de cabeçalho: o título mora na coluna das abas e o fechar flutua.
+    @ViewBuilder private var frame: some View {
+        #if os(macOS)
+        HStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 4) {
+                title.padding(.horizontal, 10).padding(.bottom, 12)
+                ForEach(SettingsPage.allCases) { tab($0) }
+                Spacer(minLength: 8)
+                HStack(spacing: 8) {
+                    KuroeMark(size: 18)
+                    Text(versionLine).font(.caption).foregroundStyle(TLColor.muted)
+                }
+                .padding(.horizontal, 10)
+                .accessibilityElement(children: .combine)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 24)
+            .frame(width: 208)
+            Rectangle().fill(TLColor.line).frame(width: 1)
+            scroller
+        }
+        .overlay(alignment: .topTrailing) { closeButton.padding(16) }
+        #else
         VStack(spacing: 0) {
             HStack {
-                Text("Configurações").font(.title3.weight(.semibold))
+                title
                 Spacer()
-                Button(action: close) {
-                    Image(systemName: "xmark").font(.callout.weight(.bold)).foregroundStyle(TLColor.muted)
-                        .frame(width: 32, height: 32).overlay(Circle().strokeBorder(TLColor.line)).contentShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Fechar configurações")
-                // Esc desfaz a prévia primeiro; sem prévia, fecha
-                .keyboardShortcut(studio.lookBefore == nil ? KeyboardShortcut.cancelAction : nil)
+                closeButton
             }
             .padding(.horizontal, 18)
-            .padding(.vertical, 12)
-            line
-            #if os(macOS)
-            HStack(spacing: 0) {
-                VStack(alignment: .leading, spacing: 3) {
-                    ForEach(SettingsPage.allCases) { tab($0) }
-                    Spacer()
-                }
-                .padding(10)
-                .frame(width: 212)
-                Rectangle().fill(TLColor.line).frame(width: 1)
-                scroller
-            }
-            #else
+            .padding(.top, 22)
             ScrollViewReader { proxy in
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
                         ForEach(SettingsPage.allCases) { tab($0).id($0) }
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 12)
                 }
                 .onAppear { proxy.scrollTo(current) }
             }
-            line
             scroller
-            #endif
         }
-        .foregroundStyle(TLColor.text)
-        #if os(macOS)
-        .background(TLColor.bg.opacity(0.78))
-        .background(.regularMaterial)
-        #else
-        .background(TLColor.bg)
         #endif
-        .onDisappear { studio.applyLook() }
     }
 
-    private var line: some View { Rectangle().fill(TLColor.line).frame(height: 1) }
+    private var title: some View {
+        Text("Configurações")
+            .font(.system(.title, design: .serif, weight: .semibold))
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private var closeButton: some View {
+        Button(action: close) {
+            Image(systemName: "xmark").font(.callout.weight(.semibold))
+                .frame(width: closeSize, height: closeSize)
+                .background(TLColor.card, in: Circle())
+                .overlay(Circle().strokeBorder(TLColor.line))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Fechar configurações")
+        // Esc desfaz a prévia primeiro; sem prévia, fecha
+        .keyboardShortcut(studio.lookBefore == nil ? KeyboardShortcut.cancelAction : nil)
+    }
+
+    private var versionLine: String {
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+        return version.map { "Kuroe " + $0 } ?? "Kuroe"
+    }
 
     private var scroller: some View {
         ScrollView {
             page(current)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.vertical, 18)
-                .padding(.horizontal, sideMargin)
+                .padding(.vertical, pageMargin)
+                .padding(.horizontal, pageMargin)
                 // redesenha quando o tema muda, sem perder a rolagem
                 .id(studio.stamp)
         }
@@ -117,13 +147,20 @@ public struct SettingsShell<Page: View>: View {
     }
 
     #if os(macOS)
-    private var sideMargin: CGFloat { 28 }
+    private var pageMargin: CGFloat { 32 }
+    private var closeSize: CGFloat { 28 }
     #else
-    private var sideMargin: CGFloat { 18 }
+    private var pageMargin: CGFloat { 18 }
+    private var closeSize: CGFloat { 44 }
     #endif
 
     private func tab(_ item: SettingsPage) -> some View {
         let on = current == item
+        #if os(macOS)
+        let shape = AnyShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        #else
+        let shape = AnyShape(Capsule())
+        #endif
         return Button {
             studio.applyLook()
             studio.settingsTab = item.rawValue
@@ -136,14 +173,20 @@ public struct SettingsShell<Page: View>: View {
                 #endif
             }
             .padding(.horizontal, 10)
-            .frame(minHeight: 34)
-            .background(on ? TLColor.accentSoft : Color.clear, in: RoundedRectangle(cornerRadius: 9))
-            .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(on ? TLColor.edge : Color.clear))
-            .contentShape(Rectangle())
+            .frame(minHeight: tabHeight)
+            .background(on ? TLColor.accentSoft : Color.clear, in: shape)
+            .overlay(shape.stroke(on ? TLColor.edge : Color.clear, lineWidth: 1))
+            .contentShape(shape)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(on ? .isSelected : [])
     }
+
+    #if os(macOS)
+    private var tabHeight: CGFloat { 36 }
+    #else
+    private var tabHeight: CGFloat { 44 }
+    #endif
 }
 
 /// Grupo com título discreto e linhas separadas por fios finos.
@@ -157,7 +200,7 @@ public struct SettingGroup<Content: View>: View {
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             Text(title.uppercased()).font(.caption2.weight(.bold)).foregroundStyle(TLColor.muted)
                 .accessibilityAddTraits(.isHeader)
             VStack(alignment: .leading, spacing: 0) { content }
@@ -192,8 +235,9 @@ public struct SettingRow<Control: View>: View {
                 Spacer(minLength: 8)
                 control
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .frame(minHeight: 56)
             if divider { Rectangle().fill(TLColor.line).frame(height: 1).padding(.leading, 12) }
         }
     }
@@ -213,7 +257,7 @@ public struct AppearanceSettings<Host: StudioHost>: View {
     private var deck: ThemeDeck<Host> { ThemeDeck(studio: studio, host: host) }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: 24) {
             SettingGroup("Sistema") {
                 SettingRow("Seguir o sistema", divider: false) {
                     Toggle("Seguir o sistema", isOn: Binding(
@@ -267,24 +311,38 @@ private struct FontSettings: View {
 
     var body: some View {
         let choices = KuroeFonts.choices
+        let current = choices.first { $0.id == font } ?? choices[0]
         SettingGroup("Fonte das notas") {
-            ForEach(choices) { choice in
-                Button { font = choice.id } label: {
-                    SettingRow(choice.title, detail: choice.detail) {
-                        Text("Aa çã 01")
-                            .font(Font(KuroeFonts.font(choice.id, size: 15) as CTFont))
-                            .foregroundStyle(TLColor.muted)
-                        Image(systemName: font == choice.id ? "checkmark.circle.fill" : "circle")
-                            .foregroundStyle(font == choice.id ? TLColor.accentText : TLColor.faint)
+            sample(current.id)
+            Rectangle().fill(TLColor.line).frame(height: 1)
+            SettingRow("Fonte", detail: "Título e texto do editor") {
+                KMenu("Fonte das notas", items: {
+                    choices.map { choice in
+                        KItem(choice.title, id: choice.id, checked: choice.id == current.id,
+                              font: preview(choice.id, size: 14)) { font = choice.id }
                     }
-                    .contentShape(Rectangle())
+                }) {
+                    HStack(spacing: 8) {
+                        Text(current.title).font(.callout.weight(.semibold)).lineLimit(1)
+                        Spacer(minLength: 4)
+                        Image(systemName: "chevron.down").imageScale(.small).foregroundStyle(TLColor.muted)
+                    }
+                    .padding(.horizontal, 16)
+                    .frame(width: 190)
+                    .frame(minHeight: KMetrics.control)
+                    .background(TLColor.card2, in: Capsule())
+                    .overlay(Capsule().strokeBorder(TLColor.edge))
                 }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(font == choice.id ? .isSelected : [])
+                .fixedSize()
+                .accessibilityValue(current.title)
             }
-            SettingRow("Importar fonte", detail: "Arquivo .ttf ou .otf. Fica só neste aparelho.", divider: false) {
-                Button("Escolher arquivo") { importing = true }.buttonStyle(AeliraButtonStyle())
+            VStack(alignment: .leading, spacing: 6) {
+                Button { importing = true } label: { Label("Adicionar fonte…", systemImage: "plus") }
+                    .buttonStyle(AeliraButtonStyle())
+                Text(".ttf ou .otf, só neste aparelho.").font(.caption).foregroundStyle(TLColor.muted)
             }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.font]) { result in
             guard case .success(let url) = result else { return }
@@ -292,6 +350,26 @@ private struct FontSettings: View {
                 studio.message = "Este arquivo não é uma fonte .ttf ou .otf válida."
             }
         }
+    }
+
+    private func preview(_ id: String, size: CGFloat, weight: KuroeFont.Weight = .regular) -> Font {
+        Font(KuroeFonts.font(id, size: size, weight: weight) as CTFont)
+    }
+
+    /// Amostra grande: mostra o título, os acentos e os sinais das notas.
+    private func sample(_ id: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Aa").font(preview(id, size: 64, weight: .bold))
+            Text("Ideias boas merecem ser lidas.").font(preview(id, size: 20, weight: .bold))
+            Text("çã õé 0123456789 · [[ligação]] · - [ ] tarefa")
+                .font(preview(id, size: 14)).foregroundStyle(TLColor.muted)
+        }
+        .padding(.horizontal, 24)
+        .padding(.vertical, 20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(LinearGradient(colors: [TLColor.accentSoft, Color.clear], startPoint: .topLeading, endPoint: .bottomTrailing))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Amostra da fonte")
     }
 }
 

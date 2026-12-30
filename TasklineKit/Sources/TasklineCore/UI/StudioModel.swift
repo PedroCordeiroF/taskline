@@ -65,10 +65,17 @@ public final class StudioModel: ObservableObject {
     @Published public var openDoc: String? {
         didSet { if let openDoc { tabs.open(openDoc, after: oldValue) } }
     }
-    /// Notas abertas em abas.
-    @Published public private(set) var tabs = NoteTabs()
+    /// Notas, tarefas e projetos abertos em abas; ficam guardadas só neste aparelho.
+    @Published public private(set) var tabs = NoteTabs() {
+        didSet { if tabs != oldValue { keepTabs() } }
+    }
     /// Pasta ou projeto aberto como coleção, quando não há documento aberto.
-    @Published public var openFolder: String?
+    @Published public var openFolder: String? {
+        didSet {
+            guard let openFolder, project(folder: openFolder) != nil else { return }
+            tabs.open(TabTarget.folder(openFolder).id, after: openDoc ?? oldValue.map { TabTarget.folder($0).id })
+        }
+    }
     @Published public var collectionLens: CollectionLens = .list
     /// Abrir o ⌘K com o painel de temas na tela desfaz a prévia.
     @Published public var paletteOpen = false { didSet { if paletteOpen, themeHudOpen { closeThemeHud(apply: false) } } }
@@ -134,15 +141,16 @@ public final class StudioModel: ObservableObject {
         }
         openDoc = nil
         openFolder = nil
-        tabs = NoteTabs()
+        searchTasks = []
+        tabs = Self.storedTabs(demo: demo)
         reload()
     }
 
     public func reload() {
         docs = vault.docs()
-        tabs.prune(Set(docs.map(\.id)))
         folders = vault.directories()
         projectFolders = vault.projects()
+        pruneTabs()
         proposals = vault.proposals()
         taskRefs = vault.taskReferences()
         onFilesChanged?()
@@ -164,6 +172,11 @@ public final class StudioModel: ObservableObject {
         if refs != taskRefs { taskRefs = refs }
         mirror(snapshot.tasks)
         searchTasks = snapshot.tasks
+        let live = Set(snapshot.tasks.filter { $0.deletedAt == nil }.map(\.id))
+        tabs.prune { id in
+            if case .task(let task) = TabTarget(id) { return live.contains(task) }
+            return true
+        }
         indexForSearch()
     }
 
@@ -216,17 +229,81 @@ public final class StudioModel: ObservableObject {
 
     // MARK: abas
 
-    public func closeTab(_ id: String) {
+    private static func tabsKey(demo: Bool) -> String { demo ? "kuroe.tabs.demo" : "kuroe.tabs" }
+
+    private static func storedTabs(demo: Bool) -> NoteTabs {
+        UserDefaults.standard.data(forKey: tabsKey(demo: demo))
+            .flatMap { try? JSONDecoder().decode(NoteTabs.self, from: $0) } ?? NoteTabs()
+    }
+
+    private func keepTabs() {
+        let demo = vault.root == Self.root(demo: true)
+        if let data = try? JSONEncoder().encode(tabs) {
+            UserDefaults.standard.set(data, forKey: Self.tabsKey(demo: demo))
+        }
+    }
+
+    /// Tarefas só saem quando o app manda o retrato delas (`sync`).
+    private func pruneTabs() {
+        let existing = Set(docs.map(\.id))
+        tabs.prune { id in
+            switch TabTarget(id) {
+            case .note(let path): return existing.contains(path)
+            case .folder(let folder): return project(folder: folder) != nil
+            case .task: return true
+            }
+        }
+    }
+
+    /// Abre a aba de uma tarefa (quando o detalhe dela aparece).
+    public func openTab(task: UUID) {
+        tabs.open(TabTarget.task(task).id, after: currentTab(task: nil))
+    }
+
+    /// A aba que está na frente.
+    public func currentTab(task: UUID?) -> String? {
+        if let task { return TabTarget.task(task).id }
+        guard section == .studio else { return nil }
+        return openDoc ?? openFolder.map { TabTarget.folder($0).id }
+    }
+
+    public func tabTitle(_ id: String) -> String {
+        switch TabTarget(id) {
+        case .note(let path): return doc(path)?.title ?? path
+        case .folder(let folder): return folderTitle(folder)
+        case .task(let task): return searchTasks.first { $0.id == task }?.title ?? "Tarefa"
+        }
+    }
+
+    public func activate(_ id: String, showTask: (UUID) -> Void) {
+        switch TabTarget(id) {
+        case .note(let path): open(path)
+        case .folder(let folder): show(folder: folder)
+        case .task(let task): showTask(task)
+        }
+    }
+
+    /// Fecha a aba; se era a da frente, passa para a vizinha.
+    public func closeTab(_ id: String, showTask: (UUID) -> Void = { _ in }) {
+        let front = currentTab(task: nil) == id
         let next = tabs.close(id)
-        if openDoc == id { openDoc = next }
+        guard front else { return }
+        if openDoc == id { openDoc = nil } else { openFolder = nil }
+        if let next { activate(next, showTask: showTask) }
+    }
+
+    public func editTabs(_ change: (inout NoteTabs) -> Void) {
+        change(&tabs)
     }
 
     public func closeOtherTabs() {
-        if let openDoc { tabs.keep(only: openDoc) }
+        if let front = currentTab(task: nil) { tabs.keep(only: front) }
     }
 
-    public func stepTab(_ step: Int) {
-        if let openDoc, let next = tabs.next(after: openDoc, by: step) { open(next) }
+    public func stepTab(_ step: Int, showTask: (UUID) -> Void = { _ in }) {
+        if let front = currentTab(task: nil), let next = tabs.next(after: front, by: step) {
+            activate(next, showTask: showTask)
+        }
     }
 
     private func remember(_ list: [String]) {
