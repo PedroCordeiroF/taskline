@@ -1,0 +1,40 @@
+# nome|argumentos. Cada linha vira captura em claro e escuro. Só dados Demo.
+D=projects/kuroe/atualizacao-mac-e-iphone.md
+R=projects/kuroe/diagrama-de-release.md
+V=projects/kuroe/notas-de-versao.md
+# ONLY=03-autocomplete,10-imagens-vao-junto roda só essas cenas (vazio = todas)
+if [ -z "$ONLY" ]; then
+  ONLY=$(printf '%s\n' "$COMMIT_MSG" | sed -n 's/^ONLY=\([0-9a-z,-]*\)$/\1/p' | head -1)
+fi
+only_shots() {
+  if [ -z "$ONLY" ]; then cat; return; fi
+  awk -F'|' -v only=",$ONLY," 'index(only, "," $1 ",")'
+}
+common_shots() {
+cat <<L
+01-ajustes|-smokeTab aparencia
+02-abas|-smokeTabs $R,$V,$D -smokeGroup YES -smokeDoc $D
+03-autocomplete|-smokeDoc projects/kuroe/smoke-auto.md -smokeType D
+04-selecao|-smokeDoc $D -smokeSelect assinado
+05-virar-tarefa|-smokeDoc $D -smokeCursor passo
+06-propriedades|-smokeDoc $D -smokeProps YES
+07-projeto-favoritas|-smokeFolder projects/kuroe
+08-tabela|-smokeDoc projects/kuroe/smoke-tabela.md -smokeCell 1.2
+09-imagem-sumiu|-smokeDoc projects/kuroe/smoke-sumiu.md
+10-imagens-vao-junto|-smokeDoc human/smoke-privada.md -smokeSheet expose
+11-prints-para-tras|-smokeDoc $V -smokeBanner YES
+12-guardar-print|-smokeDoc $V -smokeSheet print
+13-selecao-multipla|-smokeDoc projects/kuroe/smoke-multi.md -smokeSelect Revisar -smokeSelectTo aprovado
+14-leitura|-smokeDoc projects/kuroe/smoke-leitura.md
+15-abas-recolhidas|-smokeTabs $R,$V,$D,projects/kuroe/smoke-leitura.md -smokeCollapse YES -smokeDoc projects/kuroe/smoke-leitura.md
+16-cor-da-tag|-smokeDoc $D -smokeProps YES -smokeColor release
+17-filtros|-smokeFolder projects/kuroe -smokeFilter release
+18-atalhos|-smokeTab atalhos
+L
+}
+iphone_shots() {
+cat <<L
+19-abas-folha|-smokeTabs $R,$V,$D -smokeGroup YES -smokeDoc $D -smokeTabsSheet YES
+20-abas-folha-recolhida|-smokeTabs $R,$V,$D,projects/kuroe/smoke-leitura.md -smokeCollapse YES -smokeDoc projects/kuroe/smoke-leitura.md -smokeTabsSheet YES
+L
+}

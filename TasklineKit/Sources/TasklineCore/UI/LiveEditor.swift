@@ -729,6 +729,7 @@ extension LiveEditor: NSViewRepresentable {
             view.map { coordinator.vimKey(event, in: $0) } ?? false
         }
         context.coordinator.restyle(view)
+        smokeEditor(view)
         slash.apply = { [weak view, coordinator = context.coordinator] command in
             if let view { coordinator.run(command, in: view) }
         }
@@ -1038,6 +1039,7 @@ extension LiveEditor: UIViewRepresentable {
         tap.delegate = context.coordinator
         view.addGestureRecognizer(tap)
         context.coordinator.restyle(view)
+        smokeEditor(view)
         slash.apply = { [weak view, coordinator = context.coordinator] command in
             if let view { coordinator.run(command, in: view) }
         }
@@ -1226,6 +1228,65 @@ extension LiveEditor: UIViewRepresentable {
             }
             return UIMenu(children: [UIMenu(title: "Marca-texto", children: marks)] + suggestedActions)
         }
+    }
+}
+#endif
+
+private func smokeRange(_ text: NSString, from word: String) -> NSRange {
+    var range = text.range(of: word)
+    if let end = SmokeHarness.string("smokeSelectTo"), text.range(of: end).location != NSNotFound {
+        range = NSUnionRange(range, text.range(of: end))
+    }
+    return range
+}
+
+#if os(macOS)
+@MainActor private func smokeEditor(_ view: NSTextView) {
+    guard SmokeHarness.active,
+          SmokeHarness.string("smokeSelect") != nil
+          || SmokeHarness.string("smokeCursor") != nil
+          || SmokeHarness.string("smokeType") != nil else { return }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak view] in
+        guard let view else { return }
+        let text = view.string as NSString
+        if let word = SmokeHarness.string("smokeSelect"), text.range(of: word).location != NSNotFound {
+            view.window?.makeFirstResponder(view)
+            view.setSelectedRange(smokeRange(text, from: word))
+        }
+        if let word = SmokeHarness.string("smokeCursor"), text.range(of: word).location != NSNotFound {
+            view.window?.makeFirstResponder(view)
+            view.setSelectedRange(NSRange(location: NSMaxRange(text.range(of: word)), length: 0))
+        }
+        if let typed = SmokeHarness.string("smokeType"), text.length > 0 {
+            view.window?.makeFirstResponder(view)
+            view.insertText("\n[[" + typed, replacementRange: NSRange(location: text.length, length: 0))
+        }
+        SmokeHarness.markReady(after: 0.7)
+    }
+}
+#else
+@MainActor private func smokeEditor(_ view: UITextView) {
+    guard SmokeHarness.active,
+          SmokeHarness.string("smokeSelect") != nil
+          || SmokeHarness.string("smokeCursor") != nil
+          || SmokeHarness.string("smokeType") != nil else { return }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak view] in
+        guard let view else { return }
+        let text = view.text as NSString
+        if let word = SmokeHarness.string("smokeSelect"), text.range(of: word).location != NSNotFound {
+            view.becomeFirstResponder()
+            view.selectedRange = smokeRange(text, from: word)
+        }
+        if let word = SmokeHarness.string("smokeCursor"), text.range(of: word).location != NSNotFound {
+            view.becomeFirstResponder()
+            view.selectedRange = NSRange(location: NSMaxRange(text.range(of: word)), length: 0)
+        }
+        if let typed = SmokeHarness.string("smokeType"), text.length > 0 {
+            view.becomeFirstResponder()
+            view.selectedRange = NSRange(location: text.length, length: 0)
+            view.insertText("\n[[" + typed)
+        }
+        SmokeHarness.markReady(after: 0.7)
     }
 }
 #endif

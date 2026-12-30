@@ -7,6 +7,12 @@ on:
   pull_request:
     paths-ignore: ["**/*.md", "supabase/**"]
   workflow_dispatch:
+    inputs:
+      runner:
+        description: "Runner (macos-15 padrão; macos-15-intel se a fila ARM encher)"
+        type: choice
+        options: [macos-15, macos-15-intel]
+        default: macos-15
 
 permissions:
   contents: read
@@ -18,8 +24,8 @@ concurrency:
 jobs:
   build:
     # Fallback se a fila ARM encher: macos-15-intel
-    runs-on: macos-15
-    timeout-minutes: 25
+    runs-on: ${{ inputs.runner || 'macos-15' }}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - name: Versões

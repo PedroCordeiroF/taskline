@@ -39,7 +39,7 @@ struct CaptureLayer: View {
 private struct CaptureCard: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var text = ""
+    @State private var text = SmokeHarness.string("smokeCaptureText") ?? ""
     @State private var ignored: Set<String> = []
     @State private var shake: CGFloat = 0
     @FocusState private var focused: Bool

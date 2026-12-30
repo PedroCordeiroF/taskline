@@ -390,6 +390,15 @@ private struct MergedTitlebar: NSViewRepresentable {
             window.styleMask.insert(.fullSizeContentView)
             window.isOpaque = !clear
             window.backgroundColor = clear ? .clear : .windowBackgroundColor
+            if SmokeHarness.bool("smokeWindow") {
+                for delay in [0.1, 0.5] {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                        guard let screen = NSScreen.screens.first else { return }
+                        window.setFrame(NSRect(x: 100, y: screen.frame.maxY - 900, width: 1240, height: 800), display: true)
+                        NSApp.activate(ignoringOtherApps: true)
+                    }
+                }
+            }
         }
     }
 

@@ -7,6 +7,12 @@ on:
   pull_request:
     paths-ignore: ["**/*.md", "supabase/**"]
   workflow_dispatch:
+    inputs:
+      runner:
+        description: "Runner (macos-15-intel evita fila ARM; macos-15 é mais rápido quando livre)"
+        type: choice
+        options: [macos-15-intel, macos-15]
+        default: macos-15-intel
 
 permissions:
   contents: read
@@ -17,23 +23,21 @@ concurrency:
 
 jobs:
   build:
-    # Intel: a fila ARM recusou o job em 30/12 (falta de capacidade). Voltar para macos-15 quando normalizar.
-    runs-on: macos-15-intel
-    timeout-minutes: 25
+    # Testes do TasklineKit rodam em paralelo no ubuntu-latest (kit-tests.yml) e na tag (release.yml).
+    # Intel por padrão enquanto a fila ARM recusa jobs; workflow_dispatch permite testar macos-15.
+    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - name: Versões
         run: swift --version
-      - name: Cache do TasklineKit
+      - name: Cache do TasklineMac
         uses: actions/cache@v4
         with:
-          path: TasklineKit/.build
-          key: macos-15-intel-tasklinekit-${{ hashFiles('TasklineKit/Package.swift', 'TasklineKit/Sources/**/*.swift', 'TasklineKit/Tests/**/*.swift') }}
+          path: TasklineMac/.build
+          key: ${{ inputs.runner || 'macos-15-intel' }}-tasklinemac-${{ hashFiles('TasklineMac/Package.swift', 'TasklineKit/Package.swift', 'TasklineMac/Sources/**/*.swift', 'TasklineKit/Sources/**/*.swift') }}
           restore-keys: |
-            macos-15-intel-tasklinekit-
-      - name: Testes do TasklineKit
-        shell: bash
-        run: swift test --package-path TasklineKit 2>&1 | tee build.log
+            ${{ inputs.runner || 'macos-15-intel' }}-tasklinemac-
       - name: Compilar e empacotar
         shell: bash
         run: bash ./scripts/make_app.sh 2>&1 | tee build.log

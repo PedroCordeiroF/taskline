@@ -10,7 +10,7 @@ struct CaptureView: View {
     var onHeight: ((CGFloat) -> Void)? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    @State private var text = ""
+    @State private var text = SmokeHarness.string("smokeCaptureText") ?? ""
     @State private var ignored: Set<String> = []
     @FocusState private var focused: Bool
 

@@ -67,6 +67,7 @@ public struct CollectionView<Host: StudioHost>: View {
     private func restore() {
         let saved = studio.prefs(folder)
         prefs = saved
+        if let tag = SmokeHarness.string("smokeFilter") { prefs.filters = [.tag: [tag]] }
         if let lens = saved.view.flatMap(CollectionLens.init(rawValue:)) { studio.collectionLens = lens }
     }
 

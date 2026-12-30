@@ -122,9 +122,21 @@ final class AppModel: ObservableObject, StudioHost {
             Task { @MainActor in self?.tick() }
         }
         Task {
-            await Notifications.requestPermission()
-            await setUpCalendar()
+            if !SmokeHarness.active {
+                await Notifications.requestPermission()
+                await setUpCalendar()
+            }
             refresh()
+            guard SmokeHarness.active else { return }
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            var deferred = false
+            if let ref = SmokeHarness.string("smokeTask") {
+                inspected = snapshot.tasks.first { $0.externalRef == ref }?.id
+                deferred = true
+            }
+            if SmokeHarness.bool("smokeThemes") { studio.openThemeHud("", host: self); deferred = true }
+            if SmokeHarness.bool("smokeCapture") { startNewTask(); deferred = true }
+            if deferred { SmokeHarness.markReady(after: 0.7) }
         }
     }
 
