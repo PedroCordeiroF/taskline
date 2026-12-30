@@ -51,6 +51,7 @@ public enum TaskFile {
         task.source = value("source") ?? "app"
         task.externalRef = value("external_ref")
         task.color = value("color")
+        task.assignee = value("assignee")
 
         let parts = split(body)
         task.description = parts.description
@@ -141,7 +142,8 @@ public enum TaskFile {
                 ("archived_at", date(t.archivedAt)), ("agent_name", yaml(t.agentName)),
                 ("agent_state", yaml(t.agentState?.rawValue)), ("location", yaml(t.location)),
                 ("meeting_url", yaml(t.meetingURL)), ("remind_at", date(t.remindAt)), ("source", yaml(t.source)),
-                ("external_ref", yaml(t.externalRef)), ("created_at", date(t.createdAt))]
+                ("external_ref", yaml(t.externalRef)), ("created_at", date(t.createdAt)),
+                ("assignee", yaml(t.assignee))]
     }
 
     static func render(_ t: TaskItem, checklist: [ChecklistItem], links: [TaskAttachment],

@@ -23,6 +23,13 @@ public struct Frontmatter: Equatable, Sendable {
         }
     }
 
+    /// Ordem das propriedades no arquivo. Chave fora de `order` fica onde estava, no fim.
+    public mutating func reorder(_ order: [String]) {
+        var seen = Set<String>()
+        let first = order.filter { values[$0] != nil && seen.insert($0).inserted }
+        keys = first + keys.filter { !seen.contains($0) }
+    }
+
     public func text(_ key: String) -> String? {
         switch values[key] {
         case .text(let value): return value.isEmpty ? nil : value

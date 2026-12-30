@@ -41,7 +41,8 @@ public enum PropertyNames {
     public static func label(_ key: String) -> String {
         ["type": "Tipo", "project": "Projeto", "status": "Status", "tags": "Tags", "scope": "Vale em",
          "title": "Título", "created": "Criada em", "updated": "Atualizada em", "rev": "Revisão",
-         "review": "Rever em", "author": "Autor", "uses": "Usa"][key] ?? key
+         "review": "Rever em", "author": "Autor", "uses": "Usa", "assignee": "Responsável",
+         "priority": "Prioridade", "favorite": "Favorita"][key] ?? key
     }
     /// As propriedades que toda nota de um tipo mostra, preenchidas ou não.
     public static func schema(_ type: String) -> [String] {
@@ -54,12 +55,22 @@ public enum PropertyNames {
     }
     /// Propriedades que a pessoa tirou desta nota; vale também para o que o tipo mostraria.
     public static let hiddenKey = "hidden"
-    /// O que a grade lista: o que o tipo pede, o padrão e o que a nota tem, menos o que foi tirado.
+    /// O que a lista mostra: primeiro o que o arquivo tem, na ordem dele; depois o que o tipo pede
+    /// e o padrão ainda vazios. Sem o que foi tirado.
     public static func visible(type: String, keys: [String], hidden: [String]) -> [String] {
-        let schema = schema(type)
-        let rest = (["type", "project", "status", "tags", "scope"] + keys)
         var seen = Set(hidden + ["title", hiddenKey]).subtracting(["type"])
-        return (schema + rest).filter { seen.insert($0).inserted }
+        let first = keys.contains("type") ? [] : ["type"]
+        let rest = schema(type) + ["type", "project", "status", "tags", "scope"]
+        return (first + keys + rest).filter { seen.insert($0).inserted }
+    }
+
+    /// Leva `key` para o lugar de `target`, empurrando para o lado de onde veio.
+    public static func moved(_ keys: [String], _ key: String, to target: String) -> [String] {
+        guard key != target, let from = keys.firstIndex(of: key), let to = keys.firstIndex(of: target) else { return keys }
+        var out = keys
+        out.remove(at: from)
+        out.insert(key, at: to)
+        return out
     }
     public static let types = [("note", "Nota"), ("knowledge", "Conhecimento"), ("skill", "Skill"), ("diary", "Diário")]
     public static let statuses = ["Rascunho", "Em andamento", "Em revisão", "Concluído", "Arquivado"]

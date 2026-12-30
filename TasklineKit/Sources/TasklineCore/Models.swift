@@ -130,9 +130,11 @@ public struct TaskItem: Identifiable, Codable, Hashable, Sendable {
     public var externalRef: String?
     /// Cor própria da tarefa (token da TLPalette). Preenchida, destaca o cartão.
     public var color: String?
+    /// Responsável: `eu`, um agente ou texto livre.
+    public var assignee: String?
 
     enum CodingKeys: String, CodingKey {
-        case id, title, description, status, priority, pinned, position, location, source, color
+        case id, title, description, status, priority, pinned, position, location, source, color, assignee
         case projectID = "project_id", parentID = "parent_id", dueDate = "due_date", dueTime = "due_time"
         case scheduledAt = "scheduled_at", durationMin = "duration_min"
         case recurInterval = "recur_interval", recurUnit = "recur_unit", meetingURL = "meeting_url"

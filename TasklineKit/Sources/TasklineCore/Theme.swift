@@ -87,6 +87,27 @@ public enum TLColor {
         }
     }
 
+    /// Fundo da tag: a cor nomeada misturada com a superfície do tema (42% no claro, 20% no escuro).
+    public static func tagFill(_ name: String?) -> Color {
+        guard let hex = TLPalette.hex[name ?? ""] else { return card2 }
+        let color = RGBA(hex << 8 | 0xFF)
+        func mixed(_ base: UInt32, _ amount: Double) -> RGBA {
+            var top = color
+            top.a = amount
+            return top.over(RGBA(base))
+        }
+        return tl(mixed(Appearance.theme.dark.s1, 0.20), mixed(Appearance.theme.light.s1, 0.42))
+    }
+
+    /// Ponto da tag: no claro leva 60% da cor do texto para manter o contraste.
+    public static func tagDot(_ name: String?) -> Color {
+        guard let hex = TLPalette.hex[name ?? ""] else { return faint }
+        var top = RGBA(hex << 8 | 0xFF)
+        top.a = 0.40
+        let light = top.over(RGBA(Appearance.theme.light.tx))
+        return tl(RGBA(hex << 8 | 0xFF), light)
+    }
+
     public static func swatch(_ rgba: UInt32) -> Color { tl(RGBA(rgba), RGBA(rgba)) }
 
     public static func project(_ name: String?) -> Color {

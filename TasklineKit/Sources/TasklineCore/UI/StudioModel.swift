@@ -80,6 +80,7 @@ public final class StudioModel: ObservableObject {
         }
     }
     @Published public var collectionLens: CollectionLens = .list
+    @Published public private(set) var colors = PropertyColors()
     /// Abrir o ⌘K com o painel de temas na tela desfaz a prévia.
     @Published public var paletteOpen = false { didSet { if paletteOpen, themeHudOpen { closeThemeHud(apply: false) } } }
     /// Fechar as Configurações (fora do Esc) guarda o que está na tela.
@@ -146,6 +147,7 @@ public final class StudioModel: ObservableObject {
         openFolder = nil
         searchTasks = []
         tabs = Self.storedTabs(demo: demo)
+        loadColors()
         reload()
     }
 
@@ -238,6 +240,42 @@ public final class StudioModel: ObservableObject {
     private static func storedTabs(demo: Bool) -> NoteTabs {
         UserDefaults.standard.data(forKey: tabsKey(demo: demo))
             .flatMap { try? JSONDecoder().decode(NoteTabs.self, from: $0) } ?? NoteTabs()
+    }
+
+    // MARK: cores, favoritas e preferências de projeto
+
+    private var isDemoVault: Bool { vault.root == Self.root(demo: true) }
+
+    func loadColors() {
+        let saved = UserDefaults.standard.dictionary(forKey: isDemoVault ? "kuroe.colors.demo" : "kuroe.colors")
+        // a Demo já vem com as tags coloridas; o que a pessoa escolher por cima vale mais
+        let seed = isDemoVault ? ["tag:release": "blue", "tag:mac": "coral", "tag:ci": "aqua", "tag:apple": "lilac",
+                                  "tag:decisões": "pink"] : [:]
+        colors = PropertyColors(seed.merging(saved as? [String: String] ?? [:]) { _, chosen in chosen })
+    }
+
+    public func setColor(_ color: String?, property: String, value: String) {
+        colors.set(color, property, value)
+        UserDefaults.standard.set(colors.values, forKey: isDemoVault ? "kuroe.colors.demo" : "kuroe.colors")
+    }
+
+    public func toggleFavorite(_ id: String) {
+        guard var changed = doc(id) else { return }
+        changed.meta["favorite"] = changed.isFavorite ? nil : .text("true")
+        save(changed)
+    }
+
+    private func prefsKey(_ folder: String) -> String {
+        (isDemoVault ? "kuroe.collection.demo." : "kuroe.collection.") + folder
+    }
+
+    public func prefs(_ folder: String) -> CollectionPrefs {
+        UserDefaults.standard.data(forKey: prefsKey(folder))
+            .flatMap { try? JSONDecoder().decode(CollectionPrefs.self, from: $0) } ?? CollectionPrefs()
+    }
+
+    public func setPrefs(_ prefs: CollectionPrefs, _ folder: String) {
+        if let data = try? JSONEncoder().encode(prefs) { UserDefaults.standard.set(data, forKey: prefsKey(folder)) }
     }
 
     private func keepTabs() {

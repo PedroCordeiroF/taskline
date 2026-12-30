@@ -334,7 +334,7 @@ final class LiveEditorTests: XCTestCase {
         XCTAssertEqual(MarkdownStyle.spans("a\n---\nb").map(\.kind), [.divider])
         XCTAssertEqual(MarkdownStyle.spans("```\n---\n```").map(\.kind), [.codeBlock, .codeBlock, .codeBlock])
         let keys = PropertyNames.visible(type: "note", keys: ["type", "artista", "hidden"], hidden: ["project"])
-        XCTAssertEqual(keys, ["type", "status", "tags", "scope", "artista"])
+        XCTAssertEqual(keys, ["type", "artista", "status", "tags", "scope"])
     }
 
     func testPrivateNotesNeverReachTheAgent() throws {

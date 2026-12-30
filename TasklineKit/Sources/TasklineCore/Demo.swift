@@ -51,6 +51,9 @@ public enum Demo {
         onboarding.agentState = .awaitingOK
         // uma tarefa com cor própria, para mostrar o destaque no cartão
         backlog.color = "lilac"
+        account.assignee = Assignee.me
+        onboarding.assignee = Assignee.me
+        build.assignee = "assistente"
         s.tasks = [backlog, terms, tickets, supplier, certificate, send, finished,
                    task("Retornar contato", sales, minutes: 15),
                    task("Ler um capítulo", study, due: 2),

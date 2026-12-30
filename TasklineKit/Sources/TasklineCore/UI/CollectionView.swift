@@ -11,6 +11,9 @@ public struct CollectionView<Host: StudioHost>: View {
     @ObservedObject private var host: Host
     private let folder: String
     private let trailing: CGFloat
+    @State private var prefs = CollectionPrefs()
+    @State private var filtering = false
+    @AppStorage("aelira.projectTasksAsList") private var asList = false
 
     public init(studio: StudioModel, host: Host, folder: String, trailing: CGFloat = 0) {
         self.studio = studio
@@ -42,7 +45,9 @@ public struct CollectionView<Host: StudioHost>: View {
                 #endif
                 Text(title).screenTitle()
                 Text("\(docs.count) \(docs.count == 1 ? "arquivo" : "arquivos") · \(tasks.count) \(tasks.count == 1 ? "tarefa" : "tarefas")").font(.callout).foregroundStyle(TLColor.muted)
-                PillSegments("Visão", selection: $studio.collectionLens, options: CollectionLens.allCases) { $0.rawValue }
+                FavoriteStrip(studio: studio, docs: docs.filter(\.isFavorite), color: project?.color)
+                controls
+                if prefs.count > 0 { filterChips }
                 content
                 linkedNotes
             }
@@ -52,6 +57,103 @@ public struct CollectionView<Host: StudioHost>: View {
             .frame(maxWidth: .infinity)
         }
         .foregroundStyle(TLColor.text)
+        .onAppear { restore() }
+        .onChange(of: folder) { _, _ in restore() }
+        .onChange(of: prefs) { _, value in studio.setPrefs(value, folder) }
+        .onChange(of: studio.collectionLens) { _, lens in prefs.view = lens.rawValue }
+    }
+
+    /// Cada projeto volta na visão em que foi deixado.
+    private func restore() {
+        let saved = studio.prefs(folder)
+        prefs = saved
+        if let lens = saved.view.flatMap(CollectionLens.init(rawValue:)) { studio.collectionLens = lens }
+    }
+
+    private var shownDocs: [StudioDoc] { docs.filter { prefs.matches(ItemFacts($0)) } }
+    private var shownTasks: [TaskItem] { tasks.filter { prefs.matches(ItemFacts($0)) } }
+    private var facts: [ItemFacts] { docs.map(ItemFacts.init) + tasks.map(ItemFacts.init) }
+
+    /// Uma linha: visões à esquerda; filtro, grupo e formato à direita.
+    private var controls: some View {
+        #if os(iOS)
+        HStack(spacing: 8) {
+            KMenu("Visão") {
+                CollectionLens.allCases.map { lens in
+                    KItem(lens.rawValue, checked: lens == studio.collectionLens) { studio.collectionLens = lens }
+                } + (studio.collectionLens == .board
+                     ? [KItem("Ver como board", id: "board", checked: !asList) { asList = false },
+                        KItem("Ver como lista", id: "lista", checked: asList) { asList = true }] : [])
+            } label: { ControlPill(text: studio.collectionLens.rawValue) }
+            Spacer(minLength: 0)
+            Button { filtering = true } label: {
+                ControlPill(text: prefs.count > 0 ? "Filtrar e agrupar · \(prefs.count)" : "Filtrar e agrupar",
+                            symbol: "line.3.horizontal.decrease", active: prefs.count > 0, chevron: false)
+            }
+            .buttonStyle(.plain)
+            .sheet(isPresented: $filtering) {
+                FilterPanel(prefs: $prefs, facts: facts, grouping: true)
+                    .padding(.top, 16)
+                    .presentationDetents([.medium, .large])
+                    .presentationDragIndicator(.visible)
+                    .presentationBackground(TLColor.card)
+            }
+        }
+        #else
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) { lensPicker; Spacer(minLength: 12); tools }
+            VStack(alignment: .leading, spacing: 8) { lensPicker; HStack(spacing: 8) { tools } }
+        }
+        #endif
+    }
+
+    private var lensPicker: some View {
+        PillSegments("Visão", selection: $studio.collectionLens, options: CollectionLens.allCases) { $0.rawValue }
+    }
+
+    @ViewBuilder private var tools: some View {
+        Button { filtering.toggle() } label: {
+            ControlPill(text: prefs.count > 0 ? "Filtrar · \(prefs.count)" : "Filtrar",
+                        symbol: "line.3.horizontal.decrease", active: prefs.count > 0, chevron: false)
+        }
+        .buttonStyle(.plain)
+        .popover(isPresented: $filtering) {
+            FilterPanel(prefs: $prefs, facts: facts).frame(width: 320, height: 380).background(TLColor.card)
+        }
+        KMenu("Agrupar") {
+            GroupField.allCases.map { field in
+                KItem(field.rawValue, checked: field == prefs.group) { prefs.group = field; prefs.collapsed = [] }
+            }
+        } label: {
+            ControlPill(text: prefs.group == .none ? "Agrupar" : prefs.group.rawValue, symbol: "rectangle.grid.1x2",
+                        active: prefs.group != .none)
+        }
+        .fixedSize()
+        if studio.collectionLens == .board {
+            KMenu("Formato") {
+                [KItem("Board", checked: !asList) { asList = false }, KItem("Lista", checked: asList) { asList = true }]
+            } label: { ControlPill(text: asList ? "Lista" : "Board") }
+            .fixedSize()
+        }
+    }
+
+    private var filterChips: some View {
+        TLChipFlow(spacing: 8) {
+            ForEach(FilterField.allCases, id: \.self) { field in
+                ForEach((prefs.filters[field] ?? []).sorted(), id: \.self) { value in
+                    Button { prefs.toggle(field, value) } label: {
+                        ControlPill(text: "\(field.rawValue): \(value)", symbol: "xmark", active: true, chevron: false)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Remover filtro \(field.rawValue): \(value)")
+                }
+            }
+            Button("Limpar") { prefs.filters = [:] }
+                .buttonStyle(.plain)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(TLColor.muted)
+                .padding(.vertical, 6)
+        }
     }
 
     private var linked: [StudioDoc] {
@@ -78,27 +180,50 @@ public struct CollectionView<Host: StudioHost>: View {
     @ViewBuilder private var content: some View {
         switch studio.collectionLens {
         case .list:
-            if docs.isEmpty {
-                empty("Nenhum arquivo aqui ainda.")
+            if shownDocs.isEmpty {
+                empty(docs.isEmpty ? "Nenhum arquivo aqui ainda." : "Nenhum arquivo passa no filtro.")
             } else {
-                VStack(spacing: 0) {
-                    ForEach(docs) { doc in
-                        Button { studio.open(doc.id) } label: { row(doc) }
-                            .buttonStyle(.plain)
-                        if doc.id != docs.last?.id { Divider() }
-                    }
-                }
-                .padding(.horizontal, 12)
-                .glass()
+                grouped(shownDocs, facts: ItemFacts.init) { list($0) }
             }
         case .table:
-            if docs.isEmpty { empty("Nenhum arquivo aqui ainda.") } else { DocTable(studio: studio, docs: docs) }
+            if shownDocs.isEmpty {
+                empty(docs.isEmpty ? "Nenhum arquivo aqui ainda." : "Nenhum arquivo passa no filtro.")
+            } else {
+                grouped(shownDocs, facts: ItemFacts.init) { DocTable(studio: studio, docs: $0) }
+            }
         case .board:
-            ProjectTasks(studio: studio, host: host, tasks: tasks, project: project, notes: docs)
+            ProjectTasks(studio: studio, host: host, tasks: shownTasks, project: project, notes: shownDocs,
+                         prefs: $prefs)
         case .graph:
             GraphCanvas(studio: studio, host: host, only: Set(docs.map(\.id) + tasks.map { StudioGraph.taskID($0.id) }))
                 .frame(height: 460)
                 .glass()
+        }
+    }
+
+    private func list(_ docs: [StudioDoc]) -> some View {
+        VStack(spacing: 0) {
+            ForEach(docs) { doc in
+                DocRow(studio: studio, doc: doc)
+                if doc.id != docs.last?.id { Divider() }
+            }
+        }
+        .padding(.horizontal, 12)
+        .glass()
+    }
+
+    @ViewBuilder private func grouped<Item, Content: View>(_ items: [Item], facts: @escaping (Item) -> ItemFacts,
+                                                          @ViewBuilder content: @escaping ([Item]) -> Content) -> some View {
+        if prefs.group == .none {
+            content(items)
+        } else {
+            ForEach(prefs.sections(items, facts: facts), id: \.title) { section in
+                let closed = prefs.collapsed.contains(section.title)
+                GroupHeader(title: section.title, count: section.items.count, collapsed: closed) {
+                    if closed { prefs.collapsed.remove(section.title) } else { prefs.collapsed.insert(section.title) }
+                }
+                if !closed { content(section.items) }
+            }
         }
     }
 
@@ -125,15 +250,12 @@ struct ProjectTasks<Host: StudioHost>: View {
     let tasks: [TaskItem]
     let project: Project?
     let notes: [StudioDoc]
+    @Binding var prefs: CollectionPrefs
     @AppStorage("aelira.projectTasksAsList") private var asList = false
     @State private var title = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                PillSegments("Formato", selection: $asList, options: [false, true]) { $0 ? "Lista" : "Board" }
-                Spacer(minLength: 0)
-            }
             if let project {
                 HStack(spacing: 8) {
                     TextField("Nova tarefa em \(project.name)", text: $title)
@@ -148,7 +270,16 @@ struct ProjectTasks<Host: StudioHost>: View {
                 }
             }
             if tasks.isEmpty {
-                Text("Nenhuma tarefa aqui ainda.").font(.callout).foregroundStyle(TLColor.muted).padding(.vertical, 12)
+                Text(prefs.count > 0 ? "Nenhuma tarefa passa no filtro." : "Nenhuma tarefa aqui ainda.")
+                    .font(.callout).foregroundStyle(TLColor.muted).padding(.vertical, 12)
+            } else if prefs.group != .none, prefs.group != .status || asList {
+                ForEach(prefs.sections(tasks, facts: ItemFacts.init), id: \.title) { section in
+                    let closed = prefs.collapsed.contains(section.title)
+                    GroupHeader(title: section.title, count: section.items.count, collapsed: closed) {
+                        if closed { prefs.collapsed.remove(section.title) } else { prefs.collapsed.insert(section.title) }
+                    }
+                    if !closed { TaskTable(host: host, tasks: section.items) }
+                }
             } else if asList {
                 TaskTable(host: host, tasks: tasks)
             } else {

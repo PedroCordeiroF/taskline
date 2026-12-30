@@ -22,6 +22,10 @@ public enum StudioDemo {
             ---
             type: note
             title: Atualização de versão no Mac e iPhone
+            project: Kuroe
+            assignee: eu
+            status: Em revisão
+            favorite: true
             tags: [release, mac]
             uses: [Deploy Swift e CI@2]
             review: \(today.adding(days: 7).value)
@@ -47,6 +51,8 @@ public enum StudioDemo {
             ---
             type: note
             title: Diagrama do release
+            favorite: true
+            status: Concluído
             tags: [release]
             ---
 
@@ -65,6 +71,7 @@ public enum StudioDemo {
             ---
             type: note
             title: Notas de versão 1.0
+            favorite: true
             tags: [release]
             ---
 

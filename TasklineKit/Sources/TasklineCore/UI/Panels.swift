@@ -435,6 +435,7 @@ struct TaskMarks: View {
 
     @ViewBuilder private var marks: some View {
             if task.priority == .high { Chip("Alta", color: TLColor.bad) }
+            if let who = task.assignee { Chip(Assignee.title(who), symbol: "person") }
             if let due = task.dueDate, task.isOpen {
                 Chip(due < today ? "atrasada" : due == today ? "hoje" : due.value.suffix(5).split(separator: "-").reversed().joined(separator: "/"),
                      symbol: "calendar", color: due <= today ? TLColor.warn : TLColor.muted)

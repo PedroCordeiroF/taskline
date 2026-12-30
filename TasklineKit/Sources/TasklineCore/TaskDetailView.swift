@@ -74,6 +74,7 @@ public struct TaskDetailView<Accessory: View>: View {
     @State private var draft = TaskItem(title: "")
     @State private var base = TaskItem(title: "")
     @State private var loaded = false
+    @State private var person = ""
     @State private var newItem = ""
     @State private var linkName = ""
     @State private var linkURL = ""
@@ -253,6 +254,19 @@ public struct TaskDetailView<Accessory: View>: View {
                 priorityChip("Média", .medium)
                 priorityChip("Alta", .high)
             }
+            label("Responsável")
+            TLChipFlow {
+                chip(Assignee.none, selected: draft.assignee == nil) { draft.assignee = nil }
+                chip("Eu", icon: "person", selected: draft.assignee == Assignee.me) { draft.assignee = Assignee.me }
+                ForEach(others, id: \.self) { name in
+                    chip(name, selected: draft.assignee == name) { draft.assignee = name }
+                }
+            }
+            field("Outro nome (agente ou pessoa)", text: $person)
+                .onSubmit {
+                    if let name = Assignee.stored(person) { draft.assignee = name }
+                    person = ""
+                }
             label("Cor de destaque")
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(44), spacing: 8), count: 5), alignment: .leading, spacing: 8) {
                 Button { draft.color = nil } label: {
@@ -277,6 +291,15 @@ public struct TaskDetailView<Accessory: View>: View {
                 }
             }
         }
+    }
+
+    /// O agente da tarefa e quem já está nela, além de "Eu".
+    private var others: [String] {
+        var out: [String] = []
+        for name in [draft.agentName, draft.assignee].compactMap({ $0 }) where name != Assignee.me && !out.contains(name) {
+            out.append(name)
+        }
+        return out
     }
 
     private var projectMenu: some View {

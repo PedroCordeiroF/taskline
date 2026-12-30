@@ -1,29 +1,80 @@
 #if canImport(SwiftUI)
 import SwiftUI
 
-/// Uma propriedade na grade: nome em cima, valor embaixo; controles só com o ponteiro em cima.
-private struct PropertyCell<Content: View>: View {
+/// Uma propriedade em linha: alça, nome e valor. A alça e o × só aparecem com o ponteiro ou o foco.
+private struct PropertyRow<Content: View>: View {
     let label: String
     let symbol: String
+    let draggable: String
+    let move: (Int) -> Void
+    let drop: (String) -> Void
     @ViewBuilder let content: (Bool) -> Content
-    @State var hovering = false
+    @State private var hovering = false
+    @State private var targeted = false
+    @FocusState private var handle: Bool
+
+    #if os(iOS)
+    private let height: CGFloat = 44
+    private let labelWidth: CGFloat = 120
+    #else
+    private let height: CGFloat = 32
+    private let labelWidth: CGFloat = 144
+    #endif
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        HStack(spacing: 0) {
+            #if os(macOS)
+            Image(systemName: "line.3.horizontal")
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(TLColor.faint)
+                .frame(width: 20, height: height)
+                .contentShape(Rectangle())
+                .opacity(hovering || handle ? 1 : 0)
+                .focusable()
+                .focused($handle)
+                .draggable(draggable)
+                .help("Arrastar ou ⌥↑↓ para reordenar")
+                .accessibilityLabel("Reordenar \(label)")
+                .accessibilityAction(named: "Mover para cima") { move(-1) }
+                .accessibilityAction(named: "Mover para baixo") { move(1) }
+            #endif
             Label(label, systemImage: symbol)
-                .font(.caption)
+                .font(.callout)
                 .foregroundStyle(TLColor.muted)
                 .lineLimit(1)
+                .frame(width: labelWidth, height: height, alignment: .leading)
+                .contentShape(Rectangle())
+                #if os(iOS)
+                .draggable(draggable)
+                .contextMenu {
+                    Button("Mover para cima", systemImage: "arrow.up") { move(-1) }
+                    Button("Mover para baixo", systemImage: "arrow.down") { move(1) }
+                }
+                #endif
             content(hovering)
-                .frame(maxWidth: .infinity, minHeight: 22, alignment: .leading)
+                .frame(maxWidth: .infinity, minHeight: height, alignment: .leading)
         }
-        .padding(.vertical, 6)
+        .background(hovering ? TLColor.card2.opacity(0.6) : Color.clear,
+                    in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(alignment: .top) {
+            if targeted { Capsule().fill(TLColor.accent).frame(height: 2) }
+        }
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
+        .dropDestination(for: String.self) { items, _ in
+            guard let key = items.first else { return false }
+            drop(key)
+            return true
+        } isTargeted: { targeted = $0 }
+        .onKeyPress(keys: [.upArrow, .downArrow]) { press in
+            guard press.modifiers.contains(.option) else { return .ignored }
+            move(press.key == .upArrow ? -1 : 1)
+            return .handled
+        }
     }
 }
 
-/// Propriedades da nota em grade, como no Obsidian. Tudo salva sozinho no cabeçalho do `.md`.
+/// Propriedades da nota em coluna única, na ordem do arquivo. Tudo salva sozinho no cabeçalho do `.md`.
 struct PropertiesEditor: View {
     @ObservedObject var studio: StudioModel
     let doc: StudioDoc
@@ -52,9 +103,7 @@ struct PropertiesEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 16, alignment: .topLeading),
-                                GridItem(.flexible(), spacing: 16, alignment: .topLeading)],
-                      alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 2) {
                 ForEach(filled, id: \.self) { key in row(key) }
             }
             Hairline()
@@ -81,6 +130,7 @@ struct PropertiesEditor: View {
     private func merge(_ value: Frontmatter) {
         var out = value
         for key in Set(meta.keys + loaded.keys) where meta[key] != loaded[key] { out[key] = meta[key] }
+        if meta.keys != loaded.keys { out.reorder(meta.keys) }
         meta = out
         loaded = value
     }
@@ -90,6 +140,7 @@ struct PropertiesEditor: View {
         flush()
         guard var changed = studio.doc(doc.id) else { return }
         for key in Set(meta.keys + loaded.keys) where meta[key] != loaded[key] { changed.meta[key] = meta[key] }
+        if meta.keys != loaded.keys { changed.meta.reorder(meta.keys) }
         loaded = meta
         studio.save(changed)
     }
@@ -101,8 +152,13 @@ struct PropertiesEditor: View {
     }
 
     private func row(_ key: String) -> some View {
-        PropertyCell(label: PropertyNames.label(key),
-                     symbol: key == "type" ? "square.grid.2x2" : key == "project" ? "folder" : key == "status" ? "circle.dashed" : type(key).symbol) { hovering in
+        PropertyRow(label: PropertyNames.label(key), symbol: symbol(key), draggable: key,
+                    move: { step in
+                        let shown = filled
+                        guard let at = shown.firstIndex(of: key), shown.indices.contains(at + step) else { return }
+                        reorder(key, to: shown[at + step])
+                    },
+                    drop: { reorder($0, to: key) }) { hovering in
             HStack(spacing: 4) {
                 value(key, hovering: hovering).frame(maxWidth: .infinity, alignment: .leading)
                 // no toque o × ficava colado no das etiquetas: lá, só pelo toque longo
@@ -126,6 +182,27 @@ struct PropertiesEditor: View {
         }
     }
 
+    private func symbol(_ key: String) -> String {
+        switch key {
+        case "type": return "square.grid.2x2"
+        case "project": return "folder"
+        case "status": return "circle.dashed"
+        case "assignee": return "person"
+        default: return type(key).symbol
+        }
+    }
+
+    /// A ordem vai para o arquivo; o que ainda estava vazio entra vazio para guardar o lugar.
+    private func reorder(_ key: String, to target: String) {
+        let next = PropertyNames.moved(filled, key, to: target)
+        guard next != filled else { return }
+        for name in next where meta[name] == nil {
+            meta[name] = name == "type" ? .text(doc.kind.rawValue)
+                : type(name) == .list ? .list([]) : .text("")
+        }
+        meta.reorder(next)
+    }
+
     private func drop(_ key: String) {
         let kind = meta.text("type") ?? doc.kind.rawValue
         meta[key] = nil
@@ -147,14 +224,39 @@ struct PropertiesEditor: View {
                    })
         case "status":
             let status = meta.text("status")
-            choice(hovering: hovering, current: status ?? "Vazio", title: "Status",
-                   items: PropertyNames.statuses.map { s in KItem(s, checked: s == status) { meta["status"] = .text(s) } }
-                    + [KItem("Sem status", id: "__none", checked: status == nil) { meta["status"] = nil }])
+            HStack(spacing: 6) {
+                if let status { ColorablePill(studio: studio, property: "status", value: status) }
+                KMenu("Status") {
+                    PropertyNames.statuses.map { s in KItem(s, checked: s == status) { meta["status"] = .text(s) } }
+                        + [KItem("Sem status", id: "__none", checked: status == nil) { meta["status"] = nil }]
+                } label: {
+                    HStack(spacing: 4) {
+                        if status == nil { Text("Vazio").font(.callout).foregroundStyle(TLColor.faint) }
+                        Image(systemName: "chevron.down").font(.caption2).foregroundStyle(TLColor.faint)
+                            .frame(minWidth: 20, minHeight: 24)
+                    }
+                }
+                .fixedSize()
+            }
+        case "assignee":
+            assignee
         case "project":
             let current = meta.text("project") ?? doc.project
-            choice(hovering: hovering, current: current ?? "Vazio", title: "Projeto",
-                   items: projects.map { p in KItem(p, checked: current == p) { meta["project"] = .text(p) } }
-                    + [KItem("Sem projeto", id: "__none", checked: current == nil) { meta["project"] = nil }])
+            KMenu("Projeto") {
+                projects.map { p in KItem(p, checked: current == p) { meta["project"] = .text(p) } }
+                    + [KItem("Sem projeto", id: "__none", checked: current == nil) { meta["project"] = nil }]
+            } label: {
+                HStack(spacing: 4) {
+                    if let current {
+                        TagPill(current, color: studio.projects.first { $0.name == current }?.color ?? "slate")
+                    } else {
+                        Text("Vazio").font(.callout).foregroundStyle(TLColor.faint)
+                    }
+                    Image(systemName: "chevron.down").font(.caption2).foregroundStyle(TLColor.faint)
+                        .opacity(hovering || Self.touch ? 1 : 0)
+                }
+            }
+            .fixedSize()
         default:
             switch type(key) {
             case .list:
@@ -179,6 +281,39 @@ struct PropertiesEditor: View {
             case .number, .text:
                 field(key, placeholder: "Vazio")
             }
+        }
+    }
+
+    private var assignee: some View {
+        let current = meta.text("assignee").map(Assignee.title)
+        let known = Array(Set(studio.docs.compactMap { $0.meta.text("assignee") }.map(Assignee.title)
+                                + ["Eu"])).sorted()
+        return HStack(spacing: 8) {
+            KMenu("Responsável") {
+                known.map { name in
+                    KItem(name, checked: current == name) { meta["assignee"] = Assignee.stored(name).map { .text($0) } }
+                } + [KItem(Assignee.none, id: "__none", checked: current == nil) { meta["assignee"] = nil }]
+            } label: {
+                HStack(spacing: 6) {
+                    Text(current ?? Assignee.none).font(.callout)
+                        .foregroundStyle(current == nil ? TLColor.faint : TLColor.text)
+                    Image(systemName: "chevron.down").font(.caption2).foregroundStyle(TLColor.faint)
+                }
+                .padding(.horizontal, 10)
+                .frame(minHeight: 24)
+                .overlay(Capsule().strokeBorder(TLColor.edge))
+            }
+            .fixedSize()
+            TextField("Outro nome…", text: Binding(get: { adding["assignee"] ?? "" }, set: { adding["assignee"] = $0 }))
+                .textFieldStyle(.plain)
+                .font(.caption)
+                .autocorrectionDisabled()
+                .focused($focus, equals: "assignee")
+                .onSubmit {
+                    if let name = Assignee.stored(adding["assignee"] ?? "") { meta["assignee"] = .text(name) }
+                    adding["assignee"] = ""
+                }
+                .accessibilityLabel("Outro responsável")
         }
     }
 
@@ -258,15 +393,8 @@ struct PropertiesEditor: View {
         VStack(alignment: .leading, spacing: 6) {
             TLChipFlow {
                     ForEach(meta.list(key), id: \.self) { item in
-                        HStack(spacing: 4) {
-                            Text(Self.label(item, key)).lineLimit(1).help(item)
-                            Button { remove(key, item) } label: { Image(systemName: "xmark").font(.system(size: 9, weight: .bold)) }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel("Remover \(Self.label(item, key))")
-                        }
-                        .font(.caption.weight(.semibold))
-                        .padding(.horizontal, 9).padding(.vertical, 4)
-                        .background(TLColor.accentSoft, in: Capsule())
+                        ColorablePill(studio: studio, property: key, value: item, label: Self.label(item, key),
+                                      remove: { remove(key, item) })
                     }
                     TextField("+ adicionar", text: Binding(get: { adding[key] ?? "" }, set: { adding[key] = $0 }))
                         .textFieldStyle(.plain)
@@ -302,7 +430,8 @@ struct PropertiesEditor: View {
                 Button("Cancelar") { newType = nil; newName = "" }.buttonStyle(.plain).font(.caption)
             } else {
                 KMenu("Adicionar propriedade") {
-                    (meta.list(PropertyNames.hiddenKey) + keys.filter { !schema.contains($0) && isEmpty($0) && !revealed.contains($0) }).map { key in
+                    Array(Set(meta.list(PropertyNames.hiddenKey) + keys.filter { !schema.contains($0) && isEmpty($0) && !revealed.contains($0) }
+                              + (keys.contains("assignee") ? [] : ["assignee"]))).sorted().map { key in
                         KItem(PropertyNames.label(key), id: key) { restore(key) }
                     } + PropertyType.allCases.map { kind in
                         KItem("Nova: " + kind.rawValue, id: "__" + kind.rawValue, symbol: kind.symbol) { newType = kind; focus = "__new" }
