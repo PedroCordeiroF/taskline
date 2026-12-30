@@ -2,14 +2,25 @@ name: Fumaca
 on:
   push:
     branches: [tmp/kuroe-v060-shots]
+  workflow_dispatch:
+    inputs:
+      only:
+        description: "Cenas (ex.: 03-autocomplete,10-imagens-vao-junto). Vazio = todas"
+        required: false
+env:
+  # só algumas cenas: input acima, ou uma linha ONLY=a,b na mensagem do commit
+  ONLY: ${{ github.event.inputs.only }}
+  COMMIT_MSG: ${{ github.event.head_commit.message }}
 permissions:
   contents: write
 concurrency:
-  group: smoke-kuroe
+  group: smoke-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   mac:
     if: false
+    # Intel: a fila ARM recusou jobs em 30/12; trocar para macos-15 quando normalizar
+    runs-on: macos-15-intel
     runs-on: macos-15-intel
     timeout-minutes: 45
     steps:
@@ -47,11 +58,12 @@ jobs:
           }
           for theme in Claro Escuro; do
             t=$(echo $theme | tr 'A-Z' 'a-z')
-            common_shots | while IFS='|' read -r name args; do
+            common_shots | only_shots | while IFS='|' read -r name args; do
               shot "$name-$t" $args -theme $theme < /dev/null
             done
           done
-          ls /tmp/shots | grep -q png || { echo "::error::nenhuma captura"; exit 1; }
+          # com filtro só de telas do iPhone, o Mac não tem o que capturar
+          [ -n "$ONLY" ] || ls /tmp/shots | grep -q png || { echo "::error::nenhuma captura"; exit 1; }
           echo "::notice title=mac::$(ls /tmp/shots | wc -l) capturas"
       - name: Publicar
         if: always()
@@ -62,11 +74,20 @@ jobs:
           test -f build.log || exit 0
           echo "::error title=Erros::$(grep -E 'error:' build.log | sed "s|$GITHUB_WORKSPACE/||" | sort -u | head -40 | awk '{printf "%s%%0A", $0}')"
   ios:
+    # Intel: a fila ARM recusou jobs em 30/12; trocar para macos-15 quando normalizar
     runs-on: macos-15-intel
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
-      - run: command -v xcodegen || brew install xcodegen
+      - name: XcodeGen
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            curl -fsSL https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip -o "$RUNNER_TEMP/xcodegen.zip"
+            unzip -q -o "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+            mkdir -p "$RUNNER_TEMP/xcodegen-prefix"
+            bash "$RUNNER_TEMP/xcodegen/install.sh" "$RUNNER_TEMP/xcodegen-prefix"
+            echo "$RUNNER_TEMP/xcodegen-prefix/bin" >> "$GITHUB_PATH"
+          fi
       - run: cd TasklineIOS && xcodegen generate
       - shell: bash
         run: xcodebuild -project TasklineIOS/TasklineIOS.xcodeproj -scheme TasklineIOS -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build -quiet 2>&1 | tee build.log
@@ -80,7 +101,6 @@ jobs:
           done
           xcrun simctl status_bar booted override --time 9:41 --batteryState charged --batteryLevel 100
           xcrun simctl install booted build/Build/Products/Debug-iphonesimulator/TasklineIOS.app
-          sleep 30
       - name: Capturas iPhone
         run: |
           . .github/smoke/list.sh
@@ -98,7 +118,7 @@ jobs:
           for theme in Claro Escuro; do
             t=$(echo $theme | tr 'A-Z' 'a-z')
             xcrun simctl ui booted appearance $([ $theme = Claro ] && echo light || echo dark)
-            { common_shots; iphone_shots; } | while IFS='|' read -r name args; do
+            { common_shots; iphone_shots; } | only_shots | while IFS='|' read -r name args; do
               shot "$name-$t" $args -theme $theme < /dev/null
             done
           done

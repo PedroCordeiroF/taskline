@@ -2,6 +2,14 @@
 D=projects/kuroe/atualizacao-mac-e-iphone.md
 R=projects/kuroe/diagrama-de-release.md
 V=projects/kuroe/notas-de-versao.md
+# ONLY=03-autocomplete,10-imagens-vao-junto roda só essas cenas (vazio = todas)
+if [ -z "$ONLY" ]; then
+  ONLY=$(printf '%s\n' "$COMMIT_MSG" | sed -n 's/^ONLY=\([0-9a-z,-]*\)$/\1/p' | head -1)
+fi
+only_shots() {
+  if [ -z "$ONLY" ]; then cat; return; fi
+  awk -F'|' -v only=",$ONLY," 'index(only, "," $1 ",")'
+}
 common_shots() {
 cat <<L
 01-ajustes|-smokeTab aparencia
