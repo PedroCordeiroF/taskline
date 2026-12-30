@@ -46,13 +46,9 @@ jobs:
           }
           for theme in Claro Escuro; do
             t=$(echo $theme | tr 'A-Z' 'a-z')
-            { common_shots; echo "inicio-barra-recolhida|-sidebarCollapsed YES"; } | while IFS='|' read -r name args; do
+            common_shots | while IFS='|' read -r name args; do
               shot "$name-$t" $args -theme $theme < /dev/null
             done
-          done
-          for theme in Claro Escuro; do
-            t=$(echo $theme | tr 'A-Z' 'a-z')
-            shot "menu-barra-$t" -smokeDoc projects/kuroe/atualizacao-mac-e-iphone.md -smokeSlash YES -theme $theme
           done
           ls /tmp/shots | grep -q png || { echo "::error::nenhuma captura"; exit 1; }
           echo "::notice title=mac::$(ls /tmp/shots | wc -l) capturas"
@@ -102,11 +98,6 @@ jobs:
             common_shots | while IFS='|' read -r name args; do
               shot "$name-$t" $args -theme $theme < /dev/null
             done
-          done
-          for theme in Claro Escuro; do
-            t=$(echo $theme | tr 'A-Z' 'a-z')
-            xcrun simctl ui booted appearance $([ $theme = Claro ] && echo light || echo dark)
-            shot "menu-barra-$t" -smokeDoc projects/kuroe/atualizacao-mac-e-iphone.md -smokeSlash YES -theme $theme
           done
           echo "::notice title=ios::$(ls /tmp/shots | wc -l) capturas"
       - name: Publicar
