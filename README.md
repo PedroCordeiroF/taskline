@@ -4,10 +4,17 @@ Tarefas, agenda e notas num só lugar (antes chamado taskline), em SwiftUI nativ
 
 Início (o dia e o que pede atenção), Agenda (Hoje, Semana, Mês, Hábitos), Tarefas, Estúdio de notas em `.md`, Mapa Geral, busca `⌘K`, 16 temas, captura rápida em português e leitura do Calendário. `⌘⇧L` alterna Claro e Escuro. Os arquivos `.md` são a fonte de verdade e podem ser sincronizados com um repositório seu no GitHub. Agentes e webhooks ainda são simulados.
 
+## Notas
+
+- **Changes:** mostra o que mudou antes de enviar ao GitHub, com resumo sugerido em português. O que é `human/` ou `visibility: private` aparece marcado como **Privado**.
+- **Ligar nota:** liga uma nota a uma tarefa pelos detalhes da tarefa.
+- **Editor:** abas, imagens coladas na nota e fontes à escolha (inclusive OpenDyslexic ou uma fonte sua importada).
+- **Modo Vim:** opcional, nas Configurações. Vai sair do iPhone em uma próxima versão e continuar no Mac.
+
 ## Instalar no Mac (Apple Silicon)
 
-1. No GitHub, abra **Releases** e baixe o `taskline-macos.zip` mais recente. Antes da primeira Release, use o artifact **taskline-macos** em **Actions > macOS**.
-2. Descompacte e arraste `Kuroe.app` para **Aplicativos**. Quem tinha o `taskline.app` pode apagá-lo depois; os dados continuam.
+1. No GitHub, abra **Releases** e baixe o `taskline-macos.dmg` (ou o `.zip`) mais recente.
+2. Abra o `.dmg` (ou descompacte o `.zip`) e arraste `Kuroe.app` para **Aplicativos**. Quem tinha o `taskline.app` pode apagá-lo depois; os dados continuam.
 3. O app tem assinatura *ad-hoc* (sem conta paga da Apple), então o macOS bloqueia a primeira abertura. Libere em **Ajustes do Sistema > Privacidade e Segurança > Abrir Mesmo Assim**, ou rode:
 
    ```sh
@@ -32,10 +39,10 @@ A atualização baixa o pacote da Release, confere o SHA-256, a assinatura e o i
 2. Crie e envie a etiqueta:
 
    ```sh
-   git tag v0.2.0 && git push origin v0.2.0
+   git tag -a vX.Y.Z -m "Kuroe vX.Y.Z" && git push origin vX.Y.Z
    ```
 
-O workflow **Release** roda os testes, compila o app do Mac e publica `taskline-macos.zip` e `SHA256SUMS.txt`. As primeiras linhas do texto da Release aparecem no app como novidades; edite a Release no GitHub para escrevê-las em português. Rodar o workflow manualmente (**Run workflow**) só testa a compilação, sem publicar.
+O workflow **Release** roda os testes, compila o app do Mac e publica `taskline-macos.dmg`, `taskline-macos.zip` e `SHA256SUMS.txt`. As primeiras linhas do texto da Release aparecem no app como novidades; edite a Release no GitHub para escrevê-las em português. Rodar o workflow manualmente (**Run workflow**) só testa a compilação, sem publicar.
 
 ## iOS (Fase 2)
 
@@ -79,6 +86,8 @@ O token só vai para as Chaves (Keychain) se você marcar essa opção. Em **Só
 
 O app junta as alterações, envia em lote (sem `force`) e, quando o mesmo arquivo muda nos dois lados, avisa o conflito em vez de sobrescrever. O selo mostra `Salvo`, `Enviando`, `Sem rede` ou `Conflito`.
 
+Em **Revisar antes de enviar**, o envio passa a acontecer só pelo **Changes**. Arquivos que parecem ter uma chave ou senha em formato conhecido ficam **Para revisar** e não sobem sozinhos. Essa checagem não reconhece uma senha comum escrita no texto.
+
 Cada tarefa é um arquivo `tasks/<id>.md` com as propriedades no cabeçalho.
 
 ## Desenvolver
@@ -86,7 +95,7 @@ Cada tarefa é um arquivo `tasks/<id>.md` com as propriedades no cabeçalho.
 ```sh
 swift test --package-path TasklineKit     # núcleo (também roda no Linux)
 swift run --package-path TasklineMac      # app, sem notificações fora do .app
-./scripts/make_app.sh                     # gera dist/taskline-macos.zip
+./scripts/make_app.sh                     # gera dist/taskline-macos.zip e .dmg
 (cd supabase/tests && npm ci && npm test) # SQL antigo, mantido no repositório; o app não usa mais
 ```
 
