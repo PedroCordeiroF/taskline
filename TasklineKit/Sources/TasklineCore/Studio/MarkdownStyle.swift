@@ -3,7 +3,7 @@ import Foundation
 /// Onde o editor ao vivo pinta cada coisa. Posições em UTF-16, como o NSTextView e o UITextView usam.
 public enum MarkdownStyle {
     public enum Kind: Equatable, Sendable {
-        case heading(Int), bold, italic, code, quote, link(String), highlight(Highlight)
+        case heading(Int), bold, italic, strike, code, quote, link(String), highlight(Highlight)
         /// Caixa `[ ]` ou `[x]`; tocar nela marca e desmarca.
         case checkbox(Bool)
         /// Sinais do Markdown (`#`, `**`, `[[`): somem fora da linha do cursor.
@@ -27,6 +27,7 @@ public enum MarkdownStyle {
         (#"`([^`\n]+)`"#, 2),
         (#"\[\[([^\[\]\n]+)\]\]"#, 3),
         (#"==(?:\{([a-z])\})?(?=\S)(.+?)(?<=\S)=="#, 4),
+        (#"~~(?=\S)(.+?)(?<=\S)~~"#, 5),
     ].map { (try! NSRegularExpression(pattern: $0.0), $0.1) }
 
     public static func spans(_ text: String) -> [Span] {
@@ -74,6 +75,7 @@ public enum MarkdownStyle {
                     case 1: add(content.location, content.length, .italic)
                     case 2: add(content.location, content.length, .code)
                     case 3: add(content.location, content.length, .link((line as NSString).substring(with: content)))
+                    case 5: add(content.location, content.length, .strike)
                     default:
                         let letter = match.range(at: 1)
                         let kind = letter.location == NSNotFound ? nil : Highlight(rawValue: (line as NSString).substring(with: letter))

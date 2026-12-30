@@ -58,6 +58,9 @@ public final class StudioModel: ObservableObject {
         didSet { if docs != oldValue { indexForSearch() } }
     }
     private var searchTasks: [TaskItem] = []
+    private var promoted: [(task: UUID, doc: String, slug: String)] = []
+    /// ⌘Z ainda desfaz a promoção (ninguém escreveu depois).
+    private var undoArmed = false
     @Published public private(set) var proposals: [Proposal] = []
     /// O que cada arquivo de tarefa cita com `[[…]]`.
     @Published public private(set) var taskRefs: [UUID: [String]] = [:]
@@ -170,6 +173,7 @@ public final class StudioModel: ObservableObject {
         guard vault.root == Self.root(demo: demo) else { return }
         let refs = vault.taskReferences()
         if refs != taskRefs { taskRefs = refs }
+        revertUndone(snapshot.tasks)
         mirror(snapshot.tasks)
         searchTasks = snapshot.tasks
         let live = Set(snapshot.tasks.filter { $0.deletedAt == nil }.map(\.id))
@@ -478,6 +482,8 @@ public final class StudioModel: ObservableObject {
                 host.showTask(task.id)
             } else if let template = doc(titled: name) {
                 open(template.id)
+            } else if let folder = projectFolders.first(where: { StudioDoc.slug($0.project.name) == key }) {
+                openFolder = folder.folder
             }
         }
     }
@@ -503,18 +509,84 @@ public final class StudioModel: ObservableObject {
 
     /// Item local da nota vira tarefa de verdade, no projeto da nota.
     public func promote<H: StudioHost>(_ doc: StudioDoc, line: Int, host: H) {
-        guard let block = Markdown.blocks(doc.body).first(where: { $0.id == line }), case .check(let done) = block.kind else { return }
-        let slug = StudioDoc.slug(block.text) + "-" + String(UUID().uuidString.prefix(4)).lowercased()
-        var task = TaskItem(title: block.text, status: done ? .done : .todo)
-        task.source = "note"
-        task.externalRef = slug
-        task.createdAt = host.now
-        task.projectID = projects.first { p in doc.project.map(StudioDoc.slug) == StudioDoc.slug(p.name) }?.id
-        guard let add = Mutation.add(.tasks, task) else { return }
-        host.perform([add])
+        promote(doc, lines: [line], host: host)
+    }
+
+    /// Várias linhas de uma vez, com um só "Desfazer". `announce` mostra o aviso.
+    public func promote<H: StudioHost>(_ doc: StudioDoc, lines: [Int], host: H, announce: Bool = true) {
+        let blocks = Markdown.blocks(doc.body)
+        let project = projects.first { p in doc.project.map(StudioDoc.slug) == StudioDoc.slug(p.name) }?.id
         var changed = doc
-        changed.body = Markdown.promote(doc.body, line: line, slug: slug)
+        var adds: [Mutation] = []
+        var made: [TaskItem] = []
+        for line in lines {
+            guard let block = blocks.first(where: { $0.id == line }), case .check(let done) = block.kind,
+                  !block.text.isEmpty else { continue }
+            let slug = StudioDoc.slug(block.text) + "-" + String(UUID().uuidString.prefix(4)).lowercased()
+            var task = TaskItem(title: block.text, status: done ? .done : .todo)
+            task.source = "note"
+            task.externalRef = slug
+            task.createdAt = host.now
+            task.projectID = project
+            guard let add = Mutation.add(.tasks, task) else { continue }
+            adds.append(add)
+            made.append(task)
+            changed.body = Markdown.promote(changed.body, line: line, slug: slug)
+        }
+        guard !adds.isEmpty else { return }
+        // o texto muda antes: o `sync` das tarefas já encontra a nota atualizada
         save(changed)
+        host.perform(adds)
+        promoted = made.compactMap { task in task.externalRef.map { (task.id, doc.id, $0) } }
+        undoArmed = true
+        guard announce else { return }
+        let text = made.count == 1 ? "1 tarefa criada" : "\(made.count) tarefas criadas"
+        host.habitToast(text, undo: undoPromotion(now: host.now))
+    }
+
+    private func undoPromotion(now: Date) -> [Mutation] {
+        promoted.map { .patch(.tasks, id: $0.task.uuidString.lowercased(), ["deleted_at": .date(now)]) }
+    }
+
+    /// ⌘Z logo depois de criar: apaga as tarefas e devolve as linhas. Falso se não há o que desfazer.
+    public func undoLastPromotion<H: StudioHost>(host: H) -> Bool {
+        guard undoArmed, !promoted.isEmpty else { return false }
+        undoArmed = false
+        host.perform(undoPromotion(now: host.now))
+        return true
+    }
+
+    /// A pessoa voltou a escrever: o ⌘Z volta a ser do editor.
+    public func forgetPromotion() { undoArmed = false }
+
+    /// Tarefa recém-criada que foi desfeita: a linha volta a ser um item local.
+    private func revertUndone(_ tasks: [TaskItem]) {
+        let gone = promoted.filter { entry in tasks.contains { $0.externalRef == entry.slug && $0.deletedAt != nil } }
+        guard !gone.isEmpty else { return }
+        promoted.removeAll { entry in gone.contains { $0.slug == entry.slug } }
+        for entry in gone {
+            guard var doc = doc(entry.doc) else { continue }
+            doc.body = Markdown.demote(doc.body, slug: entry.slug)
+            save(doc)
+        }
+    }
+
+    /// "Criar nota" do `[[`: nasce na pasta da nota atual, sem sair de onde se escreve.
+    public func createNote(_ title: String, near id: String, today: Day) {
+        let folder = doc(id)?.directory ?? "human"
+        let path = vault.newPath(in: folder.isEmpty ? "human" : folder, title: title)
+        var meta = Frontmatter()
+        meta["type"] = .text("note")
+        meta["title"] = .text(title)
+        meta["created"] = .text(today.value)
+        save(StudioDoc(id: path, meta: meta, body: "# \(title)\n\n"))
+        reload()
+    }
+
+    public func linkSuggestions<H: StudioHost>(_ query: String, from id: String, host: H, limit: Int) -> [LinkSuggest.Item] {
+        LinkSuggest.items(query, docs: docs, projects: projectFolders.map { ($0.project.name, $0.folder) },
+                          tasks: host.snapshot.liveTasks.filter { $0.archivedAt == nil }.map(\.title),
+                          current: id, demo: host.isDemo, limit: limit)
     }
 
     public func toggle<H: StudioHost>(_ doc: StudioDoc, block: Markdown.Block, host: H) {

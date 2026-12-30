@@ -152,6 +152,24 @@ public enum NoteParts {
         return parts
     }
 
+    /// O pedaço sem a linha vazia que encosta numa imagem, e o que foi tirado de cada ponta.
+    public static func trimmed(_ parts: [Part], _ index: Int) -> (before: String, text: String, after: String) {
+        var text = parts[index].text
+        var before = "", after = ""
+        func image(_ i: Int) -> Bool {
+            parts.indices.contains(i) && parts[i].isMedia && isMediaLine(parts[i].text.trimmingCharacters(in: .whitespaces))
+        }
+        if image(index - 1), text.hasPrefix("\n") {
+            before = "\n"
+            text.removeFirst()
+        }
+        if image(index + 1), text.hasSuffix("\n") {
+            after = "\n"
+            text.removeLast()
+        }
+        return (before, text, after)
+    }
+
     public static func join(_ parts: [Part]) -> String {
         parts.filter { !$0.isVirtual || !$0.text.isEmpty }.map(\.text).joined(separator: "\n")
     }

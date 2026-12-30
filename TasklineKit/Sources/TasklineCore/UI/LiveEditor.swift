@@ -98,6 +98,8 @@ private enum LiveStyle {
                 storage.addAttribute(.font, value: traits(font(at: range.location), italic: false), range: range)
             case .italic:
                 storage.addAttribute(.font, value: traits(font(at: range.location), italic: true), range: range)
+            case .strike:
+                storage.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: range)
             case .code:
                 storage.addAttributes([.font: mono(size - 1),
                                        .backgroundColor: PlatformColor(TLColor.card2)], range: range)
@@ -251,6 +253,14 @@ public struct LiveEditorActions {
     var image: ((Data) -> String?)?
     /// `:w` no modo Vim.
     var save: () -> Void
+    /// Sugestões do `[[` (texto digitado, máximo de linhas).
+    var suggest: (String, Int) -> [LinkSuggest.Item] = { _, _ in [] }
+    var create: (String) -> Void = { _ in }
+    /// Linhas do editor que viram tarefa.
+    var tasks: ([Int]) -> Void = { _ in }
+    var undo: () -> Bool = { false }
+    /// A pessoa mexeu no texto.
+    var typed: () -> Void = {}
 
     public init(link: @escaping (String) -> Void, box: @escaping (Int) -> Void, cursor: @escaping (Int?) -> Void,
                 image: ((Data) -> String?)? = nil, save: @escaping () -> Void = {}) {
@@ -394,6 +404,7 @@ struct NoteEditor: View {
     var minHeight: CGFloat
     let actions: LiveEditorActions
     @StateObject private var slash = SlashController()
+    @StateObject private var assist = AssistController()
     @AppStorage(KuroeFonts.key) private var font = "system"
     #if os(macOS)
     @AppStorage(VimState.key) private var vim = false
@@ -404,7 +415,7 @@ struct NoteEditor: View {
 
     var body: some View {
         #if os(iOS)
-        // o menu fica na barra do teclado (ver `SlashBar`)
+        // o menu fica na barra do teclado (ver `AssistBar`)
         editor
         #else
         let state = slash.open ? slash.state : nil
@@ -423,12 +434,15 @@ struct NoteEditor: View {
                     }
                 }
             }
-            .zIndex(1)
+            .overlay(alignment: .topLeading) {
+                GeometryReader { geo in AssistOverlay(assist: assist, width: geo.size.width) }
+            }
+            .zIndex(assist.selection != nil || assist.linkOpen || slash.open ? 2 : 1)
         #endif
     }
 
     private var editor: some View {
-        LiveEditor(text: $text, minHeight: minHeight, actions: actions, slash: slash, font: font, vim: vim)
+        LiveEditor(text: $text, minHeight: minHeight, actions: actions, slash: slash, assist: assist, font: font, vim: vim)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
@@ -438,6 +452,22 @@ struct NoteEditor: View {
 /// Colar imagem no editor.
 final class LiveUITextView: UITextView {
     var onImage: ((Data) -> Void)?
+    weak var assist: AssistController?
+
+    /// Teclado físico: ⌘⇧↵ e ⌘Z.
+    override var keyCommands: [UIKeyCommand]? {
+        let combo = ShortcutMap.load().combo(.promoteTask)
+        var flags: UIKeyModifierFlags = []
+        if combo.command { flags.insert(.command) }
+        if combo.shift { flags.insert(.shift) }
+        if combo.option { flags.insert(.alternate) }
+        if combo.control { flags.insert(.control) }
+        let promote = UIKeyCommand(input: combo.key, modifierFlags: flags, action: #selector(promoteLine))
+        promote.wantsPriorityOverSystemBehavior = true
+        return (super.keyCommands ?? []) + [promote]
+    }
+
+    @objc private func promoteLine() { _ = assist?.promoteNow() }
     private var pastesImage: Bool {
         let board = UIPasteboard.general
         // com texto junto, o que a pessoa quer colar é o texto
@@ -466,19 +496,29 @@ public struct LiveEditor {
     let minHeight: CGFloat
     let actions: LiveEditorActions
     let slash: SlashController
+    let assist: AssistController
     /// Mudou a fonte ou o Vim: o editor se redesenha.
     let font: String
     let vim: Bool
 
     @MainActor
     init(text: Binding<String>, minHeight: CGFloat = 320, actions: LiveEditorActions, slash: SlashController,
-         font: String = "system", vim: Bool = false) {
+         assist: AssistController, font: String = "system", vim: Bool = false) {
         self.font = font
         self.vim = vim
         self._text = text
         self.minHeight = minHeight
         self.actions = actions
         self.slash = slash
+        self.assist = assist
+    }
+
+    @MainActor
+    fileprivate func connect() {
+        assist.search = actions.suggest
+        assist.create = actions.create
+        assist.promote = actions.tasks
+        assist.undo = actions.undo
     }
 }
 
@@ -490,6 +530,7 @@ final class LiveTextView: NSTextView {
     var onImage: ((Data) -> Void)?
     /// Modo Vim: devolve true quando a tecla já foi tratada.
     var onKey: ((NSEvent) -> Bool)?
+    weak var assist: AssistController?
 
     override func keyDown(with event: NSEvent) {
         if !hasMarkedText(), onKey?(event) == true { return }
@@ -583,7 +624,53 @@ final class LiveTextView: NSTextView {
             mark(.focus)
             return true
         }
+        if editingNow, let assist {
+            let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+            let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
+            let pressed = KeyCombo(key, command: flags.contains(.command), shift: flags.contains(.shift),
+                                   option: flags.contains(.option), control: flags.contains(.control))
+            if pressed.same(as: ShortcutMap.load().combo(.promoteTask)), assist.promoteNow() { return true }
+            if pressed.same(as: KeyCombo("z")), assist.undo?() == true { return true }
+        }
         return super.performKeyEquivalent(with: event)
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        if assist?.selection != nil { _ = assist?.dismiss() }
+        super.scrollWheel(with: event)
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        for area in trackingAreas where area.owner === self && area.userInfo?["kuroe"] != nil { removeTrackingArea(area) }
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+                                       owner: self, userInfo: ["kuroe": true]))
+    }
+
+    /// "Virar tarefa" também na linha sob o ponteiro.
+    override func mouseMoved(with event: NSEvent) {
+        super.mouseMoved(with: event)
+        guard let assist, let layout = layoutManager, let container = textContainer, !string.isEmpty else { return }
+        var point = convert(event.locationInWindow, from: nil)
+        point.x -= textContainerOrigin.x
+        point.y -= textContainerOrigin.y
+        let glyph = layout.glyphIndex(for: point, in: container)
+        var fragment = layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+        var found: AssistController.Line?
+        if point.y >= fragment.minY, point.y <= fragment.maxY {
+            let index = layout.characterIndexForGlyph(at: glyph)
+            if let number = LineTasks.eligible(string, NSRange(location: index, length: 0)).first {
+                fragment.origin.y += textContainerOrigin.y
+                found = .init(line: number, rect: fragment)
+            }
+        }
+        if assist.hover != found { assist.hover = found }
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        super.mouseExited(with: event)
+        // passar para o botão, que fica por cima, não conta como sair
+        if !visibleRect.contains(convert(event.locationInWindow, from: nil)) { assist?.hover = nil }
     }
 
     func mark(_ kind: Highlight) {
@@ -618,6 +705,15 @@ extension LiveEditor: NSViewRepresentable {
         view.isVerticallyResizable = false
         view.insertionPointColor = NSColor(TLColor.accentText)
         view.string = text
+        view.assist = assist
+        connect()
+        assist.text = { [weak view] in view?.string ?? "" }
+        assist.apply = { [weak view] edit in
+            guard let view else { return }
+            view.window?.makeFirstResponder(view)
+            view.insertText(edit.text, replacementRange: edit.range)
+            view.setSelectedRange(edit.selection)
+        }
         view.onFocus = { [weak view, coordinator = context.coordinator] in
             if let view { coordinator.restyle(view) }
         }
@@ -642,12 +738,17 @@ extension LiveEditor: NSViewRepresentable {
     public func updateNSView(_ view: NSTextView, context: Context) {
         let restyle = context.coordinator.parent.font != font
         context.coordinator.parent = self
+        connect()
         if restyle {
             context.coordinator.restyle(view)
             view.invalidateIntrinsicContentSize()
         }
         if view.string != text, !view.hasMarkedText() {
+            let caret = view.selectedRange()
+            let moved = Caret.moved(caret.location, from: view.string, to: text)
             view.string = text
+            if view.window?.firstResponder === view { view.setSelectedRange(NSRange(location: moved, length: 0)) }
+            assist.hover = nil
             context.coordinator.restyle(view)
             view.invalidateIntrinsicContentSize()
         }
@@ -679,7 +780,25 @@ extension LiveEditor: NSViewRepresentable {
             view.typingAttributes = LiveStyle.base()
             parent.actions.cursor(editing ? LiveStyle.line(of: view.selectedRange().location, in: view.string) : nil)
             DispatchQueue.main.async { [weak self, weak view] in
-                if let view { self?.slashUpdate(view) }
+                if let view {
+                    self?.slashUpdate(view)
+                    self?.assistUpdate(view)
+                }
+            }
+        }
+
+        private func assistUpdate(_ view: NSTextView) {
+            let focused = view.window?.firstResponder === view
+            parent.assist.update(text: view.string, range: focused ? view.selectedRange() : nil) { range in
+                guard let layout = view.layoutManager, let container = view.textContainer else { return EditorPlace() }
+                let glyphs = layout.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+                var rect = layout.boundingRect(forGlyphRange: glyphs, in: container)
+                // cursor sem seleção: a linha inteira onde ele está
+                if rect.height == 0 { rect = layout.extraLineFragmentRect }
+                rect = rect.offsetBy(dx: view.textContainerOrigin.x, dy: view.textContainerOrigin.y)
+                let inWindow = view.convert(rect, to: nil)
+                let height = view.window?.contentView?.bounds.height ?? 0
+                return EditorPlace(rect: rect, below: inWindow.minY, above: height - inWindow.maxY)
             }
         }
 
@@ -738,6 +857,7 @@ extension LiveEditor: NSViewRepresentable {
 
         public func textDidChange(_ notification: Notification) {
             guard let view = notification.object as? NSTextView else { return }
+            parent.actions.typed()
             parent.text = view.string
             restyle(view)
             view.invalidateIntrinsicContentSize()
@@ -761,6 +881,16 @@ extension LiveEditor: NSViewRepresentable {
                 default: break
                 }
             }
+            if parent.assist.linkOpen {
+                switch selector {
+                case #selector(NSResponder.moveUp(_:)): parent.assist.move(-1); return true
+                case #selector(NSResponder.moveDown(_:)): parent.assist.move(1); return true
+                case #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertTab(_:)): parent.assist.choose(); return true
+                default: break
+                }
+            }
+            if selector == #selector(NSResponder.cancelOperation(_:)) || selector == #selector(NSTextView.complete(_:)),
+               parent.assist.dismiss() { return true }
             guard selector == #selector(NSResponder.insertNewline(_:)) else { return false }
             let ns = view.string as NSString
             let cursor = view.selectedRange()
@@ -813,6 +943,15 @@ extension LiveEditor: UIViewRepresentable {
         view.smartDashesType = .no
         view.tintColor = UIColor(TLColor.accentText)
         view.text = text
+        view.assist = assist
+        connect()
+        assist.text = { [weak view] in view?.text ?? "" }
+        assist.apply = { [weak view, coordinator = context.coordinator] edit in
+            guard let view else { return }
+            view.textStorage.replaceCharacters(in: edit.range, with: edit.text)
+            view.selectedRange = edit.selection
+            coordinator.textViewDidChange(view)
+        }
         view.onImage = { [weak view, coordinator = context.coordinator] data in
             if let view { coordinator.insert(image: data, in: view) }
         }
@@ -830,12 +969,15 @@ extension LiveEditor: UIViewRepresentable {
     public func updateUIView(_ view: UITextView, context: Context) {
         let restyle = context.coordinator.parent.font != font
         context.coordinator.parent = self
+        connect()
         if restyle {
             context.coordinator.restyle(view)
             view.invalidateIntrinsicContentSize()
         }
         if view.text != text, view.markedTextRange == nil {
+            let moved = Caret.moved(view.selectedRange.location, from: view.text, to: text)
             view.text = text
+            if view.isFirstResponder { view.selectedRange = NSRange(location: moved, length: 0) }
             context.coordinator.restyle(view)
             view.invalidateIntrinsicContentSize()
         }
@@ -871,12 +1013,13 @@ extension LiveEditor: UIViewRepresentable {
                 guard let position = view.position(from: view.beginningOfDocument, offset: start) else { return (.zero, 0, 0) }
                 return (view.caretRect(for: position), 0, 0)
             }
-            showBar(parent.slash.open, on: view)
+            parent.assist.update(text: view.text, range: view.isFirstResponder ? view.selectedRange : nil) { _ in EditorPlace() }
+            showBar(on: view)
         }
 
-        private lazy var slashBar: UIInputView = {
+        private lazy var bar: UIInputView = {
             let bar = UIInputView(frame: CGRect(x: 0, y: 0, width: 0, height: 52), inputViewStyle: .keyboard)
-            let host = UIHostingController(rootView: SlashBar(controller: parent.slash))
+            let host = UIHostingController(rootView: AssistBar(slash: parent.slash, assist: parent.assist))
             host.view.backgroundColor = .clear
             host.view.frame = bar.bounds
             host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -886,9 +1029,21 @@ extension LiveEditor: UIViewRepresentable {
         }()
         private var barHost: UIViewController?
 
-        private func showBar(_ show: Bool, on view: UITextView) {
-            guard show != (view.inputAccessoryView != nil) else { return }
-            view.inputAccessoryView = show ? slashBar : nil
+        private func showBar(on view: UITextView) {
+            let assist = parent.assist
+            let height: CGFloat = parent.slash.open ? 52
+                : assist.linkOpen ? LinkList.height(assist.items.count)
+                : assist.selection != nil || assist.line != nil ? 52 : 0
+            guard height > 0 else {
+                if view.inputAccessoryView != nil {
+                    view.inputAccessoryView = nil
+                    view.reloadInputViews()
+                }
+                return
+            }
+            guard view.inputAccessoryView == nil || bar.frame.height != height else { return }
+            bar.frame.size.height = height
+            view.inputAccessoryView = bar
             view.reloadInputViews()
         }
 
@@ -935,6 +1090,7 @@ extension LiveEditor: UIViewRepresentable {
         }
 
         public func textViewDidChange(_ view: UITextView) {
+            parent.actions.typed()
             parent.text = view.text
             restyle(view)
             view.invalidateIntrinsicContentSize()
@@ -967,6 +1123,10 @@ extension LiveEditor: UIViewRepresentable {
             guard replacementText == "\n", range.length == 0 else { return true }
             if parent.slash.open {
                 parent.slash.choose()
+                return false
+            }
+            if parent.assist.linkOpen {
+                parent.assist.choose()
                 return false
             }
             let ns = view.text as NSString

@@ -27,7 +27,7 @@ public struct KeyCombo: Codable, Equatable, Hashable, Sendable {
     }
 
     public var display: String {
-        (control ? "⌃" : "") + (option ? "⌥" : "") + (command ? "⌘" : "") + (shift ? "⇧" : "") + key.uppercased()
+        (control ? "⌃" : "") + (option ? "⌥" : "") + (command ? "⌘" : "") + (shift ? "⇧" : "") + (key == "\r" ? "↵" : key.uppercased())
     }
 }
 
@@ -35,7 +35,7 @@ public struct KeyCombo: Codable, Equatable, Hashable, Sendable {
 public enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
     case toggleSidebar, palette, newTask, newNote, settings, toggleScheme, themes, refresh
     case home, agenda, tasks, map, changes, graph, daily, properties
-    case closeTab, nextTab, previousTab
+    case closeTab, nextTab, previousTab, promoteTask
 
     public var id: String { rawValue }
 
@@ -60,6 +60,7 @@ public enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case .closeTab: return "Fechar a aba"
         case .nextTab: return "Próxima aba"
         case .previousTab: return "Aba anterior"
+        case .promoteTask: return "Transformar a linha em tarefa"
         }
     }
 
@@ -87,6 +88,7 @@ public enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case .closeTab: return KeyCombo("w")
         case .nextTab: return KeyCombo("]", shift: true)
         case .previousTab: return KeyCombo("[", shift: true)
+        case .promoteTask: return KeyCombo("\r", shift: true, keyCode: 36)
         }
     }
 }
@@ -135,7 +137,7 @@ public struct ShortcutMap: Equatable, Sendable {
 
     public func problem(_ combo: KeyCombo, for action: ShortcutAction) -> Problem? {
         guard combo.command || combo.control else { return .needsModifier }
-        guard combo.key.count == 1, combo.key.first?.isWhitespace == false,
+        guard combo.key.count == 1, combo.key == "\r" || combo.key.first?.isWhitespace == false,
               !Self.reserved.contains(where: { $0.same(as: combo) }) else { return .reserved }
         return ShortcutAction.allCases.first { $0 != action && self.combo($0).same(as: combo) }.map(Problem.taken)
     }

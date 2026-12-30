@@ -211,6 +211,12 @@ public enum Markdown {
         }
     }
 
+    /// Desfazer a promoção: a linha volta a ser um item local.
+    public static func demote(_ body: String, slug: String) -> String {
+        body.replacingOccurrences(of: "[[task:\(slug)]] ", with: "")
+            .replacingOccurrences(of: "[[task:\(slug)]]", with: "")
+    }
+
     /// Espelha na nota o estado da tarefa.
     public static func mirror(_ body: String, done: [String: Bool]) -> String {
         var out = body

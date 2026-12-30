@@ -6,6 +6,7 @@ import TasklineCore
 struct SettingsView: View {
     @EnvironmentObject private var model: AppModel
     @ObservedObject var studio: StudioModel
+    @AppStorage("tasks.autoCheckbox") private var autoTasks = false
 
     var body: some View {
         SettingsShell(studio: studio, close: { studio.settingsOpen = false }) { page in
@@ -17,6 +18,9 @@ struct SettingsView: View {
                         SettingRow("Detalhes da tarefa") {
                             PillSegments("Detalhes da tarefa", selection: $model.detailPresentation,
                                          options: Array(DetailPresentation.allCases)) { $0.title }
+                        }
+                        SettingRow("Toda checkbox vira tarefa", detail: "Vale para linhas novas. As antigas não mudam.") {
+                            Toggle("Toda checkbox vira tarefa", isOn: $autoTasks).toggleStyle(.kuroeHidden)
                         }
                         SettingRow("Card vivo", detail: "O card muda conforme o andamento", divider: false) {
                             Toggle("Card vivo", isOn: $model.livingCards).toggleStyle(.kuroeHidden)

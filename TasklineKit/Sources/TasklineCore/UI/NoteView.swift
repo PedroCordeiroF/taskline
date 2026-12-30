@@ -17,6 +17,14 @@ public struct NoteView<Host: StudioHost>: View {
     @State private var prefix = ""
     @State private var title = ""
     @State private var cursorLine: Int?
+    /// A linha onde o cursor entrou já era um item escrito: não é "linha nova".
+    @State private var cursorEnteredOld = false
+    /// Imagem cuja linha está revelada para editar.
+    @State private var revealedImage: Int?
+    @FocusState private var imageFocused: Bool
+    /// Linhas de uma nota privada esperando o "sim" para virar tarefa.
+    @State private var privateLines: [Int]?
+    @AppStorage("tasks.autoCheckbox") private var autoTasks = false
     /// Linha da tabela que está aberta como texto.
     @State private var editingTable: Int?
     @State private var raw = false
@@ -118,6 +126,17 @@ public struct NoteView<Host: StudioHost>: View {
             SendSheet(studio: studio, subject: doc.id, title: doc.title, project: doc.project, linked: Markdown.links(doc.body))
         }
         .sheet(isPresented: $history) { HistorySheet(studio: studio, path: doc.id) }
+        .alert("Criar tarefa a partir de nota privada?",
+               isPresented: Binding(get: { privateLines != nil }, set: { if !$0 { privateLines = nil } })) {
+            Button("Criar tarefa") { if let lines = privateLines { promote(lines) } }
+            Button("Cancelar", role: .cancel) {}
+        } message: {
+            Text("A tarefa é compartilhada: os agentes passam a ver o texto dela.")
+        }
+        .onChange(of: cursorLine) { old, new in
+            if let old { autoPromote(line: old) }
+            cursorEnteredOld = !(new.flatMap { LineTasks.check(draft, line: $0) } ?? "").isEmpty
+        }
         .onAppear {
             load(doc)
             lookForImages(doc)
@@ -307,20 +326,23 @@ public struct NoteView<Host: StudioHost>: View {
                 .frame(minHeight: 420)
                 .glass()
         } else {
-            promoteBar
             let parts = NoteParts.split(draft)
             ForEach(parts.indices, id: \.self) { index in
                 let part = parts[index]
                 if part.isMedia, part.text.trimmingCharacters(in: .whitespaces).hasPrefix("|") {
                     tableBlock(doc, index: index, part: part)
                 } else if part.isMedia {
-                    media(doc, part.text)
+                    if case .image? = Markdown.blocks(part.text).first?.kind {
+                        imageBlock(doc, index: index, part: part)
+                    } else {
+                        media(doc, part.text)
+                    }
                 } else {
-                    NoteEditor(text: partText(index), minHeight: parts.count == 1 ? 320 : index == parts.count - 1 ? 120 : 28,
+                    NoteEditor(text: partText(index), minHeight: parts.count == 1 ? 320 : index == parts.count - 1 ? 120 : 24,
                                actions: editorActions(line: part.line))
-                        // o editor já traz folga embaixo; perto de bloco ela sobra
-                        .padding(.top, index > 0 ? -8 : 0)
-                        .padding(.bottom, index + 1 < parts.count ? -18 : 0)
+                        // o editor já traz folga; colado numa imagem sobram só 8 pt
+                        .padding(.top, index == 0 ? 0 : isImage(parts, index - 1) ? -12 : -8)
+                        .padding(.bottom, index + 1 == parts.count ? 0 : isImage(parts, index + 1) ? -36 : -18)
                 }
             }
             if draft.isEmpty {
@@ -354,7 +376,57 @@ public struct NoteView<Host: StudioHost>: View {
         }
     }
 
+    private func isImage(_ parts: [NoteParts.Part], _ index: Int) -> Bool {
+        guard parts.indices.contains(index), parts[index].isMedia,
+              case .image? = Markdown.blocks(parts[index].text).first?.kind else { return false }
+        return true
+    }
+
+    /// A linha vazia que separa o texto de uma imagem fica no arquivo, mas não ocupa a tela.
     private func partText(_ index: Int) -> Binding<String> {
+        Binding(
+            get: {
+                let parts = NoteParts.split(draft)
+                guard parts.indices.contains(index) else { return "" }
+                return NoteParts.trimmed(parts, index).text
+            },
+            set: { value in
+                var parts = NoteParts.split(draft)
+                guard parts.indices.contains(index) else { return }
+                let blank = NoteParts.trimmed(parts, index)
+                parts[index].text = blank.before + value + blank.after
+                draft = NoteParts.join(parts)
+            })
+    }
+
+    /// Imagem no lugar; tocar nela revela `![](assets/…)` para editar.
+    @ViewBuilder private func imageBlock(_ doc: StudioDoc, index: Int, part: NoteParts.Part) -> some View {
+        let open = revealedImage == part.line
+        VStack(alignment: .leading, spacing: 4) {
+            if open {
+                TextField("![](assets/imagem.png)", text: sourceLine(index))
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 12, design: .monospaced))
+                    .foregroundStyle(TLColor.muted)
+                    .focused($imageFocused)
+                    .onSubmit { imageFocused = false }
+                    .onAppear { imageFocused = true }
+                    .onChange(of: imageFocused) { _, focused in if !focused { revealedImage = nil } }
+                    .accessibilityLabel("Linha da imagem")
+            }
+            media(doc, part.text)
+                .overlay {
+                    if open { RoundedRectangle(cornerRadius: 12).strokeBorder(TLColor.accent, lineWidth: 2).padding(-3) }
+                }
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    cursorLine = nil
+                    revealedImage = part.line
+                }
+        }
+    }
+
+    private func sourceLine(_ index: Int) -> Binding<String> {
         Binding(
             get: {
                 let parts = NoteParts.split(draft)
@@ -362,14 +434,14 @@ public struct NoteView<Host: StudioHost>: View {
             },
             set: { value in
                 var parts = NoteParts.split(draft)
-                guard parts.indices.contains(index) else { return }
+                guard parts.indices.contains(index), !value.contains("\n") else { return }
                 parts[index].text = value
                 draft = NoteParts.join(parts)
             })
     }
 
     private func editorActions(line first: Int) -> LiveEditorActions {
-        LiveEditorActions(
+        var actions = LiveEditorActions(
             link: { name in
                 flush()
                 studio.follow(name, host: host)
@@ -384,6 +456,12 @@ public struct NoteView<Host: StudioHost>: View {
                 flush()
                 studio.message = "Nota salva."
             })
+        actions.suggest = { query, limit in studio.linkSuggestions(query, from: id, host: host, limit: limit) }
+        actions.create = { title in studio.createNote(title, near: id, today: host.today) }
+        actions.tasks = { lines in ask(lines.map { first + $0 }) }
+        actions.undo = { studio.undoLastPromotion(host: host) }
+        actions.typed = { studio.forgetPromotion() }
+        return actions
     }
 
     /// Grava a imagem colada em `assets/` e devolve o link.
@@ -446,19 +524,22 @@ public struct NoteView<Host: StudioHost>: View {
         }
     }
 
-    /// Aparece quando o cursor está num item que ainda não é tarefa.
-    @ViewBuilder private var promoteBar: some View {
-        if let line = cursorLine, let block = Markdown.blocks(prefix + draft).first(where: { $0.id == bodyLine(line) }),
-           case .check = block.kind, !block.text.isEmpty {
-            HStack {
-                Spacer()
-                Button {
-                    flush()
-                    if let doc = studio.doc(id) { studio.promote(doc, line: block.id, host: host) }
-                } label: { Label("Virar tarefa", systemImage: "arrow.up.forward.square") }
-                    .buttonStyle(AeliraButtonStyle())
-            }
-        }
+    /// "Virar tarefa": numa nota privada pergunta antes.
+    private func ask(_ lines: [Int]) {
+        if studio.doc(id)?.isPrivate == true { privateLines = lines } else { promote(lines) }
+    }
+
+    private func promote(_ lines: [Int]) {
+        flush()
+        if let doc = studio.doc(id) { studio.promote(doc, lines: lines.map(bodyLine), host: host) }
+    }
+
+    /// "Toda checkbox vira tarefa": vale para a linha nova, na hora em que o cursor sai dela.
+    /// Nota privada nunca: a tarefa é compartilhada.
+    private func autoPromote(line: Int) {
+        guard autoTasks, !cursorEnteredOld, studio.doc(id)?.isPrivate == false,
+              !(LineTasks.check(draft, line: line) ?? "").isEmpty else { return }
+        promote([line])
     }
 
     private func toggle(_ line: Int) {
