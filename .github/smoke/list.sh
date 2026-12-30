@@ -4,12 +4,10 @@ R=projects/kuroe/diagrama-de-release.md
 V=projects/kuroe/notas-de-versao.md
 # ONLY=03-autocomplete,10-imagens-vao-junto roda só essas cenas (vazio = todas)
 if [ -z "$ONLY" ]; then
-  ONLY=$(printf '%s\n' "$COMMIT_MSG" | sed -n 's/^ONLY=\([0-9a-z,-]*\)$/\1/p' | head -1)
+  ONLY=$(printf '%s\n' "$COMMIT_MSG" | sed -n 's/^ONLY=\([0-9a-zA-Z, _-]*\)$/\1/p' | head -1)
 fi
-only_shots() {
-  if [ -z "$ONLY" ]; then cat; return; fi
-  awk -F'|' -v only=",$ONLY," 'index(only, "," $1 ",")'
-}
+# Remove espaços em torno de vírgulas (ex.: "03-autocomplete, 10-imagens-vao-junto")
+ONLY=$(printf '%s' "$ONLY" | tr -d ' \t')
 common_shots() {
 cat <<L
 01-ajustes|-smokeTab aparencia
@@ -37,4 +35,18 @@ cat <<L
 19-abas-folha|-smokeTabs $R,$V,$D -smokeGroup YES -smokeDoc $D -smokeTabsSheet YES
 20-abas-folha-recolhida|-smokeTabs $R,$V,$D,projects/kuroe/smoke-leitura.md -smokeCollapse YES -smokeDoc projects/kuroe/smoke-leitura.md -smokeTabsSheet YES
 L
+}
+only_shots() {
+  if [ -z "$ONLY" ]; then cat; return; fi
+  # Valida contra todas as cenas conhecidas (não falha no Mac se ONLY tiver só cena do iPhone)
+  known=$( { common_shots; iphone_shots; } | cut -d'|' -f1 | tr '\n' ',' )
+  IFS=',' read -r -a req <<< "$ONLY"
+  for item in "${req[@]}"; do
+    [ -z "$item" ] && continue
+    case ",$known" in
+      *",$item,"*) ;;
+      *) echo "::error::ONLY contém cena desconhecida: '$item'" >&2; exit 1 ;;
+    esac
+  done
+  awk -F'|' -v only=",$ONLY," 'index(only, "," $1 ",")'
 }

@@ -1,0 +1,199 @@
+name: Registrar tempos do CI
+
+on:
+  workflow_run:
+    workflows:
+      - "TasklineKit (Linux)"
+      - "macOS"
+      - "iOS"
+      - "Fumaca"
+      - "Release"
+      - "Banco e scripts"
+    types: [completed]
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: ci-metrics-log
+  cancel-in-progress: false
+
+jobs:
+  log:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Calcular tempos e atualizar branch ci-metrics
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          REPO: ${{ github.repository }}
+          SUMMARY: ${{ github.step_summary }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import datetime as dt, json, os, subprocess, sys, urllib.request
+
+          repo = os.environ["REPO"]
+          run_id = os.environ["RUN_ID"]
+          token = os.environ["GH_TOKEN"]
+
+          def api(path):
+              req = urllib.request.Request(
+                  f"https://api.github.com/repos/{repo}{path}",
+                  headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"},
+              )
+              with urllib.request.urlopen(req, timeout=30) as r:
+                  return json.load(r)
+
+          def parse_ts(s):
+              if not s:
+                  return None
+              return dt.datetime.fromisoformat(s.replace("Z", "+00:00"))
+
+          def fmt_dur(sec):
+              if sec is None:
+                  return "—"
+              sec = max(0, int(round(sec)))
+              m, s = divmod(sec, 60)
+              h, m = divmod(m, 60)
+              if h:
+                  return f"{h}h{m:02d}m{s:02d}s"
+              if m:
+                  return f"{m}m{s:02d}s"
+              return f"{s}s"
+
+          run = api(f"/actions/runs/{run_id}")
+          jobs_data = api(f"/actions/runs/{run_id}/jobs?per_page=50")
+          jobs = jobs_data.get("jobs", [])
+
+          created = parse_ts(run.get("created_at"))
+          updated = parse_ts(run.get("updated_at"))
+          starts = [parse_ts(j.get("started_at")) for j in jobs if parse_ts(j.get("started_at"))]
+          ends = [parse_ts(j.get("completed_at")) for j in jobs if parse_ts(j.get("completed_at"))]
+
+          first_start = min(starts) if starts else None
+          last_end = max(ends) if ends else updated
+
+          total_s = int(round((updated - created).total_seconds())) if created and updated else None
+          queue_s = int(round((first_start - created).total_seconds())) if created and first_start else None
+          exec_s = int(round((last_end - first_start).total_seconds())) if first_start and last_end else None
+
+          labels = sorted({l for j in jobs for l in (j.get("labels") or [])})
+          runners = ", ".join(labels) if labels else "—"
+
+          step_durs = []
+          for j in jobs:
+              for st in j.get("steps") or []:
+                  a, b = parse_ts(st.get("started_at")), parse_ts(st.get("completed_at"))
+                  if a and b and st.get("conclusion") not in ("skipped", None):
+                      sec = (b - a).total_seconds()
+                      step_durs.append((sec, f"{j['name']}:{st['name']}", sec))
+          step_durs.sort(reverse=True)
+          top_steps = "; ".join(f"{name} ({fmt_dur(sec)})" for sec, name, _ in step_durs[:3]) or "—"
+
+          entry = {
+              "ts": (updated or dt.datetime.now(dt.timezone.utc)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+              "run_id": int(run_id),
+              "workflow": run.get("name"),
+              "branch": run.get("head_branch"),
+              "sha": (run.get("head_sha") or "")[:7],
+              "event": run.get("event"),
+              "conclusion": run.get("conclusion") or run.get("status"),
+              "runners": labels,
+              "queue_s": queue_s,
+              "exec_s": exec_s,
+              "total_s": total_s,
+              "top_steps": top_steps,
+              "url": run.get("html_url"),
+          }
+
+          md_row = (
+              f"| {entry['ts']} | [{entry['workflow']}]({entry['url']}) | "
+              f"`{entry['branch']}` `{entry['sha']}` | {entry['conclusion']} | "
+              f"`{runners}` | {fmt_dur(queue_s)} | {fmt_dur(exec_s)} | **{fmt_dur(total_s)}** | "
+              f"{top_steps.replace('|', '/')} |"
+          )
+
+          summary_path = os.environ.get("SUMMARY")
+          if summary_path:
+              with open(summary_path, "a", encoding="utf-8") as sf:
+                  sf.write("### Tempo registrado\n\n")
+                  sf.write("| Data (UTC) | Workflow | Branch / SHA | Status | Runner | Fila | Execução | Total | Etapas mais lentas |\n")
+                  sf.write("| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n")
+                  sf.write(md_row + "\n")
+
+          # Persist in orphan branch `ci-metrics`
+          repo_url = f"https://x-access-token:{token}@github.com/{repo}.git"
+          work = "/tmp/ci-metrics-repo"
+          subprocess.run(["rm", "-rf", work], check=True)
+          ls = subprocess.run(["git", "ls-remote", "--heads", repo_url, "ci-metrics"], capture_output=True, text=True)
+          has_branch = bool(ls.stdout.strip())
+
+          os.makedirs(work, exist_ok=True)
+          subprocess.run(["git", "init", "-q"], cwd=work, check=True)
+          subprocess.run(["git", "config", "user.name", "github-actions[bot]"], cwd=work, check=True)
+          subprocess.run(["git", "config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com"], cwd=work, check=True)
+          subprocess.run(["git", "remote", "add", "origin", repo_url], cwd=work, check=True)
+
+          if has_branch:
+              subprocess.run(["git", "fetch", "--depth", "1", "origin", "ci-metrics"], cwd=work, check=True)
+              subprocess.run(["git", "checkout", "-q", "-B", "ci-metrics", "FETCH_HEAD"], cwd=work, check=True)
+          else:
+              subprocess.run(["git", "checkout", "-q", "--orphan", "ci-metrics"], cwd=work, check=True)
+
+          jsonl_path = os.path.join(work, "ci-log.jsonl")
+          md_path = os.path.join(work, "ci-log.md")
+
+          if not os.path.exists(md_path):
+              with open(md_path, "w", encoding="utf-8") as mf:
+                  mf.write("# Histórico automático de tempos do CI (Kuroe)\n\n")
+                  mf.write("Atualizado automaticamente por `.github/workflows/ci-metrics.yml` a cada execução.\n\n")
+                  mf.write("| Data (UTC) | Workflow | Branch / SHA | Status | Runner | Fila | Execução | Total | Etapas mais lentas |\n")
+                  mf.write("| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n")
+
+          # Deduplicate by run_id
+          existing_ids = set()
+          if os.path.exists(jsonl_path):
+              with open(jsonl_path, encoding="utf-8") as jf:
+                  for line in jf:
+                      line = line.strip()
+                      if line:
+                          try:
+                              existing_ids.add(json.loads(line).get("run_id"))
+                          except json.JSONDecodeError:
+                              pass
+
+          if entry["run_id"] in existing_ids:
+              print(f"run {run_id} já registrado; pulando.")
+              sys.exit(0)
+
+          with open(jsonl_path, "a", encoding="utf-8") as jf:
+              jf.write(json.dumps(entry, ensure_ascii=False) + "\n")
+          with open(md_path, "a", encoding="utf-8") as mf:
+              mf.write(md_row + "\n")
+
+          subprocess.run(["git", "add", "ci-log.jsonl", "ci-log.md"], cwd=work, check=True)
+          msg = f"metrics: {entry['workflow']} {entry['sha']} ({fmt_dur(total_s)}, {entry['conclusion']})\n\nCo-authored-by: OpenBot <335604065+openbotgit[bot]@users.noreply.github.com>"
+          subprocess.run(["git", "commit", "-qm", msg], cwd=work, check=True)
+
+          for attempt in range(4):
+              p = subprocess.run(["git", "push", "origin", "ci-metrics"], cwd=work, capture_output=True, text=True)
+              if p.returncode == 0:
+                  print("Publicado na branch ci-metrics.")
+                  sys.exit(0)
+              print(f"Push tentativa {attempt+1} falhou; rebaseando...", file=sys.stderr)
+              subprocess.run(["git", "fetch", "--depth", "1", "origin", "ci-metrics"], cwd=work, check=False)
+              # Re-apply lines on top of latest remote
+              if attempt < 3:
+                  subprocess.run(["git", "checkout", "-q", "FETCH_HEAD", "--", "ci-log.jsonl", "ci-log.md"], cwd=work, check=False)
+                  with open(jsonl_path, "a", encoding="utf-8") as jf:
+                      jf.write(json.dumps(entry, ensure_ascii=False) + "\n")
+                  with open(md_path, "a", encoding="utf-8") as mf:
+                      mf.write(md_row + "\n")
+                  subprocess.run(["git", "add", "ci-log.jsonl", "ci-log.md"], cwd=work, check=True)
+                  subprocess.run(["git", "commit", "--amend", "--no-edit", "-q"], cwd=work, check=True)
+          sys.exit(1)
+          PY

@@ -2,7 +2,7 @@ name: TasklineKit (Linux)
 
 on:
   push:
-    branches-ignore: ["tmp/**"]
+    branches-ignore: ["tmp/**", "ci-metrics"]
     paths: ["TasklineKit/**", ".github/workflows/kit-tests.yml"]
   pull_request:
     paths: ["TasklineKit/**", ".github/workflows/kit-tests.yml"]

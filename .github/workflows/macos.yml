@@ -2,7 +2,7 @@ name: macOS
 
 on:
   push:
-    branches-ignore: ["tmp/**"]
+    branches-ignore: ["tmp/**", "ci-metrics"]
     paths-ignore: ["**/*.md", "supabase/**"]
   pull_request:
     paths-ignore: ["**/*.md", "supabase/**"]
