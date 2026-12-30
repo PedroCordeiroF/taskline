@@ -77,4 +77,9 @@ final class V060PrintTests: XCTestCase {
         XCTAssertFalse(Markdown.blocks(body).contains { if case .check = $0.kind { return true } else { return false } })
         XCTAssertEqual(PrintCapture.appending(to: "", link: "a.png", text: nil), "![](a.png)\n")
     }
+
+    func testPrintIsRefusedOnlyInDemo() {
+        XCTAssertNotNil(PrintCapture.refusal(demo: true))
+        XCTAssertNil(PrintCapture.refusal(demo: false))
+    }
 }

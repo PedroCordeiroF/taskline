@@ -388,7 +388,9 @@ public struct NewDocMenu<Host: StudioHost>: View {
         KMenu("Novo") {
             [KItem("Nota em branco") { studio.newNote(today: host.today) },
              KItem("Diário de hoje") { studio.daily(host: host) },
-             KItem("Guardar print…") { keepingPrint = true }]
+             KItem("Guardar print…") {
+                 if let refusal = PrintCapture.refusal(demo: host.isDemo) { studio.message = refusal } else { keepingPrint = true }
+             }]
                 + studio.docs.filter { $0.folder == .templates }.map { template in
                     KItem("Modelo: \(template.title)", id: template.id) {
                         studio.newNote(title: template.title + " " + host.today.value, template: template, today: host.today)

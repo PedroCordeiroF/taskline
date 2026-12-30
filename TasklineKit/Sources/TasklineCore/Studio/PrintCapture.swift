@@ -2,6 +2,11 @@ import Foundation
 
 /// Print guardado numa nota (TL-28, dentro do app): imagem e, se a pessoa pediu, o texto lido dela.
 public enum PrintCapture {
+    /// No Demo nada é guardado, como no atalho "Guardar imagem numa nota".
+    public static func refusal(demo: Bool) -> String? {
+        demo ? "No Demo o print não é guardado. Escolha usar os seus arquivos." : nil
+    }
+
     public static func appending(to body: String, link: String, text: String?) -> String {
         var out = body
         while out.hasSuffix("\n") { out.removeLast() }

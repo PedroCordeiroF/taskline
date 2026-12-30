@@ -36,6 +36,15 @@ final class V060TabsTests: XCTestCase {
         XCTAssertNil(tabs.group(of: "b"))
     }
 
+    func testDefaultGroupNameDoesNotRepeatAfterDissolve() {
+        var tabs = NoteTabs(["a", "b", "c"])
+        let first = tabs.newGroup(for: "a")
+        tabs.newGroup(for: "b")
+        tabs.dissolve(first)
+        tabs.newGroup(for: "c")
+        XCTAssertEqual(tabs.groups.map(\.name), ["Grupo 2", "Grupo 3"])
+    }
+
     func testCollapsedGroupReopensAndSurvivesSaving() throws {
         var tabs = NoteTabs(["a", "b"])
         let group = tabs.newGroup(for: "a", name: "Entrega")

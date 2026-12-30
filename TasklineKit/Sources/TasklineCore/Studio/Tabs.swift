@@ -151,7 +151,10 @@ public struct NoteTabs: Codable, Equatable, Sendable {
     public mutating func newGroup(for id: String, name: String? = nil) -> String {
         let used = Set(groups.map(\.color))
         let color = TLPalette.names.first { !used.contains($0) } ?? TLPalette.names[groups.count % TLPalette.names.count]
-        let group = TabGroup(name: name ?? "Grupo \(groups.count + 1)", color: color)
+        var number = groups.count + 1
+        // depois de desfazer um grupo, a contagem repetiria um nome que ainda existe
+        while groups.contains(where: { $0.name == "Grupo \(number)" }) { number += 1 }
+        let group = TabGroup(name: name ?? "Grupo \(number)", color: color)
         ungroup(id)
         groups.append(group)
         membership[id] = group.id

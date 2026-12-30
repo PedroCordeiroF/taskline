@@ -509,6 +509,10 @@ public final class StudioModel: ObservableObject {
 
     /// Guarda um print numa nota (nil: Diário de hoje). Numa nota privada a imagem vai para `human/assets/`.
     func keep<H: StudioHost>(print data: Data, text: String?, into destination: String?, host: H) -> Bool {
+        if let refusal = PrintCapture.refusal(demo: host.isDemo) {
+            message = refusal
+            return false
+        }
         if destination == nil { daily(host: host) }
         guard let id = destination ?? openDoc, doc(id) != nil,
               let prepared = NoteAssets.prepare(data),

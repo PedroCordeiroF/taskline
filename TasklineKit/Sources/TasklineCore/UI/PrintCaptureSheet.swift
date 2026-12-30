@@ -20,7 +20,8 @@ struct PrintCaptureSheet<Host: StudioHost>: View {
     @State private var destination: String?
     @State private var picking = false
     @State private var reading = Reading.idle
-    @AppStorage("kuroe.print.ocr") private var ocr = false
+    // privacidade: ler o texto é uma escolha de cada print, então não fica lembrada
+    @State private var ocr = false
 
     #if os(macOS)
     private let device = "Neste Mac"
