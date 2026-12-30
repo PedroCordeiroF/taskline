@@ -149,6 +149,30 @@ public final class StudioModel: ObservableObject {
         tabs = Self.storedTabs(demo: demo)
         loadColors()
         reload()
+        if demo {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.smoke() }
+        }
+    }
+
+    private func smoke() {
+        let d = UserDefaults.standard
+        try? vault.write("projects/kuroe/smoke-tabela.md", "---\ntype: note\ntitle: Plano da entrega\n---\n\n# Plano da entrega\n\n| Etapa | Responsável | O que falta | Dias |\n| :--- | :---: | --- | ---: |\n| Desenho | Ana | Conferir cores nos temas claros e escuros antes de fechar a direção | 2 |\n| Código | Bruno | Tabelas e abas | 5 |\n| Teste | Carla | Passar no Mac e no iPhone | 1 |\n\nDepois disso, publicar.\n")
+        try? vault.write("projects/kuroe/smoke-sumiu.md", "---\ntype: note\ntitle: Ideias de interface\n---\n\n# Ideias de interface\n\nTela de ajustes com mais respiro:\n\n![](assets/tela-ajustes.png)\n\nO texto continua.\n")
+        if let link = try? vault.addImage(SmokeSample.png, ext: "png", for: "human/smoke-privada.md") {
+            try? vault.write("human/smoke-privada.md", "---\ntype: note\ntitle: Ideias de interface\n---\n\n# Ideias de interface\n\n![](\(link))\n")
+        }
+        reload()
+        if let v = d.string(forKey: "smokeFolder") { show(folder: v) }
+        if let v = d.string(forKey: "smokeTabs") { v.split(separator: ",").forEach { open(String($0)) } }
+        if d.bool(forKey: "smokeGroup"), tabs.ids.count > 1 {
+            editTabs { tabs in
+                let group = tabs.newGroup(for: tabs.ids[0], name: "Release")
+                tabs.add(tabs.ids[1], to: group)
+            }
+        }
+        if let v = d.string(forKey: "smokeDoc") { open(v) }
+        if d.bool(forKey: "smokeProps") { showProperties = true }
+        if let v = d.string(forKey: "smokeTab") { settingsTab = v; settingsOpen = true }
     }
 
     public func reload() {

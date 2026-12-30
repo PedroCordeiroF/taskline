@@ -16,7 +16,7 @@ struct PrintCaptureSheet<Host: StudioHost>: View {
 
     private enum Reading: Equatable { case idle, reading, found(String), nothing, failed }
 
-    @State private var image: Data?
+    @State var image: Data?
     @State private var destination: String?
     @State private var picking = false
     @State private var reading = Reading.idle
