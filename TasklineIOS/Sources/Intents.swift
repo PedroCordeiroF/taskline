@@ -1,4 +1,5 @@
 import AppIntents
+import CoreSpotlight
 import Foundation
 import TasklineCore
 import Vision
@@ -15,15 +16,16 @@ private struct DemoError: Error, CustomLocalizedStringResourceConvertible {
     var localizedStringResource: LocalizedStringResource { "Abra o Kuroe e escolha usar os seus arquivos." }
 }
 
+@AppIntent(.tool)
 struct CaptureIntent: AppIntent {
-    static var title: LocalizedStringResource = "Captura rápida"
-    static var description = IntentDescription("Cria uma tarefa ou nota. Aceita data e #projeto no texto.")
+    static let title: LocalizedStringResource = "Captura rápida"
+    static let description = IntentDescription("Cria uma tarefa ou nota no Kuroe. Aceita data e #projeto no texto.")
     static var authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
-    @Parameter(title: "Texto", requestValueDialog: "O que guardar?")
+    @Parameter(title: "Texto", description: "O que anotar, com as palavras da pessoa.", requestValueDialog: "O que guardar?")
     var text: String
 
-    @Parameter(title: "Guardar como nota", default: false)
+    @Parameter(title: "Guardar como nota", description: "Verdadeiro só se a pessoa pedir uma nota; senão vira tarefa.", default: false)
     var asNote: Bool
 
     @MainActor
@@ -34,13 +36,24 @@ struct CaptureIntent: AppIntent {
     }
 }
 
-struct HabitEntity: AppEntity {
+struct HabitEntity: IndexedEntity {
     static var typeDisplayRepresentation: TypeDisplayRepresentation = "Hábito"
     static var defaultQuery = HabitQuery()
     let id: UUID
     let name: String
     var displayRepresentation: DisplayRepresentation {
         DisplayRepresentation(title: "\(name)", synonyms: HabitMatch.spokenNames(name).map { "\($0)" })
+    }
+}
+
+/// A Siri nova só enxerga o que está no índice do Spotlight. No Demo, fica vazio.
+@MainActor
+func indexHabits() {
+    Task {
+        let index = CSSearchableIndex(name: "KuroeHabits")
+        try? await index.deleteAppEntities(ofType: HabitEntity.self)
+        let habits = (try? await HabitQuery().suggestedEntities()) ?? []
+        try? await index.indexAppEntities(habits)
     }
 }
 
@@ -62,11 +75,13 @@ struct HabitQuery: EntityStringQuery {
     }
 }
 
+@AppIntent(.tool)
 struct CheckHabitIntent: AppIntent {
-    static var title: LocalizedStringResource = "Marcar hábito de hoje"
+    static let title: LocalizedStringResource = "Marcar hábito de hoje"
+    static let description = IntentDescription("Marca como feito hoje um hábito acompanhado no Kuroe.")
     static var authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
-    @Parameter(title: "Hábito")
+    @Parameter(title: "Hábito", description: "O hábito que a pessoa fez hoje.")
     var habit: HabitEntity
 
     @MainActor
@@ -77,8 +92,10 @@ struct CheckHabitIntent: AppIntent {
     }
 }
 
+@AppIntent(.tool)
 struct OpenDailyIntent: AppIntent {
-    static var title: LocalizedStringResource = "Abrir o Diário de hoje"
+    static let title: LocalizedStringResource = "Abrir o Diário de hoje"
+    static let description = IntentDescription("Abre no Kuroe a nota de Diário de hoje.")
     static var openAppWhenRun = true
 
     @MainActor
@@ -126,8 +143,10 @@ private struct ImageError: Error, CustomLocalizedStringResourceConvertible {
     var localizedStringResource: LocalizedStringResource { "Não consegui ler essa imagem." }
 }
 
+@AppIntent(.tool)
 struct HelpIntent: AppIntent {
-    static var title: LocalizedStringResource = "O que posso fazer"
+    static let title: LocalizedStringResource = "O que posso fazer"
+    static let description = IntentDescription("Explica o que dá para pedir ao Kuroe: capturar, marcar hábito, abrir o Diário.")
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
         .result(dialog: "Você pode dizer: capturar no Kuroe, marcar hábito no Kuroe, abrir o Diário no Kuroe ou guardar imagem no Kuroe.")

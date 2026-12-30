@@ -19,10 +19,14 @@ struct TasklineApp: App {
                 .onAppear {
                     model.start()
                     KuroeShortcuts.updateAppShortcutParameters()
+                    indexHabits()
                 }
                 .onChange(of: phase) { _, value in
                     // a Siri precisa da lista de hábitos atualizada
-                    if value != .inactive { KuroeShortcuts.updateAppShortcutParameters() }
+                    if value != .inactive {
+                        KuroeShortcuts.updateAppShortcutParameters()
+                        indexHabits()
+                    }
                     if value == .active {
                         model.tick()
                         // a permissão pode ter mudado nos Ajustes

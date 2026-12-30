@@ -3,7 +3,7 @@ name: TasklineIOS
 options:
   developmentLanguage: pt-BR
   deploymentTarget:
-    iOS: "17.0"
+    iOS: "27.3"
 packages:
   TasklineKit:
     path: ../TasklineKit
