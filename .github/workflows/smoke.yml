@@ -1,11 +1,11 @@
-name: Fumaca
+name: Diag
 on:
   push:
-    branches: [tmp/kuroe-v060-shots]
+    branches: [tmp/kuroe-diag-autocomplete]
 permissions:
   contents: write
 concurrency:
-  group: smoke-kuroe
+  group: diag-kuroe
   cancel-in-progress: true
 jobs:
   mac:
@@ -44,17 +44,18 @@ jobs:
               echo "::error::app fechou em $name"
             fi
           }
-          for theme in Claro Escuro; do
+          for theme in Claro; do
             t=$(echo $theme | tr 'A-Z' 'a-z')
             common_shots | while IFS='|' read -r name args; do
               shot "$name-$t" $args -theme $theme < /dev/null
             done
           done
+          echo "::notice title=diag-mac::$(awk '{printf "%s%%0A", $0}' /tmp/diag.log)"
           ls /tmp/shots | grep -q png || { echo "::error::nenhuma captura"; exit 1; }
           echo "::notice title=mac::$(ls /tmp/shots | wc -l) capturas"
       - name: Publicar
         if: always()
-        run: bash .github/smoke/publish.sh tmp/kuroe-v060-png-mac
+        run: bash .github/smoke/publish.sh tmp/kuroe-diag-png-mac
       - name: Erros
         if: failure()
         run: |
@@ -92,17 +93,19 @@ jobs:
             xcrun simctl io booted screenshot "/tmp/shots/iphone-$name.png"
             xcrun simctl spawn booted launchctl list | grep -q taskline || echo "::error::app fechou em $name"
           }
-          for theme in Claro Escuro; do
+          for theme in Claro; do
             t=$(echo $theme | tr 'A-Z' 'a-z')
             xcrun simctl ui booted appearance $([ $theme = Claro ] && echo light || echo dark)
             common_shots | while IFS='|' read -r name args; do
               shot "$name-$t" $args -theme $theme < /dev/null
             done
           done
+          log="$(xcrun simctl get_app_container booted app.taskline.ios data)/tmp/diag.log"
+          echo "::notice title=diag-ios::$(awk '{printf "%s%%0A", $0}' "$log")"
           echo "::notice title=ios::$(ls /tmp/shots | wc -l) capturas"
       - name: Publicar
         if: always()
-        run: bash .github/smoke/publish.sh tmp/kuroe-v060-png-ios
+        run: bash .github/smoke/publish.sh tmp/kuroe-diag-png-ios
       - name: Erros
         if: failure()
         run: |

@@ -1160,44 +1160,63 @@ extension LiveEditor: UIViewRepresentable {
 }
 #endif
 
+@MainActor private func diag(_ line: String) {
+    #if os(macOS)
+    let path = "/tmp/diag.log"
+    #else
+    let path = NSTemporaryDirectory() + "diag.log"
+    #endif
+    let old = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
+    try? (old + line.replacingOccurrences(of: "\n", with: "⏎") + "\n").write(toFile: path, atomically: true, encoding: .utf8)
+}
+
 #if os(macOS)
+@MainActor private func smokeState(_ view: NSTextView, _ label: String) {
+    let c = view.delegate as? LiveEditor.Coordinator
+    let typed = String(describing: UserDefaults.standard.object(forKey: "smokeType"))
+    diag("\(label) smokeType=\(typed) window=\(view.window != nil) first=\(view.window?.firstResponder === view) text=[\(view.string)] binding=[\(c?.parent.text ?? "?")] linkOpen=\(c?.parent.assist.linkOpen ?? false) items=\(c?.parent.assist.items.count ?? -1)")
+}
+
 @MainActor private func smokeEditor(_ view: NSTextView) {
+    smokeState(view, "make")
     DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak view] in
-        guard let view else { return }
-        let d = UserDefaults.standard, text = view.string as NSString
-        if let word = d.string(forKey: "smokeSelect"), text.range(of: word).location != NSNotFound {
-            view.window?.makeFirstResponder(view)
-            view.setSelectedRange(text.range(of: word))
+        guard let view else { diag("t4 view gone"); return }
+        smokeState(view, "t4")
+        if let typed = UserDefaults.standard.string(forKey: "smokeType") {
+            let ok = view.window?.makeFirstResponder(view)
+            view.insertText("\n" + typed, replacementRange: NSRange(location: (view.string as NSString).length, length: 0))
+            diag("inserted makeFirst=\(String(describing: ok)) editable=\(view.isEditable)")
+            smokeState(view, "after")
         }
-        if let word = d.string(forKey: "smokeCursor"), text.range(of: word).location != NSNotFound {
-            view.window?.makeFirstResponder(view)
-            view.setSelectedRange(NSRange(location: NSMaxRange(text.range(of: word)), length: 0))
-        }
-        if let typed = d.string(forKey: "smokeType"), text.length > 0 {
-            view.window?.makeFirstResponder(view)
-            view.insertText("\n" + typed, replacementRange: NSRange(location: text.length, length: 0))
-        }
+    }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 7) { [weak view] in
+        guard let view else { diag("t7 view gone"); return }
+        smokeState(view, "t7")
     }
 }
 #else
+@MainActor private func smokeState(_ view: UITextView, _ label: String) {
+    let c = view.delegate as? LiveEditor.Coordinator
+    let typed = String(describing: UserDefaults.standard.object(forKey: "smokeType"))
+    diag("\(label) smokeType=\(typed) window=\(view.window != nil) first=\(view.isFirstResponder) text=[\(view.text ?? "")] binding=[\(c?.parent.text ?? "?")] linkOpen=\(c?.parent.assist.linkOpen ?? false) items=\(c?.parent.assist.items.count ?? -1) bar=\(view.inputAccessoryView != nil)")
+}
+
 @MainActor private func smokeEditor(_ view: UITextView) {
+    smokeState(view, "make")
     DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak view] in
-        guard let view else { return }
-        let d = UserDefaults.standard, text = view.text as NSString
-        if let word = d.string(forKey: "smokeSelect"), text.range(of: word).location != NSNotFound {
-            view.becomeFirstResponder()
-            view.selectedRange = text.range(of: word)
-        }
-        if let word = d.string(forKey: "smokeCursor"), text.range(of: word).location != NSNotFound {
-            view.becomeFirstResponder()
-            view.selectedRange = NSRange(location: NSMaxRange(text.range(of: word)), length: 0)
-        }
-        if let typed = d.string(forKey: "smokeType"), text.length > 0 {
-            view.becomeFirstResponder()
-            view.selectedRange = NSRange(location: text.length, length: 0)
+        guard let view else { diag("t4 view gone"); return }
+        smokeState(view, "t4")
+        if let typed = UserDefaults.standard.string(forKey: "smokeType") {
+            let ok = view.becomeFirstResponder()
+            view.selectedRange = NSRange(location: (view.text as NSString).length, length: 0)
             view.insertText("\n" + typed)
+            diag("inserted becomeFirst=\(ok) editable=\(view.isEditable)")
+            smokeState(view, "after")
         }
     }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 7) { [weak view] in
+        guard let view else { diag("t7 view gone"); return }
+        smokeState(view, "t7")
+    }
 }
-#endif
 #endif
