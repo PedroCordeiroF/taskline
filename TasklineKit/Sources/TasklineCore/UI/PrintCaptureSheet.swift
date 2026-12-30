@@ -37,8 +37,16 @@ struct PrintCaptureSheet<Host: StudioHost>: View {
             ZStack {
                 KuroeMark(size: 36).foregroundStyle(TLColor.text)
                 HStack {
-                    Button("Cancelar") { dismiss() }.buttonStyle(AeliraButtonStyle(.quiet))
-                        .keyboardShortcut(.cancelAction)
+                    Button { dismiss() } label: {
+                        HStack(spacing: 8) {
+                            Text("Cancelar")
+                            #if os(macOS)
+                            Keycap("esc").accessibilityHidden(true)
+                            #endif
+                        }
+                    }
+                    .buttonStyle(AeliraButtonStyle(.quiet))
+                    .keyboardShortcut(.cancelAction)
                     Spacer()
                 }
             }
@@ -114,8 +122,9 @@ struct PrintCaptureSheet<Host: StudioHost>: View {
                     Text("Ler texto da imagem").font(.body.weight(.semibold))
                     Text("\(device). Nada é enviado.").font(.caption).foregroundStyle(TLColor.muted)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .toggleStyle(.switch)
+            .toggleStyle(.kuroe)
             state
         }
         .foregroundStyle(TLColor.text)

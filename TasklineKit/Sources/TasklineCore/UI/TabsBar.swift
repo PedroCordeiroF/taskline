@@ -71,6 +71,8 @@ public struct NoteTabsBar: View {
     @State private var widths: [String: CGFloat] = [:]
     @State private var contentWidth: CGFloat = 0
     @State private var visibleWidth: CGFloat = 0
+    /// Onde a fila começa em relação à área visível (negativo quando rolada).
+    @State private var offset: CGFloat = 0
     @State private var hovered: String?
     @State private var renaming: String?
 
@@ -111,21 +113,36 @@ public struct NoteTabsBar: View {
                     }
                 }
                 .background(GeometryReader { geo in
+                    let start = geo.frame(in: .named("abas")).minX
                     Color.clear
-                        .onAppear { contentWidth = geo.size.width }
+                        .onAppear {
+                            contentWidth = geo.size.width
+                            offset = start
+                        }
                         .onChange(of: geo.size.width) { _, value in contentWidth = value }
+                        .onChange(of: start) { _, value in offset = value }
                 })
                 // arrastar uma aba não pode arrastar a janela junto
                 .onHover { NSApp.keyWindow?.isMovable = !$0 }
             }
             .scrollIndicators(.never)
-            .onChange(of: front) { _, id in if let id { proxy.scrollTo(id) } }
+            .coordinateSpace(name: "abas")
+            .mask { EdgeFade(leading: offset < -1, trailing: offset + contentWidth > visibleWidth + 1) }
+            // a aba ativa fica sempre à vista, fora da borda esmaecida
+            .onAppear { DispatchQueue.main.async { reveal(proxy) } }
+            .onChange(of: front) { _, _ in reveal(proxy) }
+            .onChange(of: contentWidth) { _, _ in reveal(proxy) }
+            .onChange(of: visibleWidth) { _, _ in reveal(proxy) }
         }
         .background(GeometryReader { geo in
             Color.clear
                 .onAppear { visibleWidth = geo.size.width }
                 .onChange(of: geo.size.width) { _, value in visibleWidth = value }
         })
+    }
+
+    private func reveal(_ proxy: ScrollViewProxy) {
+        if let front { proxy.scrollTo(front, anchor: .center) }
     }
 
     private func grouped(_ group: TabGroup, _ ids: [String]) -> some View {

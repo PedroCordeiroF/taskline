@@ -42,6 +42,8 @@ final class AssistController: ObservableObject {
     @Published var selected = 0
     @Published var selection: Selection?
     @Published var line: Line?
+    /// Cursor do editor em foco, para a barra do teclado formatar sem seleção (iPhone).
+    @Published var cursor: NSRange?
     /// Linha sob o ponteiro (Mac).
     @Published var hover: Line?
 
@@ -66,6 +68,7 @@ final class AssistController: ObservableObject {
             clear()
             return
         }
+        if cursor != range { cursor = range }
         if range.length > 0 {
             set(link: nil)
             set(line: nil)
@@ -113,6 +116,7 @@ final class AssistController: ObservableObject {
         set(link: nil)
         set(line: nil)
         if selection != nil { selection = nil }
+        if cursor != nil { cursor = nil }
     }
 
     func move(_ step: Int) {
@@ -151,12 +155,12 @@ final class AssistController: ObservableObject {
     }
 
     func wrap(_ open: String, _ close: String) {
-        guard let range = selection?.range else { return }
+        guard let range = selection?.range ?? cursor else { return }
         apply?(TextFormat.wrap(text(), range, open: open, close: close))
     }
 
     func style(_ style: TextFormat.LineStyle) {
-        guard let range = selection?.range else { return }
+        guard let range = selection?.range ?? cursor else { return }
         apply?(TextFormat.lines(text(), range, style: style))
     }
 
@@ -245,12 +249,13 @@ struct SelectionBar: View {
     @State private var page = Page.main
 
     #if os(iOS)
-    private let side: CGFloat = 40
+    private let side: CGFloat = 44
     #else
     private let side: CGFloat = 30
     #endif
 
-    private var tasks: Int { controller.selection?.tasks.count ?? 0 }
+    /// Com seleção, as linhas dela; só com o cursor (iPhone), a linha onde ele está.
+    private var tasks: Int { controller.selection?.tasks.count ?? (controller.line == nil ? 0 : 1) }
 
     var body: some View {
         #if os(iOS)
@@ -374,7 +379,7 @@ struct SelectionBar: View {
 
     private var title: String {
         #if os(iOS)
-        return tasks == 1 ? "Tarefa" : "Tarefas (\(tasks))"
+        return LineTasks.barTitle(tasks)
         #else
         return tasks == 1 ? "Transformar em tarefa" : "Transformar em tarefas (\(tasks))"
         #endif
@@ -422,14 +427,9 @@ struct AssistBar: View {
                 SlashBar(controller: slash)
             } else if assist.linkOpen {
                 LinkList(controller: assist)
-            } else if assist.selection != nil {
+            } else if assist.selection != nil || assist.cursor != nil {
+                // uma barra só: formatar rolando de lado, tarefa presa à direita
                 SelectionBar(controller: assist)
-            } else if let line = assist.line {
-                HStack {
-                    Spacer()
-                    LineTaskButton { assist.promote?([line.line]) }
-                }
-                .padding(.horizontal, 10)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

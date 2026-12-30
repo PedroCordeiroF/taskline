@@ -114,6 +114,13 @@ final class NoteImagesTests: XCTestCase {
         XCTAssertEqual(vault.privateImages(of: "projects/kuroe/ideias.md"), [])
     }
 
+    func testNoteWithoutImagesOffersNothing() throws {
+        // o aviso "ficou para trás" é só da nota que aponta para o print
+        try image("human/assets/print.png")
+        try vault.write("projects/um/sem.md", "Notas de versão 1.0\n")
+        XCTAssertEqual(vault.privateImages(of: "projects/um/sem.md"), [])
+    }
+
     func testNameCollisionNeverOverwrites() throws {
         try image("human/assets/a.png", "privada")
         try image("assets/a.png", "outra")

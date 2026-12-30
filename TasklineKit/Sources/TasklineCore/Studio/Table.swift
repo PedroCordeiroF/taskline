@@ -268,6 +268,14 @@ public struct MarkdownTable: Equatable, Sendable {
         }
     }
 
+    /// O menor que cada coluna aceita sem partir palavra no meio (letra um pouco folgada: cabeçalho é negrito).
+    public func floorWidths(character: Double = 8, padding: Double = 24) -> [Double] {
+        (0..<columnCount).map { c in
+            let longest = cells.flatMap { $0[c].split(whereSeparator: \.isWhitespace) }.map(\.count).max() ?? 0
+            return min(max(Double(longest) * character + padding, Self.minimumWidth), Self.maximumWidth)
+        }
+    }
+
     /// Quebrando linha, a tabela cabe no espaço; rolando, cada coluna fica do tamanho do texto.
     /// Uma largura ajustada à mão (`custom`, 0 = automática) sempre vale.
     public func widths(available: Double, custom: [Double] = [], wrap: Bool) -> [Double] {
@@ -276,6 +284,7 @@ public struct MarkdownTable: Equatable, Sendable {
         for i in out.indices where fixed[i] { out[i] = max(custom[i], Self.minimumWidth) }
         guard wrap, available > 0 else { return out }
         let taken = out.indices.filter { fixed[$0] }.reduce(0) { $0 + out[$1] }
+        let floors = floorWidths()
         var free = out.indices.filter { !fixed[$0] }
         var room = available - taken
         let wanted = free.reduce(0) { $0 + out[$1] }
@@ -285,7 +294,7 @@ public struct MarkdownTable: Equatable, Sendable {
             let share = room / Double(free.count)
             let small = free.filter { out[$0] <= share }
             if small.isEmpty {
-                for i in free { out[i] = max(share, Self.minimumWidth) }
+                for i in free { out[i] = max(share, floors[i]) }
                 break
             }
             for i in small { room -= out[i] }

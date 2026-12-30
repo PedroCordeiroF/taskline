@@ -276,7 +276,9 @@ public struct NoteView<Host: StudioHost>: View {
             if doc.isPrivate { Chip("Privado", symbol: "lock") }
             if let scope = doc.scope.first { Chip(scope) }
             if let review = doc.review { Chip("rever em \(review.date(minute: 720).formatted(.dateTime.day().month(.abbreviated).year().locale(Locale(identifier: "pt_BR"))))") }
-            ForEach(doc.tags.prefix(2), id: \.self) { Chip("#" + $0) }
+            ForEach(doc.tags.prefix(2), id: \.self) { tag in
+                TagPill("#" + tag, color: studio.colors.color("tags", tag))
+            }
             Image(systemName: studio.showProperties ? "chevron.up" : "chevron.down").font(.caption).foregroundStyle(TLColor.muted)
         }
     }
@@ -723,6 +725,10 @@ public struct MarkdownBody<Host: StudioHost>: View {
                 ?? AttributedString(segment.text)
             // links de fora do app só por https
             for run in part.runs where run.link != nil && run.link?.scheme != "https" { part[run.range].link = nil }
+            // o SwiftUI não desenha o riscado só pela intenção do Markdown
+            for run in part.runs where run.inlinePresentationIntent?.contains(.strikethrough) == true {
+                part[run.range].strikethroughStyle = .single
+            }
             if let kind = segment.highlight { part.backgroundColor = TLColor.highlight(kind) }
             if let link = segment.link {
                 let encoded = link.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""

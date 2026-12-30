@@ -103,7 +103,7 @@ struct ColorablePill: View {
         .accessibilityAction(named: "Escolher cor") { picking = true }
         .popover(isPresented: $picking) {
             ColorSwatches(title: label ?? value, selected: studio.colors.color(property, value),
-                          note: property == "tags" ? "vale para todas as notas" : "vale para esta opção") {
+                          note: property == "tags" ? "vale para todas as notas, neste aparelho" : "vale para esta opção, neste aparelho") {
                 studio.setColor($0, property: property, value: value)
                 picking = false
             }

@@ -412,4 +412,19 @@ public struct KDropdown<Value: Hashable>: View {
         .accessibilityValue(current?.title ?? "")
     }
 }
+/// Máscara que esmaece 24 pt na borda onde há conteúdo escondido.
+struct EdgeFade: View {
+    var leading = false
+    var trailing = false
+
+    var body: some View {
+        HStack(spacing: 0) {
+            LinearGradient(colors: [leading ? .clear : .black, .black], startPoint: .leading, endPoint: .trailing)
+                .frame(width: 24)
+            Rectangle()
+            LinearGradient(colors: [.black, trailing ? .clear : .black], startPoint: .leading, endPoint: .trailing)
+                .frame(width: 24)
+        }
+    }
+}
 #endif

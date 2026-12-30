@@ -2,6 +2,12 @@ import XCTest
 @testable import TasklineCore
 
 final class V060TableTests: XCTestCase {
+    func testColumnFloorFitsLongestWord() throws {
+        let table = try XCTUnwrap(MarkdownTable("| Responsável | Nota |\n| --- | --- |\n| Eu | " + String(repeating: "palavra ", count: 30) + "|"))
+        XCTAssertGreaterThanOrEqual(table.floorWidths()[0], 112)
+        XCTAssertGreaterThanOrEqual(table.widths(available: 200, wrap: true)[0], 112)
+    }
+
     typealias Cell = MarkdownTable.Cell
 
     func testRoundTripKeepsAlignmentPipesAndLineBreaks() throws {

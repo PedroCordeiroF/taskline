@@ -25,7 +25,7 @@ struct ImageStack: View {
     private func thumbnail(_ data: Data) -> some View {
         Group {
             if let image = Self.image(data) {
-                image.resizable().scaledToFill()
+                image.resizable().scaledToFit()
             } else {
                 Image(systemName: "photo").font(.title2).foregroundStyle(TLColor.muted)
             }
@@ -45,14 +45,18 @@ struct ImageStack: View {
     }
 }
 
-/// Fundo do quadro de prévia.
+/// Fundo do quadro de prévia: o destaque do tema se desfazendo na superfície.
 struct PreviewWash: ViewModifier {
+    @Environment(\.colorScheme) private var scheme
+
     func body(content: Content) -> some View {
         content
             .frame(maxWidth: .infinity)
-            .background(LinearGradient(colors: [TLColor.amb1, TLColor.card2], startPoint: .topLeading, endPoint: .bottomTrailing))
-            .clipShape(RoundedRectangle(cornerRadius: TLShape.card, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: TLShape.card, style: .continuous)
+            .background(LinearGradient(colors: [TLColor.accent.opacity(scheme == .dark ? 0.22 : 0.14), Color.clear],
+                                       startPoint: .topLeading, endPoint: .bottomTrailing))
+            .background(TLColor.card)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .strokeBorder(TLColor.line).allowsHitTesting(false))
     }
 }
@@ -72,15 +76,40 @@ struct ExposeImagesSheet: View {
     private var message: String {
         let origin = images.count == 1 ? "Ela está na sua pasta privada." : "Elas estão na sua pasta privada."
         let seen = images.count == 1 ? "vê-la" : "vê-las"
-        return "\(origin) Depois de mover a nota, você e os agentes poderão \(seen)."
+        let left = images.count == 1 ? "Sem a imagem, ela fica" : "Sem as imagens, elas ficam"
+        return "\(origin) Depois de mover a nota, você e os agentes poderão \(seen). "
+            + "\(left) na pasta privada e a nota mostra “imagem sumiu”."
     }
+
+    private var confirmTitle: String { images.count == 1 ? "Mover nota e imagem" : "Mover nota e imagens" }
+    private var skipTitle: String { images.count == 1 ? "Mover sem a imagem" : "Mover sem as imagens" }
 
     private var copied: Bool { images.contains { studio.vault.isUsed($0.file, besides: note.id) } }
 
     var body: some View {
+        #if os(macOS)
         VStack(alignment: .leading, spacing: 16) {
-            ImageStack(images: images.compactMap { studio.vault.image($0.file, from: note.id) })
-                .frame(height: 190)
+            details
+            buttons
+        }
+        .padding(24)
+        .frame(width: 520)
+        #else
+        ScrollView {
+            details.padding(24)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            buttons.padding(.horizontal, 24).padding(.vertical, 12).background(TLColor.bg)
+        }
+        .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
+        #endif
+    }
+
+    private var details: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            ImageStack(images: images.compactMap { studio.vault.image($0.file, from: note.id) }, width: 150)
+                .frame(height: 160)
                 .modifier(PreviewWash())
             Text(title).font(.system(.largeTitle, design: .serif).weight(.semibold)).foregroundStyle(TLColor.text)
             Text(message + (copied ? " Outra nota usa uma delas: ela será copiada." : ""))
@@ -93,38 +122,34 @@ struct ExposeImagesSheet: View {
                 if images.count > 6 { Text("+\(images.count - 6)").font(.callout).foregroundStyle(TLColor.muted) }
             }
             .foregroundStyle(TLColor.text)
-            buttons
         }
-        .padding(24)
-        #if os(macOS)
-        .frame(width: 520)
-        #else
-        .frame(maxHeight: .infinity, alignment: .top)
-        .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
-        #endif
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     @ViewBuilder private var buttons: some View {
         #if os(macOS)
         HStack(spacing: 12) {
-            button("Cancelar", color: TLColor.text, border: TLColor.edge, cancel).keyboardShortcut(.cancelAction)
+            button("Cancelar", color: TLColor.text, border: TLColor.edge, hint: "esc", cancel).keyboardShortcut(.cancelAction)
             Spacer()
-            Button("Mover sem as imagens", action: skip).buttonStyle(AeliraButtonStyle(.quiet))
-            button("Mover nota e imagens", color: TLColor.warn, border: TLColor.warn, confirm)
+            Button(skipTitle, action: skip).buttonStyle(AeliraButtonStyle(.quiet))
+            button(confirmTitle, color: TLColor.warn, border: TLColor.warn, confirm)
         }
         #else
         VStack(spacing: 8) {
-            button("Mover nota e imagens", color: TLColor.warn, border: TLColor.warn, confirm)
+            button(confirmTitle, color: TLColor.warn, border: TLColor.warn, confirm)
             button("Cancelar", color: TLColor.text, border: TLColor.edge, cancel)
-            Button("Mover sem as imagens", action: skip).buttonStyle(AeliraButtonStyle(.quiet)).frame(minHeight: 44)
+            Button(skipTitle, action: skip).buttonStyle(AeliraButtonStyle(.quiet)).frame(minHeight: 44)
         }
         #endif
     }
 
-    private func button(_ title: String, color: Color, border: Color, _ action: @escaping () -> Void) -> some View {
+    private func button(_ title: String, color: Color, border: Color, hint: String? = nil,
+                        _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title).font(.callout.weight(.semibold)).foregroundStyle(color)
+            HStack(spacing: 8) {
+                Text(title).font(.callout.weight(.semibold)).foregroundStyle(color)
+                if let hint { Keycap(hint).foregroundStyle(TLColor.muted).accessibilityHidden(true) }
+            }
                 .padding(.horizontal, 18)
                 #if os(macOS)
                 .frame(height: 34)
@@ -204,6 +229,7 @@ struct MissingImage: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, minHeight: 88, alignment: .leading)
+        .background(TLColor.card, in: RoundedRectangle(cornerRadius: TLShape.card, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: TLShape.card, style: .continuous)
             .strokeBorder(TLColor.edge, style: StrokeStyle(lineWidth: 1.5, dash: [6, 5])).allowsHitTesting(false))
         .fileImporter(isPresented: $picking, allowedContentTypes: [.image]) { result in

@@ -119,6 +119,17 @@ public enum TextFormat {
     public static func wrap(_ text: String, _ range: NSRange, open: String, close: String) -> TextEdit {
         let ns = text as NSString
         let o = (open as NSString).length, c = (close as NSString).length
+        // sem seleção (barra do teclado): os sinais entram com o cursor no meio; no meio deles, saem
+        if range.length == 0 {
+            let at = range.location
+            if at >= o, at + c <= ns.length,
+               ns.substring(with: NSRange(location: at - o, length: o)) == open,
+               ns.substring(with: NSRange(location: at, length: c)) == close {
+                return TextEdit(range: NSRange(location: at - o, length: o + c), text: "",
+                                selection: NSRange(location: at - o, length: 0))
+            }
+            return TextEdit(range: range, text: open + close, selection: NSRange(location: at + o, length: 0))
+        }
         // espaços e quebras das pontas ficam de fora, senão o Markdown não vale
         var start = range.location, end = NSMaxRange(range)
         func blank(_ i: Int) -> Bool { [" ", "\n", "\t"].contains(ns.substring(with: NSRange(location: i, length: 1))) }
@@ -196,6 +207,11 @@ public enum LineTasks {
             if case .check = block.kind { return block.id >= first && block.id <= last && !block.text.isEmpty }
             return false
         }.map(\.id)
+    }
+
+    /// Rótulo da ação na barra do teclado.
+    public static func barTitle(_ count: Int) -> String {
+        count == 1 ? "Virar tarefa" : "Transformar em tarefas (\(count))"
     }
 
     /// Texto do item de checklist da linha; nil se não for um item local.

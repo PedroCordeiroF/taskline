@@ -22,6 +22,8 @@ struct TableEditor: View {
     @State private var custom: [Double] = []
     @State private var scroll = false
     @State private var available: Double = 0
+    @State private var contentEnd: CGFloat = 0
+    @State private var visibleWidth: CGFloat = 0
     @State private var hovering = false
     @State private var dragging: (column: Int, start: Double)?
 
@@ -92,9 +94,24 @@ struct TableEditor: View {
 
         return VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .top, spacing: 6) {
-                ScrollView(.horizontal, showsIndicators: false) { body }
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: widths.reduce(0, +), alignment: .leading)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    body.background(GeometryReader { geo in
+                        let end = geo.frame(in: .named("tabela")).maxX
+                        Color.clear
+                            .onAppear { contentEnd = end }
+                            .onChange(of: end) { _, value in contentEnd = value }
+                    })
+                }
+                .coordinateSpace(name: "tabela")
+                .background(GeometryReader { geo in
+                    Color.clear
+                        .onAppear { visibleWidth = geo.size.width }
+                        .onChange(of: geo.size.width) { _, value in visibleWidth = value }
+                })
+                // coluna cortada: esmaece na borda para mostrar que há mais
+                .mask { EdgeFade(trailing: contentEnd > visibleWidth + 1) }
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: widths.reduce(0, +), alignment: .leading)
                 plus("Adicionar coluna") { change { $0.insertColumn(at: $0.columnCount) } }
             }
             plus("Adicionar linha") { change { $0.insertRow(at: $0.rowCount) } }
@@ -103,7 +120,7 @@ struct TableEditor: View {
 
     private func plus(_ label: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: "plus").font(.caption.weight(.semibold)).foregroundStyle(TLColor.muted)
+            Image(systemName: "plus").font(.caption.weight(.semibold)).foregroundStyle(TLColor.text)
                 .frame(width: target, height: target)
                 .background(Capsule().strokeBorder(TLColor.line))
                 .contentShape(Capsule())
@@ -194,7 +211,7 @@ struct TableEditor: View {
                     scroll.toggle()
                     savePrefs()
                 } label: {
-                    pill(scroll ? "Quebrar linhas" : "Rolar para o lado",
+                    pill(scroll ? "Quebrar linhas" : "Não quebrar linhas",
                          scroll ? "text.append" : "arrow.left.and.right")
                 }
                 if custom.contains(where: { $0 > 0 }) {
@@ -497,23 +514,56 @@ private final class CellTextView: UITextView {
         lineBreak = false
     }
 
-    func accessory() -> UIToolbar {
-        let bar = UIToolbar(frame: CGRect(x: 0, y: 0, width: 320, height: 44))
-        func item(_ icon: String, _ label: String, _ action: Selector) -> UIBarButtonItem {
-            let button = UIBarButtonItem(image: UIImage(systemName: icon), style: .plain, target: self, action: action)
-            button.accessibilityLabel = label
-            return button
-        }
-        bar.items = [
-            item("arrow.left", "Célula anterior", #selector(previousCell)),
-            item("arrow.right", "Próxima célula", #selector(nextCell)),
-            item("arrow.down", "Célula de baixo", #selector(belowCell)),
-            item("return", "Nova linha na célula", #selector(breakLine)),
-            UIBarButtonItem(systemItem: .flexibleSpace),
-            item("keyboard.chevron.compact.down", "Fechar teclado", #selector(finish)),
-        ]
-        bar.sizeToFit()
+    private var barHost: UIViewController?
+
+    /// A barra da célula na mesma cápsula da barra de formatação.
+    func accessory() -> UIInputView {
+        let bar = UIInputView(frame: CGRect(x: 0, y: 0, width: 0, height: 44), inputViewStyle: .keyboard)
+        let host = UIHostingController(rootView: CellBar(
+            previous: { [weak self] in self?.previousCell() },
+            next: { [weak self] in self?.nextCell() },
+            below: { [weak self] in self?.belowCell() },
+            newLine: { [weak self] in self?.breakLine() },
+            close: { [weak self] in self?.finish() }))
+        host.view.backgroundColor = .clear
+        host.view.frame = bar.bounds
+        host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        bar.addSubview(host.view)
+        barHost = host
         return bar
+    }
+}
+
+private struct CellBar: View {
+    let previous, next, below, newLine, close: () -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            HStack(spacing: 2) {
+                button("arrow.left", "Célula anterior", previous)
+                button("arrow.right", "Próxima célula", next)
+                button("arrow.down", "Célula de baixo", below)
+                button("return", "Nova linha na célula", newLine)
+            }
+            .background(TLColor.card, in: Capsule())
+            .overlay(Capsule().strokeBorder(TLColor.edge))
+            Spacer()
+            button("keyboard.chevron.compact.down", "Fechar teclado", close)
+                .background(TLColor.card, in: Circle())
+                .overlay(Circle().strokeBorder(TLColor.edge))
+        }
+        .padding(.horizontal, 8)
+        .foregroundStyle(TLColor.accentText)
+    }
+
+    private func button(_ symbol: String, _ label: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: 15, weight: .semibold))
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
     }
 }
 
@@ -542,6 +592,7 @@ struct TableCellField: UIViewRepresentable {
         view.tintColor = UIColor(TLColor.accent)
         view.textAlignment = align == .center ? .center : align == .right ? .right : .left
         view.inputAccessoryView = view.accessory()
+        KeyboardReveal.start()
         DispatchQueue.main.async { view.becomeFirstResponder() }
         return view
     }
@@ -562,7 +613,13 @@ struct TableCellField: UIViewRepresentable {
         var parent: TableCellField
         init(_ parent: TableCellField) { self.parent = parent }
 
-        func textViewDidChange(_ textView: UITextView) { parent.text = textView.text }
+        func textViewDidChange(_ textView: UITextView) {
+            parent.text = textView.text
+            KeyboardReveal.reveal(textView)
+        }
+
+        func textViewDidBeginEditing(_ textView: UITextView) { KeyboardReveal.reveal(textView) }
+        func textViewDidChangeSelection(_ textView: UITextView) { KeyboardReveal.reveal(textView) }
 
         func textViewDidEndEditing(_ textView: UITextView) {
             DispatchQueue.main.async { [ended = parent.ended] in ended() }

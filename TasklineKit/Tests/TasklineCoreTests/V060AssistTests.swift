@@ -2,6 +2,27 @@ import XCTest
 @testable import TasklineCore
 
 final class V060AssistTests: XCTestCase {
+    func testBarTitleSingularAndPlural() {
+        XCTAssertEqual(LineTasks.barTitle(1), "Virar tarefa")
+        XCTAssertEqual(LineTasks.barTitle(3), "Transformar em tarefas (3)")
+    }
+
+    func testWrapWithoutSelectionPutsCursorInsideAndUndoes() {
+        let on = TextFormat.wrap("um ", NSRange(location: 3, length: 0), open: "**", close: "**")
+        XCTAssertEqual(on.text, "****")
+        XCTAssertEqual(on.selection, NSRange(location: 5, length: 0))
+        let off = TextFormat.wrap("um ****", NSRange(location: 5, length: 0), open: "**", close: "**")
+        XCTAssertEqual(off.range, NSRange(location: 3, length: 4))
+        XCTAssertEqual(off.text, "")
+    }
+
+    func testStrikeHidesMarksAndStrikesContent() {
+        let spans = MarkdownStyle.spans("um ~~dois~~ três")
+        XCTAssertTrue(spans.contains { $0.kind == .strike && $0.range == NSRange(location: 5, length: 4) })
+        XCTAssertEqual(spans.filter { $0.kind == .marker }.map(\.range),
+                       [NSRange(location: 3, length: 2), NSRange(location: 9, length: 2)])
+    }
+
     private func doc(_ id: String, _ title: String) -> StudioDoc {
         var meta = Frontmatter()
         meta["title"] = .text(title)

@@ -87,16 +87,13 @@ public struct SettingsShell<Page: View>: View {
             }
             .padding(.horizontal, 18)
             .padding(.top, 22)
-            ScrollViewReader { proxy in
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        ForEach(SettingsPage.allCases) { tab($0).id($0) }
-                    }
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 12)
-                }
-                .onAppear { proxy.scrollTo(current) }
+            // em linhas, para nenhuma aba ficar cortada
+            TLChipFlow {
+                ForEach(SettingsPage.allCases) { tab($0) }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 18)
+            .padding(.vertical, 12)
             scroller
         }
         #endif
@@ -266,6 +263,7 @@ public struct AppearanceSettings<Host: StudioHost>: View {
                         .toggleStyle(.kuroeHidden)
                 }
             }
+            FontSettings(studio: studio)
             SettingGroup("Temas") {
                 VStack(alignment: .leading, spacing: 12) {
                     deck
@@ -295,7 +293,6 @@ public struct AppearanceSettings<Host: StudioHost>: View {
                 }
                 .padding(12)
             }
-            FontSettings(studio: studio)
             #if os(macOS)
             VimSettings()
             #endif

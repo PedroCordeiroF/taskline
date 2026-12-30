@@ -80,7 +80,8 @@ public enum TLColor {
 
     public static func highlight(_ kind: Highlight) -> Color {
         switch kind {
-        case .focus: return theme { $0.hlA }
+        // o padrão é lima pastel: na cor de destaque parecia texto selecionado
+        case .focus: return tagFill("lime")
         case .attention: return theme { $0.hlW }
         case .positive: return theme { $0.hlP }
         case .note: return theme { $0.hlN }

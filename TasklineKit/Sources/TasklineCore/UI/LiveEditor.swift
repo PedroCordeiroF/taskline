@@ -922,6 +922,67 @@ extension LiveEditor: NSViewRepresentable {
     }
 }
 #else
+/// O texto não rola sozinho: quem rola é a página em volta. Mantém o cursor (ou a seleção) 12 pt
+/// acima do teclado, já contando a barra presa a ele. Vale para o texto e para a célula de tabela.
+@MainActor
+enum KeyboardReveal {
+    /// Última moldura do teclado, em coordenadas da tela.
+    private static var keyboard: CGRect = .null
+    private static weak var editing: UITextView?
+    private static var observer: NSObjectProtocol?
+
+    static func start() {
+        guard observer == nil else { return }
+        observer = NotificationCenter.default.addObserver(forName: UIResponder.keyboardDidChangeFrameNotification,
+                                                          object: nil, queue: .main) { note in
+            let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
+            MainActor.assumeIsolated {
+                keyboard = frame ?? .null
+                if let editing { reveal(editing) }
+            }
+        }
+    }
+
+    static func reveal(_ view: UITextView) {
+        start()
+        editing = view
+        // espera o texto ganhar a altura nova
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak view] in
+            guard let view, view.isFirstResponder, let range = view.selectedTextRange,
+                  let window = view.window, let page = page(of: view) else { return }
+            var rect = view.caretRect(for: range.end)
+            let both = rect.union(view.caretRect(for: range.start))
+            var visible = page.convert(page.bounds, to: window)
+            let top = visible.minY + page.adjustedContentInset.top
+            var bottom = visible.maxY - page.adjustedContentInset.bottom
+            if !keyboard.isNull {
+                let inWindow = window.convert(keyboard, from: window.screen.coordinateSpace)
+                if inWindow.minY < window.bounds.maxY { bottom = min(bottom, inWindow.minY) }
+            }
+            bottom -= 12
+            // a seleção inteira quando cabe; senão, o fim dela
+            if both.height <= bottom - top { rect = both }
+            visible = view.convert(rect, to: window)
+            var delta: CGFloat = 0
+            if visible.maxY > bottom { delta = visible.maxY - bottom } else if visible.minY < top { delta = visible.minY - top }
+            guard abs(delta) > 0.5 else { return }
+            var offset = page.contentOffset
+            offset.y = max(-page.adjustedContentInset.top, offset.y + delta)
+            page.setContentOffset(offset, animated: true)
+        }
+    }
+
+    /// A rolagem vertical em volta (a da tabela anda só de lado).
+    private static func page(of view: UIView) -> UIScrollView? {
+        var up = view.superview
+        while let next = up {
+            if let scroll = next as? UIScrollView, scroll.contentSize.height > scroll.bounds.height + 1 { return scroll }
+            up = next.superview
+        }
+        return nil
+    }
+}
+
 extension LiveEditor: UIViewRepresentable {
     public func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -941,6 +1002,7 @@ extension LiveEditor: UIViewRepresentable {
         view.textContainer.lineFragmentPadding = 0
         view.smartQuotesType = .no
         view.smartDashesType = .no
+        KeyboardReveal.start()
         view.tintColor = UIColor(TLColor.accentText)
         view.text = text
         view.assist = assist
@@ -1018,7 +1080,7 @@ extension LiveEditor: UIViewRepresentable {
         }
 
         private lazy var bar: UIInputView = {
-            let bar = UIInputView(frame: CGRect(x: 0, y: 0, width: 0, height: 52), inputViewStyle: .keyboard)
+            let bar = UIInputView(frame: CGRect(x: 0, y: 0, width: 0, height: 44), inputViewStyle: .keyboard)
             let host = UIHostingController(rootView: AssistBar(slash: parent.slash, assist: parent.assist))
             host.view.backgroundColor = .clear
             host.view.frame = bar.bounds
@@ -1031,9 +1093,9 @@ extension LiveEditor: UIViewRepresentable {
 
         private func showBar(on view: UITextView) {
             let assist = parent.assist
-            let height: CGFloat = parent.slash.open ? 52
+            let height: CGFloat = parent.slash.open ? 44
                 : assist.linkOpen ? LinkList.height(assist.items.count)
-                : assist.selection != nil || assist.line != nil ? 52 : 0
+                : assist.selection != nil || assist.cursor != nil ? 44 : 0
             guard height > 0 else {
                 if view.inputAccessoryView != nil {
                     view.inputAccessoryView = nil
@@ -1094,29 +1156,21 @@ extension LiveEditor: UIViewRepresentable {
             parent.text = view.text
             restyle(view)
             view.invalidateIntrinsicContentSize()
-            followCaret(view)
-        }
-
-        /// O texto não rola sozinho: quem rola é a página em volta.
-        private func followCaret(_ view: UITextView) {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak view] in
-                guard let view, view.isFirstResponder, let range = view.selectedTextRange else { return }
-                var parent = view.superview
-                while let next = parent, !(next is UIScrollView) { parent = next.superview }
-                guard let scroll = parent as? UIScrollView else { return }
-                let caret = view.convert(view.caretRect(for: range.end), to: scroll)
-                scroll.scrollRectToVisible(caret.insetBy(dx: 0, dy: -32), animated: true)
-            }
+            KeyboardReveal.reveal(view)
         }
 
         public func textViewDidChangeSelection(_ view: UITextView) {
+            KeyboardReveal.reveal(view)
             guard view.text == parent.text else { return }
             DispatchQueue.main.async { [weak self, weak view] in
                 if let view { self?.restyle(view) }
             }
         }
 
-        public func textViewDidBeginEditing(_ view: UITextView) { restyle(view) }
+        public func textViewDidBeginEditing(_ view: UITextView) {
+            restyle(view)
+            KeyboardReveal.reveal(view)
+        }
         public func textViewDidEndEditing(_ view: UITextView) { restyle(view) }
 
         public func textView(_ view: UITextView, shouldChangeTextIn range: NSRange, replacementText: String) -> Bool {

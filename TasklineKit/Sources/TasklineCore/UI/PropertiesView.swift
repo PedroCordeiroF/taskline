@@ -16,9 +16,11 @@ private struct PropertyRow<Content: View>: View {
     #if os(iOS)
     private let height: CGFloat = 44
     private let labelWidth: CGFloat = 120
+    private static var gap: CGFloat { 8 }
     #else
     private let height: CGFloat = 32
     private let labelWidth: CGFloat = 144
+    private static var gap: CGFloat { 0 }
     #endif
 
     var body: some View {
@@ -44,6 +46,7 @@ private struct PropertyRow<Content: View>: View {
                 .lineLimit(1)
                 .frame(width: labelWidth, height: height, alignment: .leading)
                 .contentShape(Rectangle())
+                .padding(.trailing, Self.gap)
                 #if os(iOS)
                 .draggable(draggable)
                 .contextMenu {
@@ -86,6 +89,8 @@ struct PropertiesEditor: View {
     @State private var newName = ""
     @State private var adding: [String: String] = [:]
     @FocusState private var focus: String?
+    /// Campo para um responsável que ainda não está na lista.
+    @State private var naming = false
     /// Propriedades vazias que a pessoa pediu para preencher.
     @State private var revealed: Set<String> = []
 
@@ -292,7 +297,11 @@ struct PropertiesEditor: View {
             KMenu("Responsável") {
                 known.map { name in
                     KItem(name, checked: current == name) { meta["assignee"] = Assignee.stored(name).map { .text($0) } }
-                } + [KItem(Assignee.none, id: "__none", checked: current == nil) { meta["assignee"] = nil }]
+                } + [KItem(Assignee.none, id: "__none", checked: current == nil) { meta["assignee"] = nil },
+                     KItem("Outro nome…", id: "__other", symbol: "plus") {
+                         // espera a lista fechar antes de abrir o campo
+                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { naming = true }
+                     }]
             } label: {
                 HStack(spacing: 6) {
                     Text(current ?? Assignee.none).font(.callout)
@@ -304,16 +313,15 @@ struct PropertiesEditor: View {
                 .overlay(Capsule().strokeBorder(TLColor.edge))
             }
             .fixedSize()
-            TextField("Outro nome…", text: Binding(get: { adding["assignee"] ?? "" }, set: { adding["assignee"] = $0 }))
-                .textFieldStyle(.plain)
-                .font(.caption)
+        }
+        .alert("Outro responsável", isPresented: $naming) {
+            TextField("Nome", text: Binding(get: { adding["assignee"] ?? "" }, set: { adding["assignee"] = $0 }))
                 .autocorrectionDisabled()
-                .focused($focus, equals: "assignee")
-                .onSubmit {
-                    if let name = Assignee.stored(adding["assignee"] ?? "") { meta["assignee"] = .text(name) }
-                    adding["assignee"] = ""
-                }
-                .accessibilityLabel("Outro responsável")
+            Button("Usar") {
+                if let name = Assignee.stored(adding["assignee"] ?? "") { meta["assignee"] = .text(name) }
+                adding["assignee"] = ""
+            }
+            Button("Cancelar", role: .cancel) { adding["assignee"] = "" }
         }
     }
 
@@ -396,12 +404,19 @@ struct PropertiesEditor: View {
                         ColorablePill(studio: studio, property: key, value: item, label: Self.label(item, key),
                                       remove: { remove(key, item) })
                     }
-                    TextField("+ adicionar", text: Binding(get: { adding[key] ?? "" }, set: { adding[key] = $0 }))
+                    TextField("", text: Binding(get: { adding[key] ?? "" }, set: { adding[key] = $0 }),
+                              prompt: Text("+ adicionar").foregroundColor(TLColor.muted))
                         .textFieldStyle(.plain)
                         .font(.caption)
                         .autocorrectionDisabled()
                         .focused($focus, equals: key)
+                        .padding(.horizontal, 10)
                         .frame(width: 110)
+                        .frame(minHeight: 26)
+                        .overlay(Capsule().strokeBorder(TLColor.edge).allowsHitTesting(false))
+                        .frame(minHeight: Self.touch ? 44 : 26)
+                        .contentShape(Rectangle())
+                        .onTapGesture { focus = key }
                         .onSubmit { add(key, adding[key] ?? "") }
                         .accessibilityLabel("Adicionar em \(PropertyNames.label(key))")
             }
