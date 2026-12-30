@@ -76,7 +76,24 @@ struct TableEditor: View {
 
     private func widths(_ table: MarkdownTable) -> [Double] {
         // sobra o botão de coluna
-        table.widths(available: max(available - Double(target) - 6, 0), custom: custom, wrap: !scroll)
+        table.widths(available: max(available - Double(target) - 6, 0), custom: custom, wrap: !scroll,
+                     floors: floors(table))
+    }
+
+    /// A maior palavra de cada coluna, medida com a letra da célula: nada se parte no meio.
+    private func floors(_ table: MarkdownTable) -> [Double] {
+        (0..<table.columnCount).map { c in
+            var longest = 0.0
+            for r in 0..<table.rowCount {
+                let font = tableFont(bold: r == 0)
+                for word in table[MarkdownTable.Cell(r, c)].split(whereSeparator: \.isWhitespace) {
+                    let size = (String(word) as NSString).size(withAttributes: [.font: font])
+                    longest = max(longest, Double(size.width))
+                }
+            }
+            // recuo de 12 de cada lado e uma folga
+            return longest.rounded(.up) + 28
+        }
     }
 
     private func grid(_ table: MarkdownTable) -> some View {

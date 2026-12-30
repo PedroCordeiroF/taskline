@@ -88,4 +88,12 @@ final class V060PrintTests: XCTestCase {
         XCTAssertNotNil(PrintCapture.refusal(demo: true))
         XCTAssertNil(PrintCapture.refusal(demo: false))
     }
+
+    func testMeasuredFloorsWinAndCrowdedTableGivesLongTextRoom() {
+        let table = MarkdownTable("| Etapa | Responsável | O que falta |\n| --- | --- | --- |\n| Desenho | Ana | Conferir cores nos temas claros e escuros antes de fechar a direção |")!
+        let widths = table.widths(available: 300, wrap: true, floors: [92, 130, 90])
+        XCTAssertEqual(widths[1], 130)
+        XCTAssertEqual(widths[2], MarkdownTable.readingWidth)
+        XCTAssertGreaterThanOrEqual(widths[0], 92)
+    }
 }

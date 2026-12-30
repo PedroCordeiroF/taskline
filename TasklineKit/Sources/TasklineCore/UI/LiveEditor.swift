@@ -947,30 +947,39 @@ enum KeyboardReveal {
     static func reveal(_ view: UITextView) {
         start()
         editing = view
-        // espera o texto ganhar a altura nova
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak view] in
-            guard let view, view.isFirstResponder, let range = view.selectedTextRange,
-                  let window = view.window, let page = page(of: view) else { return }
-            var rect = view.caretRect(for: range.end)
-            let both = rect.union(view.caretRect(for: range.start))
-            var visible = page.convert(page.bounds, to: window)
-            let top = visible.minY + page.adjustedContentInset.top
-            var bottom = visible.maxY - page.adjustedContentInset.bottom
-            if !keyboard.isNull {
-                let inWindow = window.convert(keyboard, from: window.screen.coordinateSpace)
-                if inWindow.minY < window.bounds.maxY { bottom = min(bottom, inWindow.minY) }
-            }
-            bottom -= 12
-            // a seleção inteira quando cabe; senão, o fim dela
-            if both.height <= bottom - top { rect = both }
-            visible = view.convert(rect, to: window)
-            var delta: CGFloat = 0
-            if visible.maxY > bottom { delta = visible.maxY - bottom } else if visible.minY < top { delta = visible.minY - top }
-            guard abs(delta) > 0.5 else { return }
-            var offset = page.contentOffset
-            offset.y = max(-page.adjustedContentInset.top, offset.y + delta)
-            page.setContentOffset(offset, animated: true)
+        // espera o texto ganhar a altura nova; de novo depois que teclado e barra param de se mexer
+        for delay in [0.1, 0.45] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak view] in scroll(to: view) }
         }
+    }
+
+    private static func scroll(to view: UITextView?) {
+        guard let view, view.isFirstResponder, let range = view.selectedTextRange,
+              let window = view.window, let page = page(of: view) else { return }
+        var rect = view.caretRect(for: range.end)
+        let both = rect.union(view.caretRect(for: range.start))
+        var visible = page.convert(page.bounds, to: window)
+        let top = visible.minY + page.adjustedContentInset.top
+        var bottom = visible.maxY - page.adjustedContentInset.bottom
+        if !keyboard.isNull {
+            let inWindow = window.convert(keyboard, from: window.screen.coordinateSpace)
+            if inWindow.minY < window.bounds.maxY { bottom = min(bottom, inWindow.minY) }
+        }
+        // o topo real da barra presa ao teclado, que pode passar da moldura informada
+        if let bar = view.inputAccessoryView, bar.window != nil, bar.bounds.height > 0 {
+            let top = bar.convert(bar.bounds, to: nil).minY
+            if top > visible.minY { bottom = min(bottom, top) }
+        }
+        bottom -= 12
+        // a seleção inteira quando cabe; senão, o fim dela
+        if both.height <= bottom - top { rect = both }
+        visible = view.convert(rect, to: window)
+        var delta: CGFloat = 0
+        if visible.maxY > bottom { delta = visible.maxY - bottom } else if visible.minY < top { delta = visible.minY - top }
+        guard abs(delta) > 0.5 else { return }
+        var offset = page.contentOffset
+        offset.y = max(-page.adjustedContentInset.top, offset.y + delta)
+        page.setContentOffset(offset, animated: true)
     }
 
     /// A rolagem vertical em volta (a da tabela anda só de lado).
@@ -980,7 +989,14 @@ enum KeyboardReveal {
             if let scroll = next as? UIScrollView, scroll.contentSize.height > scroll.bounds.height + 1 { return scroll }
             up = next.superview
         }
-        return nil
+        // nota curta (cabe sem o teclado): vale a rolagem vertical de fora
+        up = view.superview
+        var outer: UIScrollView?
+        while let next = up {
+            if let scroll = next as? UIScrollView, scroll.contentSize.width <= scroll.bounds.width + 1 { outer = scroll }
+            up = next.superview
+        }
+        return outer
     }
 }
 
@@ -1109,6 +1125,8 @@ extension LiveEditor: UIViewRepresentable {
             bar.frame.size.height = height
             view.inputAccessoryView = bar
             view.reloadInputViews()
+            // a barra mudou de altura: o cursor volta para cima dela
+            KeyboardReveal.reveal(view)
         }
 
         func run(_ command: SlashMenu.Command, in view: UITextView) {

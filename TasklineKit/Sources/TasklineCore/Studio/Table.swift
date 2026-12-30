@@ -259,6 +259,8 @@ public struct MarkdownTable: Equatable, Sendable {
 
     public static let minimumWidth = 88.0
     public static let maximumWidth = 360.0
+    /// Largura de leitura de uma coluna de texto longo numa tabela que rola de lado.
+    public static let readingWidth = 200.0
 
     /// Largura que cada coluna pede pelo texto (aproximação estável, igual no Mac e no iPhone).
     public func naturalWidths(character: Double = 7.4, padding: Double = 24) -> [Double] {
@@ -278,13 +280,18 @@ public struct MarkdownTable: Equatable, Sendable {
 
     /// Quebrando linha, a tabela cabe no espaço; rolando, cada coluna fica do tamanho do texto.
     /// Uma largura ajustada à mão (`custom`, 0 = automática) sempre vale.
-    public func widths(available: Double, custom: [Double] = [], wrap: Bool) -> [Double] {
-        var out = naturalWidths()
+    /// `floors`: a largura da maior palavra medida com a letra real, quando a tela sabe medir.
+    public func widths(available: Double, custom: [Double] = [], wrap: Bool, floors measured: [Double]? = nil) -> [Double] {
+        let floors = measured.map { $0.map { min(max($0, Self.minimumWidth), Self.maximumWidth) } } ?? floorWidths()
+        var out = zip(naturalWidths(), floors).map { max($0, $1) }
         let fixed = out.indices.map { custom.indices.contains($0) && custom[$0] > 0 }
         for i in out.indices where fixed[i] { out[i] = max(custom[i], Self.minimumWidth) }
         guard wrap, available > 0 else { return out }
         let taken = out.indices.filter { fixed[$0] }.reduce(0) { $0 + out[$1] }
-        let floors = floorWidths()
+        // se nem as palavras cabem, a tabela vai rolar de qualquer jeito: texto longo ganha respiro
+        if floors.indices.reduce(0, { $0 + (fixed[$1] ? out[$1] : floors[$1]) }) > available {
+            return out.indices.map { fixed[$0] ? out[$0] : min(out[$0], max(floors[$0], Self.readingWidth)) }
+        }
         var free = out.indices.filter { !fixed[$0] }
         var room = available - taken
         let wanted = free.reduce(0) { $0 + out[$1] }

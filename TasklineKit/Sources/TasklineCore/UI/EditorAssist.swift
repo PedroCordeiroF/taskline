@@ -426,7 +426,10 @@ struct AssistBar: View {
             if slash.open {
                 SlashBar(controller: slash)
             } else if assist.linkOpen {
+                // cartão opaco: a lista não se mistura com o texto atrás
                 LinkList(controller: assist)
+                    .floating(RoundedRectangle(cornerRadius: 14))
+                    .padding(.horizontal, 8)
             } else if assist.selection != nil || assist.cursor != nil {
                 // uma barra só: formatar rolando de lado, tarefa presa à direita
                 SelectionBar(controller: assist)
