@@ -97,7 +97,7 @@ struct RootView: View {
     private var hardwareKeys: some View {
         let map = ShortcutMap(stored: shortcuts)
         return ZStack {
-            ForEach(ShortcutAction.allCases.filter { $0.onPhone && $0 != .closeTab && $0 != .nextTab && $0 != .previousTab }) { action in
+            ForEach(ShortcutAction.allCases.filter { $0.onPhone && $0 != .closeTab && $0 != .nextTab && $0 != .previousTab && $0 != .promoteTask }) { action in
                 Button(action.title) { run(action) }.kShortcut(action, map)
             }
         }
@@ -124,8 +124,9 @@ struct RootView: View {
         case .changes: model.go(.changes)
         case .daily: studio.daily(host: model)
         case .properties: studio.showProperties.toggle()
-        // abas ficam na barra de abas; barra lateral e atualizar são do Mac
-        case .closeTab, .nextTab, .previousTab, .toggleSidebar, .refresh: break
+        // abas ficam na barra de abas; barra lateral e atualizar são do Mac;
+        // ⌘⇧↵ é tratado pelo próprio editor
+        case .closeTab, .nextTab, .previousTab, .toggleSidebar, .refresh, .promoteTask: break
         }
     }
 
