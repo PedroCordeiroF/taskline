@@ -164,7 +164,7 @@ extension Vault {
     /// Ajusta os links (e os arquivos) depois que a nota mudou de lugar ou de privacidade.
     /// `exposing` é o OK da pessoa para tirar imagens de `human/`.
     public func relinkImages(_ path: String, was oldPath: String, wasPrivate: Bool, exposing: Bool,
-                             now: Date = Date()) throws {
+                             keepingOriginals: Bool = false, now: Date = Date()) throws {
         guard var doc = read(path) else { throw VaultError.badPath }
         let moved = path != oldPath
         var changes: [(NSRange, String)] = []
@@ -175,7 +175,7 @@ extension Vault {
         func transfer(_ file: String, to folder: String, keep: Bool) throws -> String {
             if let target = done[file] { return target }
             let managed = file.hasPrefix("assets/") || file.hasPrefix("human/assets/")
-            let used = keep || !managed || isUsed(file, besides: path)
+            let used = keepingOriginals || keep || !managed || isUsed(file, besides: path)
             let target = try copy(file, into: folder)
             done[file] = target
             if !used { leaving.append(file) }
@@ -222,8 +222,9 @@ extension Vault {
     }
 
     /// O clique em "Copiar para assets/": traz as imagens que a nota compartilhada usa ou perdeu.
+    /// Só copia: o original continua em `human/`, como o aviso diz.
     public func bringImages(_ path: String, now: Date = Date()) throws {
         guard let doc = read(path), !doc.isPrivate else { throw VaultError.privateNote }
-        try relinkImages(path, was: path, wasPrivate: false, exposing: true, now: now)
+        try relinkImages(path, was: path, wasPrivate: false, exposing: true, keepingOriginals: true, now: now)
     }
 }

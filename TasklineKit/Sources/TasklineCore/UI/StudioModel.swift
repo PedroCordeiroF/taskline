@@ -182,7 +182,7 @@ public final class StudioModel: ObservableObject {
         remember([id] + recents.filter { $0 != id })
     }
 
-    /// Gancho para `kuroe://open?note=…` (atalhos e, no futuro, App Intents).
+    /// Destino dos links `kuroe://today`, `daily` e `task/<id>`.
     public func open<H: StudioHost>(link: DeepLink, host: H) {
         paletteOpen = false
         settingsOpen = false

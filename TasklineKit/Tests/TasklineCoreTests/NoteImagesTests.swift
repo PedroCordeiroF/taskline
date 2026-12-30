@@ -133,7 +133,9 @@ final class NoteImagesTests: XCTestCase {
         XCTAssertEqual(vault.privateImages(of: "projects/um/n.md"), [PrivateImage(file: "human/assets/a.png", linked: true)])
         try vault.bringImages("projects/um/n.md")
         XCTAssertEqual(body("projects/um/n.md"), "![](assets/a.png)\n")
-        XCTAssertFalse(exists("human/assets/a.png"))
+        XCTAssertTrue(exists("human/assets/a.png"), "o aviso diz copiar: o original fica")
+        XCTAssertTrue(shows("projects/um/n.md"))
+        XCTAssertEqual(vault.privateImages(of: "projects/um/n.md"), [])
     }
 
     func testVisibilitySharedToPrivate() throws {
