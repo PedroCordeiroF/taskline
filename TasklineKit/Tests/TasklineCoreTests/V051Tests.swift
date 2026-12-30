@@ -34,6 +34,14 @@ final class V051Tests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("assets").path))
     }
 
+    func testImagePathNeverClimbsOutOfTheVault() throws {
+        let vault = Vault(root: FileManager.default.temporaryDirectory.appendingPathComponent("img-" + UUID().uuidString))
+        let link = try vault.addImage(Data([1]), ext: "png", for: "projects/nota.md")
+        XCTAssertNotNil(vault.image("../" + link, from: "projects/nota.md"))
+        XCTAssertNil(vault.image("../../" + link, from: "projects/nota.md"))
+        XCTAssertNil(vault.image("../../../etc/hosts", from: "projects/nota.md"))
+    }
+
     func testImageLineInsertionAndRemoval() {
         XCTAssertEqual(NoteAssets.insertion("assets/a.png", into: "oi", at: 2), "\n![](assets/a.png)\n")
         XCTAssertEqual(NoteAssets.insertion("assets/a.png", into: "oi\n", at: 3), "![](assets/a.png)\n")
@@ -76,6 +84,7 @@ final class V051Tests: XCTestCase {
                                               FileChange(path: "b.md", kind: .removed)]), "Atualiza 1, remove 1 arquivos")
         XCTAssertTrue(SecretScan.looksSecret("token ghp_" + String(repeating: "a", count: 36)))
         XCTAssertFalse(SecretScan.looksSecret("uma nota sobre tasks-do-dia e sk-curto"))
+        XCTAssertFalse(SecretScan.looksSecret("[[task-planejar-as-metas-do-primeiro-trimestre]]"))
     }
 
     func testDiffKeepsOnlyHunks() {

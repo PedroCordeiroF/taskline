@@ -298,7 +298,7 @@ public struct Vault: Sendable {
         var relative: [String] = []
         // resolve `../` sem sair do vault
         for part in (folder + "/" + clean).split(separator: "/") {
-            if part == ".." { if relative.isEmpty { break }; relative.removeLast() } else if part != "." { relative.append(String(part)) }
+            if part == ".." { if relative.isEmpty { return nil }; relative.removeLast() } else if part != "." { relative.append(String(part)) }
         }
         for candidate in [relative.joined(separator: "/"), clean, "assets/" + clean] {
             if let file = try? url(candidate), let data = try? Data(contentsOf: file) { return data }

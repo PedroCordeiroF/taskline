@@ -14,6 +14,8 @@ public actor RepoSync {
         var branch = ""
         var head = ""
         var base: [String: String] = [:]
+        /// Arquivos cuja versão enviada é pessoal. Opcional para ler o estado de versões anteriores.
+        var personal: [String]?
     }
 
     public struct Outcome: Equatable, Sendable {
@@ -21,6 +23,8 @@ public actor RepoSync {
         public var pushed = 0
         /// Arquivos em que os dois lados mudaram: as duas versões ficaram guardadas.
         public var conflicts: [String] = []
+        /// Arquivos que parecem ter chave ou senha e por isso não subiram.
+        public var held: [String] = []
     }
 
     private let root: URL
@@ -52,8 +56,24 @@ public actor RepoSync {
         let state = loadState(), local = localFiles()
         return Set(local.keys).union(state.base.keys).sorted().compactMap { path in
             guard local[path] != state.base[path] else { return nil }
-            return FileChange(path: path, kind: state.base[path] == nil ? .added : local[path] == nil ? .removed : .modified)
+            let kind: FileChange.Kind = state.base[path] == nil ? .added : local[path] == nil ? .removed : .modified
+            let personal = state.personal?.contains(path) == true
+                || read(path).map { FileChange.isPrivate(path, $0) } == true
+            return FileChange(path: path, kind: kind, isPrivate: personal)
         }
+    }
+
+    /// Mudanças ainda não enviadas que parecem ter chave ou senha.
+    public func suspects() -> [String] {
+        changes().filter { change in read(change.path).map { looksSecret(change, $0) } == true }.map(\.path)
+    }
+
+    private func looksSecret(_ change: FileChange, _ data: Data) -> Bool {
+        !change.isImage && SecretScan.looksSecret(String(decoding: data, as: UTF8.self))
+    }
+
+    private func held(_ path: String, _ data: Data, approved: Set<String>) -> Bool {
+        !approved.contains(path) && looksSecret(FileChange(path: path, kind: .modified), data)
     }
 
     /// Como o arquivo está no repositório (a versão do último envio). Precisa de rede.
@@ -64,20 +84,21 @@ public actor RepoSync {
 
     /// Recebe e depois envia. Chamadas simultâneas esperam a mesma rodada.
     /// `push: false` só recebe; `message` é a mensagem do commit escrita pela pessoa.
-    public func sync(push: Bool = true, message: String? = nil) async throws -> Outcome {
+    /// `approved`: arquivos com cara de chave que a pessoa mandou enviar assim mesmo.
+    public func sync(push: Bool = true, message: String? = nil, approved: Set<String> = []) async throws -> Outcome {
         if let running {
             // um commit pedido não pode se confundir com a rodada automática
             if message == nil { return try await running.value }
             _ = try? await running.value
-            return try await sync(push: push, message: message)
+            return try await sync(push: push, message: message, approved: approved)
         }
-        let task = Task { try await run(push: push, note: message) }
+        let task = Task { try await run(push: push, note: message, approved: approved) }
         running = task
         defer { running = nil }
         return try await task.value
     }
 
-    private func run(push: Bool, note: String?) async throws -> Outcome {
+    private func run(push: Bool, note: String?, approved: Set<String>) async throws -> Outcome {
         let info = try await api.info()
         if info.permissions?.push == false { throw GitHubError.forbidden }
         var state = loadState()
@@ -87,7 +108,7 @@ public actor RepoSync {
         var outcome = Outcome()
         for attempt in 1...3 {
             do {
-                try await round(&state, &outcome, push: push, note: note)
+                try await round(&state, &outcome, push: push, note: note, approved: approved)
                 return outcome
             } catch GitHubError.moved where attempt < 3 {
                 continue
@@ -96,13 +117,21 @@ public actor RepoSync {
         throw GitHubError.moved
     }
 
-    private func round(_ state: inout State, _ outcome: inout Outcome, push: Bool, note: String?) async throws {
+    private func round(_ state: inout State, _ outcome: inout Outcome, push: Bool, note: String?,
+                       approved: Set<String>) async throws {
+        outcome.held = []
         var head = try await api.head(state.branch)
         if head == nil {
             // repositório vazio: o primeiro arquivo precisa da API de conteúdo
             guard push else { return }
             let local = localFiles()
-            guard let first = local.keys.sorted().first, let data = read(first) else { return }
+            var found: (path: String, data: Data)?
+            for path in local.keys.sorted() {
+                guard let data = read(path) else { continue }
+                if held(path, data, approved: approved) { outcome.held.append(path) }
+                else if found == nil { found = (path, data) }
+            }
+            guard let (first, data) = found else { return }
             try await api.createFirstFile(first, data, message: note ?? message(1))
             state.base = [first: GitBlob.sha(data)]
             outcome.pushed += 1
@@ -118,12 +147,18 @@ public actor RepoSync {
             save(state)
         }
         let local = localFiles()
+        remember(&state, local)
         let changed = Set(local.keys).union(state.base.keys).filter { local[$0] != state.base[$0] }.sorted()
         guard push, !changed.isEmpty else { return }
+        outcome.held = []
         var entries: [(path: String, sha: String?)] = []
         var sent: [String: String?] = [:]
         for path in changed {
             if let data = read(path) {
+                if held(path, data, approved: approved) {
+                    outcome.held.append(path)
+                    continue
+                }
                 entries.append((path, try await api.createBlob(data)))
                 sent[path] = GitBlob.sha(data)
             } else {
@@ -131,13 +166,29 @@ public actor RepoSync {
                 sent[path] = String?.none
             }
         }
+        guard !entries.isEmpty else { return }
         let newTree = try await api.createTree(base: tree, entries: entries)
         let commit = try await api.createCommit(note ?? message(entries.count), tree: newTree, parent: head)
         try await api.move(state.branch, to: commit)
         for (path, sha) in sent { state.base[path] = sha }
         state.head = commit
         save(state)
+        remember(&state, local)
         outcome.pushed += entries.count
+    }
+
+    /// Guarda quais versões enviadas são pessoais, para o selo valer mesmo depois de apagar o arquivo
+    /// ou tirar o `visibility: private` dele.
+    private func remember(_ state: inout State, _ local: [String: String]) {
+        let before = Set(state.personal ?? [])
+        let now = state.base.keys.filter { path in
+            guard path.hasSuffix(".md") else { return false }
+            guard local[path] == state.base[path], let data = read(path) else { return before.contains(path) }
+            return FileChange.isPrivate(path, data)
+        }.sorted()
+        guard now != state.personal else { return }
+        state.personal = now
+        save(state)
     }
 
     private func pull(_ tree: [String: String], _ state: inout State, _ outcome: inout Outcome) async throws {

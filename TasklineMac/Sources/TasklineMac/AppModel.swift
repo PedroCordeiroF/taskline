@@ -117,6 +117,7 @@ final class AppModel: ObservableObject, StudioHost {
             self?.github.changed()
         }
         github.onPulled = { [weak self] in self?.studio.reload() }
+        github.onHeld = { [weak self] in self?.studio.message = $0 }
         registerHotKey()
         installKeyMonitor()
         timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
