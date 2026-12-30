@@ -27,6 +27,12 @@ public enum FontCatalog {
                postScript: "JetBrainsMonoNF-Regular"),
     ]
 
+    /// A OpenDyslexic é muito mais larga (o espaço do arquivo oficial mede quase um "M"): entra menor.
+    public static func scale(_ id: String) -> Double { id == "opendyslexic" ? 0.8 : 1 }
+
+    /// E não vai no título grande, que quebraria em várias linhas no iPhone.
+    public static func inTitle(_ id: String) -> Bool { id != "system" && id != "opendyslexic" }
+
     public static let maxBytes = 15_000_000
 
     /// Aceita só `.ttf` e `.otf` de verdade, pelos primeiros bytes.

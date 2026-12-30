@@ -43,6 +43,10 @@ public struct ChangesView: View {
                 old: "", new: "# Ideias de abas\n\nAbrir o link da nota numa aba nova.\n"),
         Example(change: FileChange(path: "templates/rascunho-antigo.md", kind: .removed),
                 old: "# Rascunho antigo\n\nNão é mais usado.\n", new: ""),
+        // inventado, só para mostrar o selo
+        Example(change: FileChange(path: "projects/kuroe/exemplo-privado.md", kind: .modified, isPrivate: true),
+                old: "---\nvisibility: private\n---\n# Exemplo privado\n",
+                new: "---\nvisibility: private\n---\n# Exemplo privado\n\nTexto inventado para o Demo.\n"),
     ]
 
     private var connected: Bool { sync.repo != nil && !sync.needsToken }

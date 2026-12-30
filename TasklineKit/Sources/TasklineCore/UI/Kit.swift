@@ -281,7 +281,7 @@ struct KList: View {
             HStack(spacing: 8) {
                 if let dot = item.dot { Circle().fill(dot).frame(width: 9, height: 9) }
                 if let symbol = item.symbol { Image(systemName: symbol).frame(width: 18) }
-                Text(item.title).lineLimit(1)
+                Text(item.title).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 8)
                 if item.checked { Image(systemName: "checkmark").foregroundStyle(TLColor.accentText) }
             }

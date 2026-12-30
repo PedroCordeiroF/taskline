@@ -36,13 +36,13 @@ public enum CommitMessage {
             let verb = one.kind == .added ? "Adiciona" : one.kind == .removed ? "Remove" : "Atualiza"
             return "\(verb) \(name(one))"
         }
-        let parts = [(FileChange.Kind.modified, "atualiza"), (.added, "adiciona"), (.removed, "remove")]
-            .compactMap { kind, verb -> String? in
-                let count = changes.filter { $0.kind == kind }.count
-                return count == 0 ? nil : "\(verb) \(count)"
-            }
-        let text = parts.joined(separator: ", ") + " arquivos"
-        return text.prefix(1).uppercased() + text.dropFirst()
+        let kinds = [(FileChange.Kind.modified, "atualizado", "atualizados"), (.added, "novo", "novos"),
+                     (.removed, "removido", "removidos")]
+        let parts = kinds.compactMap { kind, one, many -> String? in
+            let count = changes.filter { $0.kind == kind }.count
+            return count == 0 ? nil : "\(count) \(count == 1 ? one : many)"
+        }
+        return "\(changes.count) arquivos: " + parts.joined(separator: ", ")
     }
 }
 

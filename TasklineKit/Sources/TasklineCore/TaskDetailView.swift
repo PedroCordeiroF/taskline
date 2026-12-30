@@ -195,21 +195,24 @@ public struct TaskDetailView<Accessory: View>: View {
                 }
                 .buttonStyle(.plain)
             }
-            Menu {
-                ForEach(choices) { doc in
-                    Button {
+            KMenu("Ligar nota") {
+                choices.map { doc in
+                    // títulos repetidos em pastas diferentes: o caminho diz qual é qual
+                    let name = Wikilink.isAmbiguous(doc.title, docs: notes.docs) ? "\(doc.title) — \(doc.id)" : doc.title
+                    return KItem(doc.isPrivate ? "\(name) (privada)" : name, id: doc.id,
+                                 symbol: doc.isPrivate ? "lock" : "doc.text") {
                         // o vínculo é o próprio `[[…]]` na descrição, legível fora do app
                         let link = Wikilink.link(to: doc, docs: notes.docs)
                         draft.description += (draft.description.isEmpty ? "" : "\n") + link
                         save()
-                    } label: {
-                        // títulos repetidos em pastas diferentes: o caminho diz qual é qual
-                        let name = Wikilink.isAmbiguous(doc.title, docs: notes.docs) ? "\(doc.title) — \(doc.id)" : doc.title
-                        if doc.isPrivate { Label("\(name) (privada)", systemImage: "lock") } else { Text(name) }
                     }
                 }
             } label: {
-                Label("Ligar nota", systemImage: "link.badge.plus").font(.footnote.weight(.semibold))
+                HStack(spacing: 5) {
+                    Image(systemName: "link.badge.plus")
+                    Text("Ligar nota")
+                }
+                .modifier(ChipLook(selected: false))
             }
             .fixedSize()
         }

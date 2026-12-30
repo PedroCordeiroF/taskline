@@ -66,8 +66,7 @@ public enum KuroeFonts {
     static func font(_ id: String, size: CGFloat, weight: KuroeFont.Weight = .regular) -> KuroeFont {
         let system = KuroeFont.systemFont(ofSize: size, weight: weight)
         guard id != "system", let choice = choices.first(where: { $0.id == id }) else { return system }
-        // a OpenDyslexic é bem mais larga que as outras no mesmo tamanho
-        let scaled = id == "opendyslexic" ? size * 0.9 : size
+        let scaled = size * CGFloat(FontCatalog.scale(id))
         guard let regular = KuroeFont(name: choice.postScript, size: scaled) else { return system }
         guard weight == .bold else { return regular }
         let name = choice.postScript.replacingOccurrences(of: "-Regular", with: "-Bold")
@@ -99,7 +98,7 @@ struct NoteTitleFont: ViewModifier {
     @AppStorage(KuroeFonts.key) private var font = "system"
 
     func body(content: Content) -> some View {
-        if font == "system" { content.serifTitle() } else { content.font(KuroeFonts.title(font)) }
+        if FontCatalog.inTitle(font) { content.font(KuroeFonts.title(font)) } else { content.serifTitle() }
     }
 }
 

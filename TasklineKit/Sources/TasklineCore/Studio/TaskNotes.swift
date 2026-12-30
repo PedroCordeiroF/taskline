@@ -57,7 +57,7 @@ public enum Wikilink {
         for name in targets(task.description) + refs {
             if let id = resolve(name, in: index), !ids.contains(id) { ids.append(id) }
         }
-        if let ref = task.externalRef {
+        if let ref = task.externalRef, !ref.isEmpty {
             for doc in docs where doc.folder != .templates && !ids.contains(doc.id)
                 && Markdown.taskLinks(doc.body).contains(where: { $0.slug == ref }) {
                 ids.append(doc.id)
