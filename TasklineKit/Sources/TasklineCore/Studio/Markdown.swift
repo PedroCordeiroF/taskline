@@ -52,7 +52,7 @@ public enum Markdown {
         return (slug, text[end.upperBound...].trimmingCharacters(in: .whitespaces))
     }
 
-    private static let imageTypes = ["png", "jpg", "jpeg", "gif", "webp", "heic"]
+    static let imageTypes = ["png", "jpg", "jpeg", "gif", "webp", "heic"]
 
     /// A linha inteira é uma imagem.
     static func image(_ line: String) -> (path: String, alt: String)? {

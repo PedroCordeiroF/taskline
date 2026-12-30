@@ -168,7 +168,8 @@ public struct Vault: Sendable {
         return copy
     }
 
-    public func move(_ path: String, to directory: String) throws -> String {
+    /// `includingPrivateImages` só com o OK da pessoa: é o que deixa uma imagem sair de `human/`.
+    public func move(_ path: String, to directory: String, includingPrivateImages: Bool = false) throws -> String {
         guard let doc = read(path) else { throw VaultError.badPath }
         guard doc.directory != directory else { return path }
         var name = doc.stem, n = 2
@@ -184,6 +185,7 @@ public struct Vault: Sendable {
             moved.meta["title"] = .text(title)
             try write(target, moved.source)
         }
+        try relinkImages(target, was: path, wasPrivate: doc.isPrivate, exposing: includingPrivateImages)
         return target
     }
 
@@ -290,21 +292,11 @@ public struct Vault: Sendable {
         return path
     }
 
-    /// Desenho ou anexo dentro de `assets/`.
     /// Bytes de uma imagem da nota: ao lado dela, na raiz do vault ou em `assets/`.
     public func image(_ path: String, from note: String) -> Data? {
-        let clean = path.removingPercentEncoding ?? path
-        let folder = (note as NSString).deletingLastPathComponent
-        var relative: [String] = []
-        // resolve `../` sem sair do vault
-        for part in (folder + "/" + clean).split(separator: "/") {
-            if part == ".." { if relative.isEmpty { return nil }; relative.removeLast() } else if part != "." { relative.append(String(part)) }
-        }
-        for candidate in [relative.joined(separator: "/"), clean, "assets/" + clean] {
-            if let file = try? url(candidate), let data = try? Data(contentsOf: file) { return data }
-        }
-        return nil
+        imagePath(path, from: note).flatMap(location).flatMap { try? Data(contentsOf: $0) }
     }
 
+    /// Desenho ou anexo dentro de `assets/`.
     public func asset(_ path: String) -> String? { path.hasPrefix("assets/") ? source(path) : nil }
 }

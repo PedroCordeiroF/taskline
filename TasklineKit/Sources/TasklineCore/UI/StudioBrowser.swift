@@ -31,7 +31,7 @@ public struct FolderTree<Host: StudioHost>: View {
     @State private var sending: StudioDoc?
     @State private var history: StudioDoc?
     @State private var dropTarget: String?
-    @State private var exposing: (doc: StudioDoc, path: String)?
+    @State private var exposing: (doc: StudioDoc, path: String, images: [PrivateImage])?
 
     public init(studio: StudioModel, host: Host, folders: [StudioFolder] = StudioFolder.allCases) {
         self.studio = studio
@@ -85,16 +85,15 @@ public struct FolderTree<Host: StudioHost>: View {
         } message: {
             Text("A última versão de cada nota fica guardada no histórico do app.")
         }
-        .confirmationDialog("Tirar esta nota da Minha área?",
+        .confirmationDialog(exposing?.doc.folder == .mine ? "Tirar esta nota da Minha área?" : "Levar as imagens privadas junto?",
                             isPresented: Binding(get: { exposing != nil }, set: { if !$0 { exposing = nil } }),
                             titleVisibility: .visible) {
-            Button("Mover") {
-                if let exposing { studio.move(exposing.doc.id, to: exposing.path) }
-                exposing = nil
-            }
+            let count = exposing?.images.count ?? 0
+            Button(count == 0 ? "Mover" : "Mover com \(count) imagem(ns)") { expose(images: true) }
+            if count > 0 { Button("Mover sem as imagens") { expose(images: false) } }
             Button("Cancelar", role: .cancel) { exposing = nil }
         } message: {
-            Text("Fora da Minha área, a nota deixa de ser privada e os agentes podem recebê-la.")
+            Text(exposingMessage)
         }
         .sheet(item: $sending) { doc in
             SendSheet(studio: studio, subject: doc.id, title: doc.title, project: doc.project, linked: Markdown.links(doc.body))
@@ -151,11 +150,33 @@ public struct FolderTree<Host: StudioHost>: View {
         deleting = nil
     }
 
-    /// Sair da Minha área muda quem pode ler: pede confirmação.
+    /// Sair da Minha área, ou tirar imagem de `human/`, muda quem pode ler: pede confirmação.
     private func move(_ doc: StudioDoc, to path: String) {
         guard path != doc.directory else { return }
-        if doc.folder == .mine, path.split(separator: "/").first != "human" { exposing = (doc, path) }
-        else { studio.move(doc.id, to: path) }
+        let images = studio.vault.privateImages(of: doc.id, movingTo: path)
+        if !images.isEmpty || (doc.folder == .mine && path.split(separator: "/").first != "human") {
+            exposing = (doc, path, images)
+        } else {
+            studio.move(doc.id, to: path)
+        }
+    }
+
+    private func expose(images: Bool) {
+        if let exposing { studio.move(exposing.doc.id, to: exposing.path, includingPrivateImages: images) }
+        exposing = nil
+    }
+
+    private var exposingMessage: String {
+        guard let exposing else { return "" }
+        var parts: [String] = []
+        if exposing.doc.folder == .mine {
+            parts.append("Fora da Minha área, a nota deixa de ser privada e os agentes podem recebê-la.")
+        }
+        if !exposing.images.isEmpty {
+            parts.append("Imagens privadas desta nota: " + exposing.images.map(\.name).joined(separator: ", ")
+                + ". Ao levar junto, elas passam de human/assets/ para assets/.")
+        }
+        return parts.joined(separator: "\n\n")
     }
 
     private func drop(_ ids: [String], into path: String) -> Bool {

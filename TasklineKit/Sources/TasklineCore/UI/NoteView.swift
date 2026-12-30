@@ -27,6 +27,8 @@ public struct NoteView<Host: StudioHost>: View {
     /// Padrão de todas as notas; cada nota pode ter o seu em `width:`.
     @AppStorage("note.fullWidth") private var fullByDefault = false
     @AppStorage(VimState.key) private var vim = false
+    /// Imagens desta nota compartilhada que estão (ou ficaram) em `human/assets/`.
+    @State private var privateImages: [PrivateImage] = []
     @State private var sending = false
     @State private var history = false
     @FocusState private var titleFocused: Bool
@@ -56,6 +58,7 @@ public struct NoteView<Host: StudioHost>: View {
                         ReviewView(studio: studio, proposal: proposal).id(proposal.id)
                     }
                     if doc.folder == .outputs { OutputActions(studio: studio, doc: doc) }
+                    imageBanner(doc)
                     writing(doc)
                     #if os(iOS)
                     if connections { ConnectionsList(studio: studio, host: host, id: doc.id) }
@@ -115,7 +118,11 @@ public struct NoteView<Host: StudioHost>: View {
             SendSheet(studio: studio, subject: doc.id, title: doc.title, project: doc.project, linked: Markdown.links(doc.body))
         }
         .sheet(isPresented: $history) { HistorySheet(studio: studio, path: doc.id) }
-        .onAppear { load(doc) }
+        .onAppear {
+            load(doc)
+            lookForImages(doc)
+        }
+        .onChange(of: doc) { _, value in lookForImages(value) }
         .onChange(of: doc.body) { _, body in
             // mudou por fora (tarefa, versão antiga, proposta aceita)
             if body != saved { load(doc) }
@@ -247,6 +254,34 @@ public struct NoteView<Host: StudioHost>: View {
             if let review = doc.review { Chip("rever em \(review.date(minute: 720).formatted(.dateTime.day().month(.abbreviated).year().locale(Locale(identifier: "pt_BR"))))") }
             ForEach(doc.tags.prefix(2), id: \.self) { Chip("#" + $0) }
             Image(systemName: studio.showProperties ? "chevron.up" : "chevron.down").font(.caption).foregroundStyle(TLColor.muted)
+        }
+    }
+
+    private func lookForImages(_ doc: StudioDoc) {
+        // no Demo nunca se oferece nada de `human/`
+        privateImages = host.isDemo || doc.isPrivate ? [] : studio.vault.privateImages(of: doc.id)
+    }
+
+    @ViewBuilder private func imageBanner(_ doc: StudioDoc) -> some View {
+        if !privateImages.isEmpty, !host.isDemo, !doc.isPrivate {
+            VStack(alignment: .leading, spacing: 8) {
+                Label("Encontrei \(privateImages.count) imagem(ns) desta nota em human/assets/. Copiar para assets/?",
+                      systemImage: "photo.on.rectangle").font(.callout.weight(.semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(privateImages.map(\.name).joined(separator: ", ")
+                     + ". Em assets/ elas deixam de ser privadas.")
+                    .font(.caption).foregroundStyle(TLColor.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("Copiar para assets/") {
+                    flush()
+                    studio.bringImages(id)
+                    if let fresh = studio.doc(id) { lookForImages(fresh) }
+                }
+                .buttonStyle(AeliraButtonStyle())
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .glass()
         }
     }
 
@@ -621,7 +656,8 @@ struct NoteImage: View {
             } else if let image = local {
                 image.resizable().scaledToFit()
             } else {
-                missing("Imagem não encontrada: " + path)
+                // só o nome: o caminho pode revelar o que há em `human/`
+                missing("Imagem não encontrada: " + ((path.removingPercentEncoding ?? path) as NSString).lastPathComponent)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: 420, alignment: .leading)

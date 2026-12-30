@@ -254,9 +254,9 @@ public final class StudioModel: ObservableObject {
         if let copy { open(copy) }
     }
 
-    public func move(_ id: String, to directory: String) {
+    public func move(_ id: String, to directory: String, includingPrivateImages: Bool = false) {
         attempt("Não consegui mover.") {
-            let new = try vault.move(id, to: directory)
+            let new = try vault.move(id, to: directory, includingPrivateImages: includingPrivateImages)
             docs = vault.docs()
             moved(id, new)
         }
@@ -313,10 +313,22 @@ public final class StudioModel: ObservableObject {
         section = .map
     }
 
+    /// "Copiar para assets/": só vale pelo clique da pessoa.
+    public func bringImages(_ id: String) {
+        attempt("Não consegui copiar as imagens.") { try vault.bringImages(id) }
+    }
+
     public func save(_ doc: StudioDoc) {
         do {
+            let wasPrivate = vault.read(doc.id)?.isPrivate
             try vault.write(doc)
-            if let i = docs.firstIndex(where: { $0.id == doc.id }) { docs[i] = doc } else { reload() }
+            var saved = doc
+            // virou privada: as imagens vão junto para `human/assets/`. O caminho inverso pede confirmação.
+            if wasPrivate == false, doc.isPrivate {
+                try vault.relinkImages(doc.id, was: doc.id, wasPrivate: false, exposing: false)
+                saved.body = vault.read(doc.id)?.body ?? doc.body
+            }
+            if let i = docs.firstIndex(where: { $0.id == doc.id }) { docs[i] = saved } else { reload() }
         } catch {
             message = "Não consegui salvar \(doc.title)."
         }
@@ -474,6 +486,7 @@ public final class StudioModel: ObservableObject {
         do {
             try vault.write(path, output.source)
             try remove(output)
+            try vault.relinkImages(path, was: output.id, wasPrivate: output.isPrivate, exposing: false)
             reload()
             open(path)
         } catch {
