@@ -117,6 +117,20 @@ final class StudioTests: XCTestCase {
         XCTAssertEqual(Wikilink.targets("- [ ] [[task:x]] a [[b]] [[ c [[d]]"), ["b", "d"])
     }
 
+    func testTemplatesAndRepeatedTitles() {
+        let docs = [
+            StudioDoc(path: "projects/a/resumo.md", source: "# Resumo\n"),
+            StudioDoc(path: "projects/b/resumo.md", source: "# Resumo\n"),
+            StudioDoc(path: "templates/reuniao.md", source: "# Reunião\n"),
+            StudioDoc(path: "projects/a/ata.md", source: "[[Reunião]]\n\n```\n[[Resumo]]\n```\n"),
+        ]
+        let task = TaskItem(title: "Reunião")
+        let graph = StudioGraph(docs: docs, tasks: [task])
+        XCTAssertEqual(graph.edges.filter { $0.from == "projects/a/ata.md" && $0.kind == .link }.map(\.to), [StudioGraph.taskID(task.id)])
+        XCTAssertEqual(Wikilink.link(to: docs[0], docs: docs), "[[projects/a/resumo]]")
+        XCTAssertEqual(Wikilink.link(to: docs[1], docs: docs), "[[projects/b/resumo]]")
+    }
+
     func testVaultReadsTaskReferences() throws {
         let v = Vault(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
         let id = UUID()

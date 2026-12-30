@@ -197,11 +197,15 @@ public struct TaskDetailView<Accessory: View>: View {
             }
             Menu {
                 ForEach(choices) { doc in
-                    Button(doc.isPrivate ? "\(doc.title) (privada)" : doc.title) {
+                    Button {
                         // o vínculo é o próprio `[[…]]` na descrição, legível fora do app
                         let link = Wikilink.link(to: doc, docs: notes.docs)
                         draft.description += (draft.description.isEmpty ? "" : "\n") + link
                         save()
+                    } label: {
+                        // títulos repetidos em pastas diferentes: o caminho diz qual é qual
+                        let name = Wikilink.isAmbiguous(doc.title, docs: notes.docs) ? "\(doc.title) — \(doc.id)" : doc.title
+                        if doc.isPrivate { Label("\(name) (privada)", systemImage: "lock") } else { Text(name) }
                     }
                 }
             } label: {

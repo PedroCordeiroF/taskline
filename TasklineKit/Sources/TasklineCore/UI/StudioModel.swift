@@ -357,11 +357,16 @@ public final class StudioModel: ObservableObject {
     public func follow<H: StudioHost>(_ name: String, host: H) {
         if name.hasPrefix("task:") {
             if let task = task(slug: String(name.dropFirst(5)), host: host) { host.showTask(task.id) }
-        } else if let target = doc(titled: name) ?? Wikilink.resolve(name, in: Wikilink.index(docs)).flatMap(doc) {
+        } else if let target = Wikilink.resolve(name, in: Wikilink.index(docs)).flatMap(doc) {
             open(target.id)
-        } else if let key = Wikilink.key(name) {
-            let found = host.snapshot.tasks.filter { $0.deletedAt == nil && StudioDoc.slug($0.title) == key }
-            if let task = found.first(where: \.isOpen) ?? found.first { host.showTask(task.id) }
+        } else {
+            let key = Wikilink.key(name)
+            let found = host.snapshot.tasks.filter { $0.deletedAt == nil && $0.archivedAt == nil && StudioDoc.slug($0.title) == key }
+            if let task = found.first(where: \.isOpen) ?? found.first {
+                host.showTask(task.id)
+            } else if let template = doc(titled: name) {
+                open(template.id)
+            }
         }
     }
 

@@ -37,10 +37,12 @@ public enum Wikilink {
     }
 
     /// Título e nome do arquivo de cada nota; o título tem prioridade.
+    /// Modelos (`templates/`) só respondem pelo caminho: o nome deles não disputa com nota nem tarefa.
     static func index(_ docs: [StudioDoc]) -> [String: String] {
         var out: [String: String] = [:]
         for doc in docs {
             out[path(doc.id)] = doc.id
+            if doc.folder == .templates { continue }
             out[StudioDoc.slug(doc.title)] = doc.id
             out[StudioDoc.slug(doc.stem)] = out[StudioDoc.slug(doc.stem)] ?? doc.id
         }
@@ -49,7 +51,7 @@ public enum Wikilink {
 
     /// As notas que a tarefa cita: na descrição ou em qualquer parte do arquivo dela (`refs`).
     public static func notes(of task: TaskItem, refs: [String], docs: [StudioDoc]) -> [StudioDoc] {
-        let index = index(docs.filter { $0.folder != .templates })
+        let index = index(docs)
         var ids: [String] = []
         for name in targets(task.description) + refs {
             if let id = resolve(name, in: index), !ids.contains(id) { ids.append(id) }
@@ -57,10 +59,18 @@ public enum Wikilink {
         return ids.compactMap { id in docs.first { $0.id == id } }
     }
 
+    /// Mais de uma nota responde por este nome.
+    public static func isAmbiguous(_ title: String, docs: [StudioDoc]) -> Bool {
+        let wanted = StudioDoc.slug(title)
+        return docs.filter {
+            $0.folder != .templates && (StudioDoc.slug($0.title) == wanted || StudioDoc.slug($0.stem) == wanted)
+        }.count > 1
+    }
+
     /// Como escrever o link para esta nota: pelo título quando ele leva a ela, senão pelo caminho.
     public static func link(to doc: StudioDoc, docs: [StudioDoc]) -> String {
         let plain = !doc.title.contains { "[]|#/".contains($0) }
         let found = resolve(doc.title, in: index(docs))
-        return "[[" + (plain && found == doc.id ? doc.title : String(doc.id.dropLast(doc.id.hasSuffix(".md") ? 3 : 0))) + "]]"
+        return "[[" + (plain && found == doc.id && !isAmbiguous(doc.title, docs: docs) ? doc.title : String(doc.id.dropLast(doc.id.hasSuffix(".md") ? 3 : 0))) + "]]"
     }
 }
