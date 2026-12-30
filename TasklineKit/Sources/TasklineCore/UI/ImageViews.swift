@@ -93,7 +93,7 @@ struct ExposeImagesSheet: View {
             buttons
         }
         .padding(24)
-        .frame(width: 520)
+        .frame(width: 600)
         #else
         ScrollView {
             details.padding(24)
@@ -131,7 +131,7 @@ struct ExposeImagesSheet: View {
         HStack(spacing: 12) {
             button("Cancelar", color: TLColor.text, border: TLColor.edge, hint: "esc", cancel).keyboardShortcut(.cancelAction)
             Spacer()
-            Button(skipTitle, action: skip).buttonStyle(AeliraButtonStyle(.quiet))
+            Button(skipTitle, action: skip).buttonStyle(AeliraButtonStyle(.quiet)).fixedSize()
             button(confirmTitle, color: TLColor.warn, border: TLColor.warn, confirm)
         }
         #else
@@ -147,7 +147,7 @@ struct ExposeImagesSheet: View {
                         _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 8) {
-                Text(title).font(.callout.weight(.semibold)).foregroundStyle(color)
+                Text(title).font(.callout.weight(.semibold)).foregroundStyle(color).lineLimit(1).fixedSize()
                 if let hint { Keycap(hint).foregroundStyle(TLColor.muted).accessibilityHidden(true) }
             }
                 .padding(.horizontal, 18)

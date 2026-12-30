@@ -404,12 +404,18 @@ struct PropertiesEditor: View {
                         ColorablePill(studio: studio, property: key, value: item, label: Self.label(item, key),
                                       remove: { remove(key, item) })
                     }
-                    TextField("", text: Binding(get: { adding[key] ?? "" }, set: { adding[key] = $0 }),
-                              prompt: Text("+ adicionar").foregroundColor(TLColor.muted))
+                    TextField("", text: Binding(get: { adding[key] ?? "" }, set: { adding[key] = $0 }))
                         .textFieldStyle(.plain)
                         .font(.caption)
                         .autocorrectionDisabled()
                         .focused($focus, equals: key)
+                        // o macOS ignora a cor do prompt e desenha quase invisível
+                        .overlay(alignment: .leading) {
+                            if (adding[key] ?? "").isEmpty {
+                                Text("+ adicionar").font(.caption).foregroundStyle(TLColor.muted)
+                                    .allowsHitTesting(false).accessibilityHidden(true)
+                            }
+                        }
                         .padding(.horizontal, 10)
                         .frame(width: 110)
                         .frame(minHeight: 26)
