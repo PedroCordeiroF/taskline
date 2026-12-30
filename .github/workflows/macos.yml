@@ -17,8 +17,8 @@ concurrency:
 
 jobs:
   build:
-    # Fallback se a fila ARM encher: macos-15-intel
-    runs-on: macos-15
+    # Intel: a fila ARM recusou o job em 30/12 (falta de capacidade). Voltar para macos-15 quando normalizar.
+    runs-on: macos-15-intel
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
@@ -28,9 +28,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: TasklineKit/.build
-          key: macos-15-tasklinekit-${{ hashFiles('TasklineKit/Package.swift', 'TasklineKit/Sources/**/*.swift', 'TasklineKit/Tests/**/*.swift') }}
+          key: macos-15-intel-tasklinekit-${{ hashFiles('TasklineKit/Package.swift', 'TasklineKit/Sources/**/*.swift', 'TasklineKit/Tests/**/*.swift') }}
           restore-keys: |
-            macos-15-tasklinekit-
+            macos-15-intel-tasklinekit-
       - name: Testes do TasklineKit
         shell: bash
         run: swift test --package-path TasklineKit 2>&1 | tee build.log
