@@ -33,14 +33,3 @@ public struct NoteTabs: Equatable, Sendable {
         return ids[(i + step + ids.count) % ids.count]
     }
 }
-
-/// `kuroe://open?note=<caminho ou título>`. Ainda não registrado no sistema: é o gancho para os App Intents.
-public enum DeepLink {
-    public static func note(_ url: URL) -> String? {
-        guard url.scheme == "kuroe", url.host == "open",
-              let value = URLComponents(url: url, resolvingAgainstBaseURL: false)?
-                  .queryItems?.first(where: { $0.name == "note" })?.value,
-              !value.isEmpty else { return nil }
-        return value
-    }
-}

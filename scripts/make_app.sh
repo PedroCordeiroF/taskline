@@ -18,8 +18,8 @@ rm -rf dist
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin" "$app/Contents/MacOS/taskline"
 
-# Gera AppIcon.icns (Selo · Capuz, kit Kuroe).
-iconutil -c icns assets/icon/AppIcon.iconset -o "$app/Contents/Resources/AppIcon.icns"
+# Ícone Selo · Capuz. O nome do arquivo mudou de propósito: avisos usavam o ícone antigo guardado pelo macOS.
+iconutil -c icns assets/icon/AppIcon.iconset -o "$app/Contents/Resources/KuroeIcon.icns"
 # Fontes abertas embutidas (com as licenças).
 cp -R assets/fonts "$app/Contents/Resources/fonts"
 
@@ -28,7 +28,12 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
   <key>CFBundleExecutable</key><string>taskline</string>
-  <key>CFBundleIconFile</key><string>AppIcon</string>
+  <key>CFBundleIconFile</key><string>KuroeIcon</string>
+  <key>CFBundleURLTypes</key>
+  <array><dict>
+    <key>CFBundleURLName</key><string>app.taskline.mac</string>
+    <key>CFBundleURLSchemes</key><array><string>kuroe</string></array>
+  </dict></array>
   <key>CFBundleIdentifier</key><string>app.taskline.mac</string>
   <key>CFBundleName</key><string>Kuroe</string>
   <key>CFBundleDisplayName</key><string>Kuroe</string>

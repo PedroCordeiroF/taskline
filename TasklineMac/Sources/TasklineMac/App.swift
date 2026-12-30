@@ -12,6 +12,7 @@ struct TasklineApp: App {
     var body: some Scene {
         Window("Kuroe", id: "main") {
             RootView(studio: model.studio)
+                .kExternalEntry(model.studio, host: model)
                 .environmentObject(model)
                 .environmentObject(updater)
                 .frame(minWidth: 900, minHeight: 600)
@@ -54,8 +55,19 @@ struct SettingsCommand: View {
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
+        refreshRegistration()
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    /// Depois de atualizar, pede ao macOS para reler nome, ícone e `kuroe://` do pacote.
+    private func refreshRegistration() {
+        let bundle = Bundle.main.bundleURL
+        guard bundle.pathExtension == "app" else { return }
+        let version = [kCFBundleVersionKey as String, "CFBundleShortVersionString"]
+            .compactMap { Bundle.main.object(forInfoDictionaryKey: $0) as? String }.joined(separator: "-")
+        guard UserDefaults.standard.string(forKey: "registeredVersion") != version else { return }
+        if LSRegisterURL(bundle as CFURL, true) == noErr { UserDefaults.standard.set(version, forKey: "registeredVersion") }
     }
 
     /// Fechar a janela não encerra: o atalho global continua valendo.

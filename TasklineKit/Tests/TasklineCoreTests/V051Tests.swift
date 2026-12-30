@@ -78,11 +78,6 @@ final class V051Tests: XCTestCase {
         XCTAssertEqual(FontCatalog.scale("atkinson"), 1)
     }
 
-    func testDeepLink() {
-        XCTAssertEqual(DeepLink.note(URL(string: "kuroe://open?note=projects%2Fa.md")!), "projects/a.md")
-        XCTAssertNil(DeepLink.note(URL(string: "kuroe://delete?note=a")!))
-        XCTAssertNil(DeepLink.note(URL(string: "https://open?note=a")!))
-    }
 
     // MARK: Changes
 

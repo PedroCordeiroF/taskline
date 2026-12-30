@@ -54,7 +54,10 @@ public protocol StudioHost: HabitHost, ObservableObject {
 public final class StudioModel: ObservableObject {
     @Published public var section: AeliraSection = .home
     @Published public var agendaTab: AgendaTab = .today
-    @Published public private(set) var docs: [StudioDoc] = []
+    @Published public private(set) var docs: [StudioDoc] = [] {
+        didSet { if docs != oldValue { indexForSearch() } }
+    }
+    private var searchTasks: [TaskItem] = []
     @Published public private(set) var proposals: [Proposal] = []
     /// O que cada arquivo de tarefa cita com `[[…]]`.
     @Published public private(set) var taskRefs: [UUID: [String]] = [:]
@@ -160,6 +163,8 @@ public final class StudioModel: ObservableObject {
         let refs = vault.taskReferences()
         if refs != taskRefs { taskRefs = refs }
         mirror(snapshot.tasks)
+        searchTasks = snapshot.tasks
+        indexForSearch()
     }
 
     public func doc(_ id: String?) -> StudioDoc? { docs.first { $0.id == id } }
@@ -178,9 +183,35 @@ public final class StudioModel: ObservableObject {
     }
 
     /// Gancho para `kuroe://open?note=…` (atalhos e, no futuro, App Intents).
-    public func open(link url: URL) {
-        guard let note = DeepLink.note(url), let found = doc(note) ?? doc(titled: note) else { return }
-        open(found.id)
+    public func open<H: StudioHost>(link: DeepLink, host: H) {
+        paletteOpen = false
+        settingsOpen = false
+        switch link {
+        case .today:
+            section = .agenda
+            agendaTab = .today
+        case .daily:
+            daily(host: host)
+        case .task(let id):
+            if host.snapshot.tasks.contains(where: { $0.id == id && $0.deletedAt == nil }) { host.showTask(id) }
+        }
+    }
+
+    /// Toque num resultado da busca do sistema.
+    public func open<H: StudioHost>(spotlight id: String, host: H) {
+        if id.hasPrefix("task:"), let task = UUID(uuidString: String(id.dropFirst(5))) {
+            open(link: .task(task), host: host)
+        } else if id.hasPrefix("doc:"), let found = doc(String(id.dropFirst(4))) {
+            open(found.id)
+        }
+    }
+
+    /// Demo nunca vai para a busca do sistema.
+    private func indexForSearch() {
+        #if canImport(CoreSpotlight)
+        let real = vault.root == Self.root(demo: false)
+        SpotlightSync.shared.update(real ? SpotlightIndex.entries(vault: vault, docs: docs, tasks: searchTasks) : [])
+        #endif
     }
 
     // MARK: abas
@@ -349,19 +380,11 @@ public final class StudioModel: ObservableObject {
 
     /// Nota do dia, privada, em Minha área. Abre a de hoje ou cria pelo modelo.
     public func openDaily(today: Day, habits: [String], agenda: [String]) {
-        let path = "human/diario/\(today.value).md"
-        if vault.source(path) == nil {
-            var meta = Frontmatter()
-            meta["type"] = .text("note")
-            meta["title"] = .text("Diário \(today.value)")
-            meta["tags"] = .list(["diário"])
-            var body = doc("templates/diario.md")?.body.replacingOccurrences(of: "{{data}}", with: today.value)
-                ?? "# Diário de \(today.value)\n"
-            if !habits.isEmpty { body += "\n## Hábitos de hoje\n\n" + habits.map { "- [ ] \($0)" }.joined(separator: "\n") + "\n" }
-            if !agenda.isEmpty { body += "\n## Agenda do dia\n\n" + agenda.map { "- \($0)" }.joined(separator: "\n") + "\n" }
-            save(StudioDoc(id: path, meta: meta, body: body))
-            reload()
+        guard let path = try? vault.ensureDaily(today: today, habits: habits, agenda: agenda) else {
+            message = "Não consegui criar o Diário."
+            return
         }
+        if doc(path) == nil { reload() }
         open(path)
     }
 

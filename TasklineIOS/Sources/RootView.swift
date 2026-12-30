@@ -41,6 +41,7 @@ struct RootView: View {
         .background { hardwareKeys }
         // redesenha quando o tema ou o vidro mudam
         .id(studio.stamp)
+        .kExternalEntry(studio, host: model)
         .background(TLColor.bg.ignoresSafeArea().id(studio.stamp))
         .background {
             Color.clear.sheet(isPresented: themeShown) {
