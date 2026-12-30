@@ -21,7 +21,6 @@ jobs:
     if: false
     # Intel: a fila ARM recusou jobs em 30/12; trocar para macos-15 quando normalizar
     runs-on: macos-15-intel
-    runs-on: macos-15-intel
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
