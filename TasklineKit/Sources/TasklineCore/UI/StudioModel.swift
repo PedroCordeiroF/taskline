@@ -161,7 +161,9 @@ public final class StudioModel: ObservableObject {
         if let link = try? vault.addImage(SmokeSample.png, ext: "png", for: "human/smoke-privada.md") {
             try? vault.write("human/smoke-privada.md", "---\ntype: note\ntitle: Ideias de interface\n---\n\n# Ideias de interface\n\n![](\(link))\n")
         }
-        try? vault.write("projects/kuroe/smoke-leitura.md", "---\ntype: note\ntitle: Revisão da semana\n---\n\n# Revisão da semana\n\nO que ~~ficou para depois~~ entrou nesta versão. =={a}Lima== é o padrão, =={c}ciano== e =={f}rosa== seguem como no Mac, e ==sem cor escolhida== também.\n\n- Revisar as telas\n- Testar no iPhone\n- Publicar quando aprovado\n\nFim.\n")
+        try? vault.write("projects/kuroe/smoke-leitura.md", "---\ntype: note\ntitle: Revisão da semana\n---\n\n# Revisão da semana\n\nO que ~~ficou para depois~~ entrou nesta versão. =={a}Destaque== é o padrão, =={w}atenção==, =={p}positivo== e =={n}nota== seguem como no Mac, e ==sem cor escolhida== também.\n\n- Revisar as telas\n- Testar no iPhone\n- Publicar quando aprovado\n\nFim.\n")
+        try? vault.write("projects/kuroe/smoke-multi.md", "---\ntype: note\ntitle: Próximos passos\n---\n\n# Próximos passos\n\n- [ ] Revisar as telas\n- [ ] Testar no iPhone\n- [ ] Publicar quando aprovado\n\nFim.\n")
+        try? vault.write("projects/kuroe/smoke-auto.md", "---\ntype: note\ntitle: Roteiro do lançamento\n---\n\n# Roteiro do lançamento\n\nLigar este roteiro ao material certo.\n")
         reload()
         if d.string(forKey: "smokeTabs") != nil { tabs = NoteTabs() }
         if let v = d.string(forKey: "smokeFolder") { show(folder: v) }

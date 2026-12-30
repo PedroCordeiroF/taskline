@@ -154,12 +154,6 @@ public struct NoteView<Host: StudioHost>: View {
                 PrintCaptureSheet(studio: studio, host: host, image: SmokeSample.png)
             }
         }
-        .safeAreaInset(edge: .top) {
-            if UserDefaults.standard.bool(forKey: "smokeBanner") {
-                LeftBehindBanner(images: [SmokeSample.png, SmokeSample.png], count: 2, later: {}, copy: {})
-                    .padding(.horizontal, 16)
-            }
-        }
         .onChange(of: doc) { _, value in lookForImages(value) }
         .onChange(of: doc.body) { _, body in
             // mudou por fora (tarefa, versão antiga, proposta aceita)
@@ -306,7 +300,9 @@ public struct NoteView<Host: StudioHost>: View {
     }
 
     @ViewBuilder private func imageBanner(_ doc: StudioDoc) -> some View {
-        if !privateImages.isEmpty, !host.isDemo, !doc.isPrivate, !bannerDismissed.contains(doc.id) {
+        if UserDefaults.standard.bool(forKey: "smokeBanner") {
+            LeftBehindBanner(images: [SmokeSample.png, SmokeSample.png], count: 2, later: {}, copy: {})
+        } else if !privateImages.isEmpty, !host.isDemo, !doc.isPrivate, !bannerDismissed.contains(doc.id) {
             LeftBehindBanner(images: privateImages.prefix(2).compactMap { studio.vault.image($0.file, from: doc.id) },
                              count: privateImages.count,
                              later: { bannerDismissed.insert(doc.id) },

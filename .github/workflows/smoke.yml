@@ -92,6 +92,8 @@ jobs:
             xcrun simctl io booted screenshot "/tmp/shots/iphone-$name.png"
             xcrun simctl spawn booted launchctl list | grep -q taskline || echo "::error::app fechou em $name"
           }
+          # a primeira abertura no simulador frio demora: uma de aquecimento, descartada
+          shot aquecimento -smokeTab aparencia -theme Claro && rm /tmp/shots/iphone-aquecimento.png
           for theme in Claro Escuro; do
             t=$(echo $theme | tr 'A-Z' 'a-z')
             xcrun simctl ui booted appearance $([ $theme = Claro ] && echo light || echo dark)

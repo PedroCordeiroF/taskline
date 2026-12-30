@@ -6,7 +6,7 @@ common_shots() {
 cat <<L
 01-ajustes|-smokeTab aparencia
 02-abas|-smokeTabs $R,$V,$D -smokeGroup YES -smokeDoc $D
-03-autocomplete|-smokeDoc $V -smokeType D
+03-autocomplete|-smokeDoc projects/kuroe/smoke-auto.md -smokeType D
 04-selecao|-smokeDoc $D -smokeSelect assinado
 05-virar-tarefa|-smokeDoc $D -smokeCursor passo
 06-propriedades|-smokeDoc $D -smokeProps YES
@@ -16,7 +16,7 @@ cat <<L
 10-imagens-vao-junto|-smokeDoc human/smoke-privada.md -smokeSheet expose
 11-prints-para-tras|-smokeDoc $V -smokeBanner YES
 12-guardar-print|-smokeDoc $V -smokeSheet print
-13-selecao-multipla|-smokeDoc projects/kuroe/smoke-leitura.md -smokeSelect Revisar -smokeSelectTo aprovado
+13-selecao-multipla|-smokeDoc projects/kuroe/smoke-multi.md -smokeSelect Revisar -smokeSelectTo aprovado
 14-leitura|-smokeDoc projects/kuroe/smoke-leitura.md
 15-abas-recolhidas|-smokeTabs $R,$V,$D,projects/kuroe/smoke-leitura.md -smokeCollapse YES -smokeDoc projects/kuroe/smoke-leitura.md
 16-cor-da-tag|-smokeDoc $D -smokeProps YES -smokeColor release
