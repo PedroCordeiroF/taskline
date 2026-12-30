@@ -9,7 +9,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   mac:
-    runs-on: macos-15-intel
+    runs-on: macos-15
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -42,13 +42,11 @@ jobs:
             esac
             if ! pgrep -x taskline >/dev/null; then
               echo "::error::app fechou em $name"
-              sleep 20
-              cp ~/Library/Logs/DiagnosticReports/*.ips /tmp/shots/ 2>/dev/null
             fi
           }
           for theme in Claro Escuro; do
             t=$(echo $theme | tr 'A-Z' 'a-z')
-            common_shots | grep '^mapa' | while IFS='|' read -r name args; do
+            { common_shots; echo "inicio-barra-recolhida|-sidebarCollapsed YES"; } | while IFS='|' read -r name args; do
               shot "$name-$t" $args -theme $theme < /dev/null
             done
           done
