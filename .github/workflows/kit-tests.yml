@@ -18,19 +18,17 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
+    # imagem oficial: o setup-swift não reconhece o Ubuntu atual do runner
+    container: swift:6.1-jammy
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - name: Swift 5.10
-        uses: swift-actions/setup-swift@v2
-        with:
-          swift-version: "5.10"
       - name: Cache do TasklineKit
         uses: actions/cache@v4
         with:
           path: TasklineKit/.build
-          key: linux-5.10-tasklinekit-${{ hashFiles('TasklineKit/Package.swift', 'TasklineKit/Sources/**/*.swift', 'TasklineKit/Tests/**/*.swift') }}
+          key: linux-6.1-tasklinekit-${{ hashFiles('TasklineKit/Package.swift', 'TasklineKit/Sources/**/*.swift', 'TasklineKit/Tests/**/*.swift') }}
           restore-keys: |
-            linux-5.10-tasklinekit-
+            linux-6.1-tasklinekit-
       - name: Testes do TasklineKit
         run: swift test --package-path TasklineKit
