@@ -42,7 +42,13 @@ struct HabitEntity: AppEntity {
     var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(name)") }
 }
 
-struct HabitQuery: EntityQuery {
+struct HabitQuery: EntityStringQuery {
+    /// O que a Siri ouviu quando pergunta qual hábito.
+    @MainActor
+    func entities(matching string: String) async throws -> [HabitEntity] {
+        HabitMatch.find(string, in: try actions().habits()).map { HabitEntity(id: $0.id, name: $0.name) }
+    }
+
     @MainActor
     func entities(for identifiers: [UUID]) async throws -> [HabitEntity] {
         try await suggestedEntities().filter { identifiers.contains($0.id) }
@@ -122,7 +128,9 @@ struct KuroeShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(intent: CaptureIntent(), phrases: ["Capturar no \(.applicationName)"],
                     shortTitle: "Captura rápida", systemImageName: "plus.circle")
-        AppShortcut(intent: CheckHabitIntent(), phrases: ["Marcar hábito no \(.applicationName)"],
+        AppShortcut(intent: CheckHabitIntent(), phrases: ["Marcar hábito no \(.applicationName)",
+                              "Marcar \(\.$habit) no \(.applicationName)",
+                              "Marcar hábito \(\.$habit) no \(.applicationName)"],
                     shortTitle: "Marcar hábito", systemImageName: "checkmark.circle")
         AppShortcut(intent: OpenDailyIntent(), phrases: ["Abrir o Diário no \(.applicationName)"],
                     shortTitle: "Diário de hoje", systemImageName: "book")

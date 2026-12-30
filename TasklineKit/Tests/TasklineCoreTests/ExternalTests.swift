@@ -100,4 +100,16 @@ final class ExternalTests: XCTestCase {
             XCTAssertThrowsError(try actions.checkIn(UUID()))
         }
     }
+
+    func testHabitMatchByVoice() {
+        let omega = Habit(name: "Ômega 3"), water = Habit(name: "Beber água"), read = Habit(name: "Ler")
+        let all = [omega, water, read]
+        for spoken in ["Ômega 3", "omega três", "ômega-3", "o hábito do ômega 3", "tomei ômega 3", "ômega"] {
+            XCTAssertEqual(HabitMatch.find(spoken, in: all), [omega], spoken)
+        }
+        XCTAssertEqual(HabitMatch.find("agua", in: all), [water])
+        XCTAssertEqual(HabitMatch.find("ler", in: all), [read])
+        XCTAssertTrue(HabitMatch.find("correr", in: all).isEmpty)
+        XCTAssertTrue(HabitMatch.find("  ", in: all).isEmpty)
+    }
 }
