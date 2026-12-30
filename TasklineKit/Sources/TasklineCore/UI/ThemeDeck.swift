@@ -150,8 +150,6 @@ public struct ThemeDeck<Host: StudioHost>: View {
                 card(theme, depth: depth)
                     .scaleEffect([1, 0.9, 0.8][depth], anchor: .top)
                     .offset(y: [0, 46, 92][depth])
-                    .opacity([1, 0.72, 0.36][depth])
-                    .blur(radius: [0, 0.6, 1.4][depth])
                     .zIndex(Double(-depth))
             }
         }
@@ -199,6 +197,7 @@ public struct ThemeDeck<Host: StudioHost>: View {
                 }
                 .padding(10)
                 .background(TLColor.swatch(palette.s1), in: RoundedRectangle(cornerRadius: 8))
+                .opacity(depth == 0 ? 1 : 0)
                 HStack(spacing: 6) {
                     Text(theme.name).font(.callout.weight(.bold)).lineLimit(1).layoutPriority(1)
                     Text(theme.subtitle).font(.caption2).lineLimit(1)
@@ -210,6 +209,7 @@ public struct ThemeDeck<Host: StudioHost>: View {
                     }
                 }
                 .frame(height: 18)
+                .opacity([1, 0.8, 0.6][min(depth, 2)])
             }
             .foregroundStyle(TLColor.swatch(palette.tx))
             .padding([.horizontal, .top], 12)

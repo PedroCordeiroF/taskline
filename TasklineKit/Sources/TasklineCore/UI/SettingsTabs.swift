@@ -214,7 +214,7 @@ public struct AppearanceSettings<Host: StudioHost>: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            SettingGroup("Modo") {
+            SettingGroup("Sistema") {
                 SettingRow("Seguir o sistema", divider: false) {
                     Toggle("Seguir o sistema", isOn: Binding(
                         get: { host.schemeName == "Sistema" },
@@ -374,7 +374,7 @@ public struct SyncSettings<Host: StudioHost>: View {
             Button {
                 studio.settingsOpen = false
                 studio.section = .changes
-            } label: { Label("Abrir Changes", systemImage: "plus.forwardslash.minus") }
+            } label: { Label("Abrir Alterações", systemImage: "plus.forwardslash.minus") }
                 .buttonStyle(AeliraButtonStyle())
             Button {
                 studio.settingsOpen = false
@@ -405,7 +405,7 @@ private struct GitHubSection: View {
                         Text(message).font(.callout).foregroundStyle(TLColor.warn)
                     }
                     if !sync.held.isEmpty {
-                        Text("Não enviados, porque parecem ter uma chave ou senha. Revise em Changes:\n" + sync.held.joined(separator: "\n"))
+                        Text("Não enviados, porque parecem ter uma chave ou senha. Revise em Alterações:\n" + sync.held.joined(separator: "\n"))
                             .font(.callout).foregroundStyle(TLColor.warn).textSelection(.enabled)
                     }
                     if !sync.conflicts.isEmpty {
@@ -413,7 +413,7 @@ private struct GitHubSection: View {
                             .font(.callout).foregroundStyle(TLColor.warn).textSelection(.enabled)
                         Button("Entendi") { sync.clearConflicts() }.buttonStyle(AeliraButtonStyle())
                     }
-                    Toggle("Revisar antes de enviar (envio só pelo Changes)",
+                    Toggle("Revisar antes de enviar (envio só por Alterações)",
                            isOn: Binding(get: { sync.reviewBeforeSending }, set: { sync.reviewBeforeSending = $0 }))
                         .toggleStyle(.kuroe)
                     HStack(spacing: 10) {

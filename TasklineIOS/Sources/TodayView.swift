@@ -75,9 +75,8 @@ private struct TodayScreen: View {
         let busy = IntervalUnion.minutes(IntervalUnion.busy(agenda, in: window))
         let total = max(Int(window.duration / 60), 1)
         return VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(Format.longDay(today)).font(.system(.title3, design: .serif, weight: .semibold))
-                Spacer(minLength: 4)
                 if model.isDemo {
                     Button { model.useMyFiles() } label: { Chip("Modo Demo · sair") }
                         .buttonStyle(.plain)

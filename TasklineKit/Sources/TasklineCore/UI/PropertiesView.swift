@@ -164,7 +164,7 @@ struct PropertiesEditor: View {
                                                               set: { meta[key] = .text($0 ? "true" : "false") }))
                     .toggleStyle(.kuroeHidden)
             case .date:
-                field(key, placeholder: "AAAA-MM-DD")
+                dateField(key)
             case .link:
                 HStack(spacing: 6) {
                     field(key, placeholder: "[[Nota]]")
@@ -208,6 +208,16 @@ struct PropertiesEditor: View {
         .autocorrectionDisabled()
         .focused($focus, equals: key)
         .accessibilityLabel(PropertyNames.label(key))
+    }
+
+    /// Data por extenso fora da edição; ao tocar, volta o AAAA-MM-DD que vai para o arquivo.
+    private func dateField(_ key: String) -> some View {
+        let shown = focus == key ? nil : Day(meta.text(key) ?? "").readable
+        return field(key, placeholder: "AAAA-MM-DD")
+            .foregroundStyle(shown == nil ? TLColor.text : Color.clear)
+            .overlay(alignment: .leading) {
+                if let shown { Text(shown).font(.callout).foregroundStyle(TLColor.text).allowsHitTesting(false) }
+            }
     }
 
     private var projects: [String] {

@@ -17,6 +17,16 @@ public struct Day: Hashable, Comparable, Codable, Sendable {
     }
     public static func < (a: Day, b: Day) -> Bool { a.value < b.value }
 
+    /// "2026-12-29" vira "29 dez 2026". Devolve nil se o texto não for uma data.
+    public var readable: String? {
+        let parts = value.split(separator: "-", omittingEmptySubsequences: false)
+        guard parts.count == 3, parts[0].count == 4, let year = Int(parts[0]), let month = Int(parts[1]),
+              let day = Int(parts[2]), (1...12).contains(month), (1...31).contains(day),
+              Day(date: date(minute: 720)).value == String(format: "%04d-%02d-%02d", year, month, day) else { return nil }
+        let months = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"]
+        return "\(day) \(months[month - 1]) \(year)"
+    }
+
     /// Instante às `minute` minutos depois da meia-noite desse dia.
     public func date(minute: Int = 0, timeZone: TimeZone = .app) -> Date {
         let parts = value.split(separator: "-").compactMap { Int($0) }

@@ -315,6 +315,9 @@ public struct NoteView<Host: StudioHost>: View {
                 } else {
                     NoteEditor(text: partText(index), minHeight: parts.count == 1 ? 320 : index == parts.count - 1 ? 120 : 28,
                                actions: editorActions(line: part.line))
+                        // o editor já traz folga embaixo; perto de bloco ela sobra
+                        .padding(.top, index > 0 ? -8 : 0)
+                        .padding(.bottom, index + 1 < parts.count ? -18 : 0)
                 }
             }
             if draft.isEmpty {

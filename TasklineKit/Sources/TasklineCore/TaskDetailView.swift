@@ -254,14 +254,22 @@ public struct TaskDetailView<Accessory: View>: View {
                 priorityChip("Alta", .high)
             }
             label("Cor de destaque")
-            TLChipFlow {
-                chip("Sem cor", selected: draft.color == nil) { draft.color = nil }
+            LazyVGrid(columns: Array(repeating: GridItem(.fixed(44), spacing: 8), count: 5), alignment: .leading, spacing: 8) {
+                Button { draft.color = nil } label: {
+                    Image(systemName: "circle.slash").font(.system(size: 26)).foregroundStyle(TLColor.muted)
+                        .overlay(Circle().strokeBorder(TLColor.text, lineWidth: draft.color == nil ? 2 : 0))
+                        .frame(width: 44, height: 36)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Sem cor")
+                .accessibilityAddTraits(draft.color == nil ? .isSelected : [])
                 ForEach(TLPalette.names, id: \.self) { name in
                     Button { draft.color = name } label: {
                         Circle().fill(TLColor.project(name)).frame(width: 26, height: 26)
                             .overlay(Circle().strokeBorder(TLColor.text, lineWidth: draft.color == name ? 2 : 0))
-                            .frame(width: 32, height: 32)
-                            .contentShape(Circle())
+                            .frame(width: 44, height: 36)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Cor " + name)

@@ -139,7 +139,6 @@ private struct CaptureCard: View {
             Spacer(minLength: 4)
             Button("Salvar") { submit(keepOpen: false) }.buttonStyle(AeliraButtonStyle(.primary))
                 .disabled(result.title.isEmpty)
-                .opacity(result.title.isEmpty ? 0.45 : 1)
             // teclado externo: ⌘⏎ salva e abre outra
             Button("") { submit(keepOpen: true) }
                 .keyboardShortcut(.return, modifiers: .command)

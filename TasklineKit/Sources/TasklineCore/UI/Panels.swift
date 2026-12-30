@@ -37,7 +37,8 @@ struct ReviewView: View {
             if adjusting {
                 TextEditor(text: $draft).font(.body).scrollContentBackground(.hidden).frame(minHeight: 220).padding(10)
             } else {
-                DiffView(old: current ?? "", new: proposal.proposed)
+                DiffView(old: Frontmatter.parse(current ?? "").1, new: Frontmatter.parse(proposal.proposed).1,
+                         empty: "O texto não muda; só as propriedades da nota.")
             }
             Hairline()
             actions(conflict).padding(12)
@@ -77,6 +78,7 @@ struct ReviewView: View {
 struct DiffView: View {
     let old: String
     let new: String
+    var empty = "Sem diferenças."
 
     /// A linha sem as marcas do Markdown.
     private func readable(_ raw: String) -> String {
@@ -94,7 +96,7 @@ struct DiffView: View {
         let lines = Diff.lines(old, new)
         let shown = lines.filter { $0.kind != .same && !$0.text.trimmingCharacters(in: .whitespaces).isEmpty }
         VStack(alignment: .leading, spacing: 0) {
-            if shown.isEmpty { Text("Sem diferenças.").foregroundStyle(TLColor.muted).padding(14) }
+            if shown.isEmpty { Text(old == new && empty != "Sem diferenças." ? empty : "Sem diferenças.").foregroundStyle(TLColor.muted).padding(14) }
             ForEach(shown) { line in
                 let added = line.kind == .added
                 HStack(alignment: .firstTextBaseline, spacing: 8) {

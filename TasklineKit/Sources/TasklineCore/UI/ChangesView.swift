@@ -56,7 +56,7 @@ public struct ChangesView: View {
     public var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text("Changes").screenTitle()
+                Text("Alterações").screenTitle()
                 if isDemo {
                     note("Modo Demo: exemplo de como fica. Nada é enviado.", symbol: "eye")
                 } else if !connected {
@@ -125,6 +125,9 @@ public struct ChangesView: View {
             Button(busy ? "Enviando…" : "Commit & Push") { send() }
                 .buttonStyle(AeliraButtonStyle(filled: true))
                 .disabled(busy || isDemo)
+            if isDemo {
+                Text("Desligado no Modo Demo: nada é enviado.").font(.caption).foregroundStyle(TLColor.muted)
+            }
         }
     }
 

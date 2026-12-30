@@ -333,14 +333,38 @@ public struct MapView<Host: StudioHost>: View {
     }
 
     /// Lentes, escopo e filtros numa linha só.
-    private var bar: some View {
+    @ViewBuilder private var bar: some View {
+        #if os(iOS)
+        VStack(alignment: .leading, spacing: 8) {
+            lenses
+            HStack(spacing: 8) {
+                projectFilter
+                Spacer(minLength: 0)
+                filters
+            }
+        }
+        #else
         HStack(spacing: 8) {
-            PillSegments("Lente", selection: $studio.graphMode, options: GraphMode.allCases) { $0.title }
-                .help(studio.graphMode.help)
-            KDropdown("Projeto", selection: $project,
-                      options: [KOption<String?>(nil, "Todos os projetos")]
-                        + studio.projects.map { KOption<String?>($0.name, $0.name) })
-            KMenu("Filtros do mapa") {
+            lenses
+            projectFilter
+            filters
+        }
+        #endif
+    }
+
+    private var lenses: some View {
+        PillSegments("Lente", selection: $studio.graphMode, options: GraphMode.allCases) { $0.title }
+            .help(studio.graphMode.help)
+    }
+
+    private var projectFilter: some View {
+        KDropdown("Projeto", selection: $project,
+                  options: [KOption<String?>(nil, "Todos os projetos")]
+                    + studio.projects.map { KOption<String?>($0.name, $0.name) })
+    }
+
+    private var filters: some View {
+        KMenu("Filtros do mapa") {
                 [GraphNode.Kind.doc, .knowledge, .skill, .task, .project].map { kind in
                     KItem(kind.title, checked: !hidden.contains(kind)) {
                         if hidden.remove(kind) == nil { hidden.insert(kind) }
@@ -352,7 +376,6 @@ public struct MapView<Host: StudioHost>: View {
                     .frame(width: KMetrics.control, height: KMetrics.control)
             }
             .fixedSize()
-        }
     }
 
     private var legend: some View {

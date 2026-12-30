@@ -287,7 +287,7 @@ public final class GitHubSync: ObservableObject {
             held = outcome.held
             status = !conflicts.isEmpty ? .conflict : held.isEmpty ? .saved : .held
             if !new.isEmpty {
-                onHeld?("Não enviei \(new.count == 1 ? "1 arquivo" : "\(new.count) arquivos"): parece haver uma chave ou senha. Veja em Changes.")
+                onHeld?("Não enviei \(new.count == 1 ? "1 arquivo" : "\(new.count) arquivos"): parece haver uma chave ou senha. Veja em Alterações.")
             }
             if outcome.pulled > 0 || !outcome.conflicts.isEmpty { onPulled?() }
             done = true

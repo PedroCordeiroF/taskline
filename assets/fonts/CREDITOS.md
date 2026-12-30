@@ -18,6 +18,6 @@ Todas são usadas sem modificação pelo Kuroe.
 | Devicons, Font Awesome Extension, IEC Power Symbols, Octicons, Powerline Extra Symbols, Seti-UI | MIT (texto em `LICENSE-NerdFonts.txt`) |
 | Pomicons, Weather Icons | SIL OFL 1.1 |
 | Font Logos | Unlicense |
-| Powerline Symbols | Licença livre |
+| Powerline Symbols | MIT, © 2013 Kim Silkebækken e colaboradores ([powerline/powerline](https://github.com/powerline/powerline)) |
 
 Fonte da lista: https://github.com/ryanoasis/nerd-fonts/blob/v3.4.0/license-audit.md

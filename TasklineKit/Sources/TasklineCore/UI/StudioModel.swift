@@ -11,7 +11,7 @@ public enum AeliraSection: String, CaseIterable, Identifiable, Sendable {
         case .studio: return "Estúdio"
         case .tasks: return "Tarefas"
         case .map: return "Mapa Geral"
-        case .changes: return "Changes"
+        case .changes: return "Alterações"
         }
     }
     public var symbol: String {

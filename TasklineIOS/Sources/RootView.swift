@@ -249,7 +249,7 @@ private struct StudioScreen: View {
                     .glass()
                     Button { model.go(.changes) } label: {
                         HStack {
-                            Label("Changes", systemImage: "plus.forwardslash.minus")
+                            Label("Alterações", systemImage: "plus.forwardslash.minus")
                             Spacer()
                             if !model.isDemo, !github.pending.isEmpty {
                                 Text("\(github.pending.count)").font(.caption.weight(.bold)).foregroundStyle(TLColor.muted)

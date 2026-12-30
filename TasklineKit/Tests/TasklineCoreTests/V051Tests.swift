@@ -97,6 +97,14 @@ final class V051Tests: XCTestCase {
         XCTAssertTrue(SecretScan.looksSecret("token ghp_" + String(repeating: "a", count: 36)))
         XCTAssertFalse(SecretScan.looksSecret("uma nota sobre tasks-do-dia e sk-curto"))
         XCTAssertFalse(SecretScan.looksSecret("[[task-planejar-as-metas-do-primeiro-trimestre]]"))
+        let fake = "sk-" + String(repeating: "A1b2", count: 9)
+        XCTAssertTrue(SecretScan.looksSecret(fake))
+        XCTAssertTrue(SecretScan.looksSecret("chave " + fake))
+        XCTAssertTrue(SecretScan.looksSecret("OPENAI_API_KEY=" + fake))
+        XCTAssertTrue(SecretScan.looksSecret("(" + fake + ")"))
+        XCTAssertEqual(Day("2026-12-29").readable, "29 dez 2026")
+        XCTAssertNil(Day("2026-02-30").readable)
+        XCTAssertNil(Day("amanhã").readable)
     }
 
     func testDiffKeepsOnlyHunks() {
