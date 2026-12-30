@@ -39,7 +39,9 @@ struct HabitEntity: AppEntity {
     static var defaultQuery = HabitQuery()
     let id: UUID
     let name: String
-    var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(name)") }
+    var displayRepresentation: DisplayRepresentation {
+        DisplayRepresentation(title: "\(name)", synonyms: HabitMatch.spokenNames(name).map { "\($0)" })
+    }
 }
 
 struct HabitQuery: EntityStringQuery {
@@ -124,6 +126,14 @@ private struct ImageError: Error, CustomLocalizedStringResourceConvertible {
     var localizedStringResource: LocalizedStringResource { "Não consegui ler essa imagem." }
 }
 
+struct HelpIntent: AppIntent {
+    static var title: LocalizedStringResource = "O que posso fazer"
+
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        .result(dialog: "Você pode dizer: capturar no Kuroe, marcar hábito no Kuroe, abrir o Diário no Kuroe ou guardar imagem no Kuroe.")
+    }
+}
+
 struct KuroeShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(intent: CaptureIntent(), phrases: ["Capturar no \(.applicationName)"],
@@ -136,5 +146,9 @@ struct KuroeShortcuts: AppShortcutsProvider {
                     shortTitle: "Diário de hoje", systemImageName: "book")
         AppShortcut(intent: AddImageIntent(), phrases: ["Guardar imagem no \(.applicationName)"],
                     shortTitle: "Guardar imagem", systemImageName: "photo")
+        AppShortcut(intent: HelpIntent(), phrases: ["O que posso fazer no \(.applicationName)",
+                                                    "O que posso fazer com o \(.applicationName)",
+                                                    "Ajuda do \(.applicationName)"],
+                    shortTitle: "O que posso fazer", systemImageName: "questionmark.circle")
     }
 }
