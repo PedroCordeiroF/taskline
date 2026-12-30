@@ -1,0 +1,677 @@
+#if canImport(SwiftUI)
+import SwiftUI
+import UniformTypeIdentifiers
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
+
+public enum SettingsPage: String, CaseIterable, Identifiable, Sendable {
+    case aparencia, sync, agentes, calendarios, atalhos
+    public var id: String { rawValue }
+    public var title: String {
+        switch self {
+        case .aparencia: return "Aparência"
+        case .sync: return "Sync / GitHub"
+        case .agentes: return "Agentes e Webhooks"
+        case .calendarios: return "Calendário"
+        case .atalhos: return "Atalhos"
+        }
+    }
+    public var symbol: String {
+        switch self {
+        case .aparencia: return "paintpalette"
+        case .sync: return "arrow.triangle.2.circlepath"
+        case .agentes: return "sparkles"
+        case .calendarios: return "calendar"
+        case .atalhos: return "keyboard"
+        }
+    }
+}
+
+/// Configurações no desenho do app: abas à esquerda no Mac, em faixa no iPhone.
+public struct SettingsShell<Page: View>: View {
+    @ObservedObject private var studio: StudioModel
+    private let close: () -> Void
+    private let page: (SettingsPage) -> Page
+
+    public init(studio: StudioModel, close: @escaping () -> Void, @ViewBuilder page: @escaping (SettingsPage) -> Page) {
+        self.studio = studio
+        self.close = close
+        self.page = page
+    }
+
+    private var current: SettingsPage { SettingsPage(rawValue: studio.settingsTab) ?? .aparencia }
+
+    public var body: some View {
+        frame
+            .foregroundStyle(TLColor.text)
+            #if os(macOS)
+            .background(TLColor.bg.opacity(0.82))
+            .background(.regularMaterial)
+            #else
+            .background(TLColor.bg)
+            #endif
+            .onDisappear { studio.applyLook() }
+    }
+
+    /// Sem faixa de cabeçalho: o título mora na coluna das abas e o fechar flutua.
+    @ViewBuilder private var frame: some View {
+        #if os(macOS)
+        HStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 4) {
+                title.padding(.horizontal, 10).padding(.bottom, 12)
+                ForEach(SettingsPage.allCases) { tab($0) }
+                Spacer(minLength: 8)
+                HStack(spacing: 8) {
+                    KuroeMark(size: 18)
+                    Text(versionLine).font(.caption).foregroundStyle(TLColor.muted)
+                }
+                .padding(.horizontal, 10)
+                .accessibilityElement(children: .combine)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 24)
+            .frame(width: 208)
+            Rectangle().fill(TLColor.line).frame(width: 1)
+            scroller
+        }
+        .overlay(alignment: .topTrailing) { closeButton.padding(16) }
+        #else
+        VStack(spacing: 0) {
+            HStack {
+                title
+                Spacer()
+                closeButton
+            }
+            .padding(.horizontal, 18)
+            .padding(.top, 22)
+            // em linhas, para nenhuma aba ficar cortada
+            TLChipFlow {
+                ForEach(SettingsPage.allCases) { tab($0) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 18)
+            .padding(.vertical, 12)
+            scroller
+        }
+        #endif
+    }
+
+    private var title: some View {
+        Text("Configurações")
+            .font(.system(.title, design: .serif, weight: .semibold))
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private var closeButton: some View {
+        Button(action: close) {
+            Image(systemName: "xmark").font(.callout.weight(.semibold))
+                .frame(width: closeSize, height: closeSize)
+                .background(TLColor.card, in: Circle())
+                .overlay(Circle().strokeBorder(TLColor.line))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Fechar configurações")
+        // Esc desfaz a prévia primeiro; sem prévia, fecha
+        .keyboardShortcut(studio.lookBefore == nil ? KeyboardShortcut.cancelAction : nil)
+    }
+
+    private var versionLine: String {
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+        return version.map { "Kuroe " + $0 } ?? "Kuroe"
+    }
+
+    private var scroller: some View {
+        ScrollView {
+            page(current)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, pageMargin)
+                .padding(.horizontal, pageMargin)
+                // redesenha quando o tema muda, sem perder a rolagem
+                .id(studio.stamp)
+        }
+        #if os(macOS)
+        // a barra do sistema é uma faixa clara no tema escuro
+        .scrollIndicators(.never)
+        #endif
+        // volta ao topo ao trocar de aba
+        .id(current)
+    }
+
+    #if os(macOS)
+    private var pageMargin: CGFloat { 32 }
+    private var closeSize: CGFloat { 28 }
+    #else
+    private var pageMargin: CGFloat { 18 }
+    private var closeSize: CGFloat { 44 }
+    #endif
+
+    private func tab(_ item: SettingsPage) -> some View {
+        let on = current == item
+        #if os(macOS)
+        let shape = AnyShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        #else
+        let shape = AnyShape(Capsule())
+        #endif
+        return Button {
+            studio.applyLook()
+            studio.settingsTab = item.rawValue
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: item.symbol).frame(width: 18).foregroundStyle(on ? TLColor.accentText : TLColor.muted)
+                Text(item.title).font(.callout.weight(on ? .bold : .medium)).lineLimit(1)
+                #if os(macOS)
+                Spacer(minLength: 0)
+                #endif
+            }
+            .padding(.horizontal, 10)
+            .frame(minHeight: tabHeight)
+            .background(on ? TLColor.accentSoft : Color.clear, in: shape)
+            .overlay(shape.stroke(on ? TLColor.edge : Color.clear, lineWidth: 1))
+            .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    #if os(macOS)
+    private var tabHeight: CGFloat { 36 }
+    #else
+    private var tabHeight: CGFloat { 44 }
+    #endif
+}
+
+/// Grupo com título discreto e linhas separadas por fios finos.
+public struct SettingGroup<Content: View>: View {
+    private let title: String
+    private let content: Content
+
+    public init(_ title: String, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.content = content()
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title.uppercased()).font(.caption2.weight(.bold)).foregroundStyle(TLColor.muted)
+                .accessibilityAddTraits(.isHeader)
+            VStack(alignment: .leading, spacing: 0) { content }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(TLColor.card, in: RoundedRectangle(cornerRadius: 12))
+                .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(TLColor.line).allowsHitTesting(false))
+        }
+    }
+}
+
+/// Uma linha de configuração: nome, explicação curta e o controle à direita.
+public struct SettingRow<Control: View>: View {
+    private let title: String
+    private let detail: String
+    private let divider: Bool
+    private let control: Control
+
+    public init(_ title: String, detail: String = "", divider: Bool = true, @ViewBuilder control: () -> Control) {
+        self.title = title
+        self.detail = detail
+        self.divider = divider
+        self.control = control()
+    }
+
+    public var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.callout.weight(.semibold))
+                    if !detail.isEmpty { Text(detail).font(.caption).foregroundStyle(TLColor.muted) }
+                }
+                Spacer(minLength: 8)
+                control
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .frame(minHeight: 56)
+            if divider { Rectangle().fill(TLColor.line).frame(height: 1).padding(.leading, 12) }
+        }
+    }
+}
+
+/// Aba "Aparência & Temas": o mesmo leque do ⌘K, embutido.
+public struct AppearanceSettings<Host: StudioHost>: View {
+    @ObservedObject private var studio: StudioModel
+    @ObservedObject private var host: Host
+    @Environment(\.colorScheme) private var scheme
+
+    public init(studio: StudioModel, host: Host) {
+        self.studio = studio
+        self.host = host
+    }
+
+    private var deck: ThemeDeck<Host> { ThemeDeck(studio: studio, host: host) }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 24) {
+            SettingGroup("Sistema") {
+                SettingRow("Seguir o sistema", divider: false) {
+                    Toggle("Seguir o sistema", isOn: Binding(
+                        get: { host.schemeName == "Sistema" },
+                        set: { host.schemeName = $0 ? "Sistema" : (scheme == .dark ? "Escuro" : "Claro") }))
+                        .toggleStyle(.kuroeHidden)
+                }
+            }
+            FontSettings(studio: studio)
+            SettingGroup("Temas") {
+                VStack(alignment: .leading, spacing: 12) {
+                    deck
+                    HStack(spacing: 8) {
+                        // as setas valem no teclado sem ocupar a tela
+                        HStack(spacing: 0) {
+                            Button("Tema anterior") { deck.step(-1) }.keyboardShortcut(.upArrow, modifiers: [])
+                            Button("Próximo tema") { deck.step(1) }.keyboardShortcut(.downArrow, modifiers: [])
+                        }
+                        .opacity(0.001)
+                        .frame(width: 1, height: 1)
+                        .clipped()
+                        .accessibilityHidden(true)
+                        Spacer()
+                        if studio.lookBefore != nil {
+                            Button("Desfazer") { studio.cancelLook() }
+                                .buttonStyle(AeliraButtonStyle())
+                                .keyboardShortcut(.cancelAction)
+                            Button("Aplicar tema") { studio.applyLook() }
+                                .buttonStyle(AeliraButtonStyle(.primary))
+                                .keyboardShortcut(.defaultAction)
+                        }
+                    }
+                    #if os(macOS)
+                    Text("↑↓ navegar · Enter aplica · Esc cancela").font(.caption2).foregroundStyle(TLColor.faint)
+                    #endif
+                }
+                .padding(12)
+            }
+            #if os(macOS)
+            VimSettings()
+            #endif
+        }
+    }
+}
+
+/// Fonte das notas: título e texto do editor. O resto do app continua com a fonte do sistema.
+private struct FontSettings: View {
+    @ObservedObject var studio: StudioModel
+    @AppStorage(KuroeFonts.key) private var font = "system"
+    @State private var importing = false
+
+    var body: some View {
+        let choices = KuroeFonts.choices
+        let current = choices.first { $0.id == font } ?? choices[0]
+        SettingGroup("Fonte das notas") {
+            sample(current.id)
+            Rectangle().fill(TLColor.line).frame(height: 1)
+            SettingRow("Fonte", detail: "Título e texto do editor") {
+                KMenu("Fonte das notas", items: {
+                    choices.map { choice in
+                        KItem(choice.title, id: choice.id, checked: choice.id == current.id,
+                              font: preview(choice.id, size: 14)) { font = choice.id }
+                    }
+                }) {
+                    HStack(spacing: 8) {
+                        Text(current.title).font(.callout.weight(.semibold)).lineLimit(1)
+                        Spacer(minLength: 4)
+                        Image(systemName: "chevron.down").imageScale(.small).foregroundStyle(TLColor.muted)
+                    }
+                    .padding(.horizontal, 16)
+                    .frame(width: 190)
+                    .frame(minHeight: KMetrics.control)
+                    .background(TLColor.card2, in: Capsule())
+                    .overlay(Capsule().strokeBorder(TLColor.edge))
+                }
+                .fixedSize()
+                .accessibilityValue(current.title)
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                Button { importing = true } label: { Label("Adicionar fonte…", systemImage: "plus") }
+                    .buttonStyle(AeliraButtonStyle())
+                Text(".ttf ou .otf, só neste aparelho.").font(.caption).foregroundStyle(TLColor.muted)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+        }
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.font]) { result in
+            guard case .success(let url) = result else { return }
+            if let id = KuroeFonts.install(url) { font = id } else {
+                studio.message = "Este arquivo não é uma fonte .ttf ou .otf válida."
+            }
+        }
+    }
+
+    private func preview(_ id: String, size: CGFloat, weight: KuroeFont.Weight = .regular) -> Font {
+        Font(KuroeFonts.font(id, size: size, weight: weight) as CTFont)
+    }
+
+    /// Amostra grande: mostra o título, os acentos e os sinais das notas.
+    private func sample(_ id: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Aa").font(preview(id, size: 64, weight: .bold))
+            Text("Ideias boas merecem ser lidas.").font(preview(id, size: 20, weight: .bold))
+            Text("çã õé 0123456789 · [[ligação]] · - [ ] tarefa")
+                .font(preview(id, size: 14)).foregroundStyle(TLColor.muted)
+        }
+        .padding(.horizontal, 24)
+        .padding(.vertical, 20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(LinearGradient(colors: [TLColor.accentSoft, Color.clear], startPoint: .topLeading, endPoint: .bottomTrailing))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Amostra da fonte")
+    }
+}
+
+#if os(macOS)
+private struct VimSettings: View {
+    @AppStorage(VimState.key) private var vim = false
+
+    var body: some View {
+        SettingGroup("Editor") {
+            SettingRow("Modo Vim", detail: "Opcional. Normal e Insert: h j k l, i a o, x dd yy p u, :w.", divider: false) {
+                Toggle("Modo Vim", isOn: $vim)
+                    .toggleStyle(.kuroeHidden)
+                    .onChange(of: vim) { _, on in if on { VimState.shared.engine = VimEngine() } }
+            }
+        }
+    }
+}
+#endif
+
+/// Opções que quase ninguém precisa, fechadas por padrão (M05).
+public struct AdvancedSection<Content: View>: View {
+    @State private var open: Bool
+    private let content: Content
+
+    public init(open: Bool = false, @ViewBuilder content: () -> Content) {
+        _open = State(initialValue: open)
+        self.content = content()
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Button { open.toggle() } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: open ? "chevron.down" : "chevron.right").font(.caption.weight(.bold))
+                    Text("Avançado").font(.callout.weight(.semibold))
+                    Spacer(minLength: 0)
+                }
+                .frame(minHeight: 34)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(TLColor.muted)
+            .accessibilityValue(open ? "aberto" : "fechado")
+            if open { content }
+        }
+    }
+}
+
+/// Aba "Sync / GitHub".
+public struct SyncSettings<Host: StudioHost>: View {
+    @ObservedObject private var studio: StudioModel
+    @ObservedObject private var host: Host
+
+    public init(studio: StudioModel, host: Host) {
+        self.studio = studio
+        self.host = host
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            SettingGroup("Onde as coisas ficam") {
+                SettingRow("Tarefas, projetos e hábitos",
+                           detail: host.isDemo ? "Modo Demo: dados de exemplo, só neste aparelho." : host.syncStatus) {
+                    EmptyView()
+                }
+                SettingRow("Arquivos do Estúdio", detail: "Arquivos .md neste aparelho. Cada mudança guarda a versão anterior.") {
+                    Button("Copiar caminho") { Clipboard.copy(studio.vault.root.path) }.buttonStyle(AeliraButtonStyle())
+                }
+                SettingRow("GitHub", detail: host.isDemo ? "O modo Demo nunca envia nada." : "Repositório privado seu.",
+                           divider: false) {
+                    SyncBadge(sync: host.github) { Task { await host.github.syncNow() } }
+                }
+            }
+            if host.isDemo {
+                Button("Usar meus arquivos") { host.useMyFiles() }.buttonStyle(AeliraButtonStyle(filled: true))
+            } else {
+                GitHubSection(sync: host.github)
+                Button("Ver o modo Demo") { host.useDemo() }.buttonStyle(AeliraButtonStyle())
+            }
+            Button {
+                studio.settingsOpen = false
+                studio.section = .changes
+            } label: { Label("Abrir Alterações", systemImage: "plus.forwardslash.minus") }
+                .buttonStyle(AeliraButtonStyle())
+            Button {
+                studio.settingsOpen = false
+                // espera a folha de Configurações sair antes de abrir a próxima
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 500_000_000)
+                    studio.onboardingOpen = true
+                }
+            } label: { Label("Configurar em 3 passos", systemImage: "wand.and.stars") }
+                .buttonStyle(AeliraButtonStyle())
+        }
+    }
+}
+
+/// Conectar, ver conflitos e desconectar.
+private struct GitHubSection: View {
+    @ObservedObject var sync: GitHubSync
+
+    var body: some View {
+        SettingGroup("GitHub") {
+            VStack(alignment: .leading, spacing: 10) {
+                if let warning = sync.keyWarning {
+                    Text(warning).font(.callout).foregroundStyle(TLColor.warn).textSelection(.enabled)
+                }
+                if let repo = sync.repo, !sync.needsToken {
+                    Text(repo).font(.headline)
+                    if case .failed(let message) = sync.status {
+                        Text(message).font(.callout).foregroundStyle(TLColor.warn)
+                    }
+                    if !sync.held.isEmpty {
+                        Text("Não enviados, porque parecem ter uma chave ou senha. Revise em Alterações:\n" + sync.held.joined(separator: "\n"))
+                            .font(.callout).foregroundStyle(TLColor.warn).textSelection(.enabled)
+                    }
+                    if !sync.conflicts.isEmpty {
+                        Text("Os dois lados mudaram. As duas versões foram guardadas:\n" + sync.conflicts.joined(separator: "\n"))
+                            .font(.callout).foregroundStyle(TLColor.warn).textSelection(.enabled)
+                        Button("Entendi") { sync.clearConflicts() }.buttonStyle(AeliraButtonStyle())
+                    }
+                    Toggle("Revisar antes de enviar (envio só por Alterações)",
+                           isOn: Binding(get: { sync.reviewBeforeSending }, set: { sync.reviewBeforeSending = $0 }))
+                        .toggleStyle(.kuroe)
+                    HStack(spacing: 10) {
+                        Button("Sincronizar agora") { Task { await sync.syncNow() } }.buttonStyle(AeliraButtonStyle())
+                        Button("Desconectar") { sync.disconnect() }.buttonStyle(AeliraButtonStyle())
+                    }
+                } else {
+                    GitHubConnectView(sync: sync)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(14)
+        }
+    }
+}
+
+/// Aba "Agentes & Webhooks".
+public struct AgentSettings: View {
+    public init() {}
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            SettingGroup("Agentes") {
+                SettingRow("Tudo chega como rascunho", detail: "O que um agente produz espera o seu OK.") {
+                    Image(systemName: "hand.raised").foregroundStyle(TLColor.muted)
+                }
+                SettingRow("Minha área é privada", detail: "Nunca é enviada sem você escolher.", divider: false) {
+                    Image(systemName: "lock").foregroundStyle(TLColor.muted)
+                }
+            }
+            SettingGroup("Webhooks") {
+                SettingRow("Enviar ao agente", detail: "O pedido fica salvo neste aparelho. Nenhum endereço externo é chamado.",
+                           divider: false) {
+                    Chip("Simulado", symbol: "clock", color: TLColor.warn)
+                }
+            }
+        }
+    }
+}
+
+/// Aba "Atalhos": seções, teclas em formato de tecla e o primeiro em destaque.
+public struct ShortcutSettings: View {
+    private let test: () -> Void
+
+    @AppStorage(ShortcutMap.key) private var stored = ""
+    @ObservedObject private var recording = ShortcutRecording.shared
+    @State private var warning: (action: ShortcutAction, text: String)?
+
+    public init(test: @escaping () -> Void) { self.test = test }
+
+    /// Fixos: não se remapeiam.
+    private static var fixed: [(String, [(String, String)])] {
+        var out = [
+            ("Fixos", [("N", "Capturar (fora de texto)"), ("1 2 3", "Hoje, Semana, Mês (na Agenda)"),
+                       ("⌘⇧H", "Marca-texto no trecho")]),
+        ]
+        #if os(macOS)
+        out.append(("Modo Vim (opcional)", [("Esc", "Volta ao Normal"), ("i a o", "Começar a escrever"),
+                                            ("h j k l", "Mover"), ("x dd yy p", "Apagar, copiar e colar"),
+                                            ("u", "Desfazer"), (":w", "Salvar")]))
+        #endif
+        return out
+    }
+
+    private static let groups: [(String, [ShortcutAction])] = [
+        ("Global", [.toggleScheme, .palette, .toggleSidebar, .newTask, .newNote, .themes, .settings, .refresh]),
+        ("Ir para", [.home, .agenda, .tasks, .map, .changes, .graph, .daily]),
+        ("Notas e abas", [.properties, .closeTab, .nextTab, .previousTab]),
+    ]
+
+    public var body: some View {
+        let map = ShortcutMap(stored: stored)
+        VStack(alignment: .leading, spacing: 16) {
+            #if os(iOS)
+            Text("Valem com teclado físico (iPad ou iPhone).").font(.caption).foregroundStyle(TLColor.muted)
+            #else
+            Text("Clique numa combinação para trocar. Esc cancela.").font(.caption).foregroundStyle(TLColor.muted)
+            #endif
+            ForEach(Self.groups, id: \.0) { title, actions in
+                let rows = actions.filter { Self.available($0) }
+                SettingGroup(title) {
+                    ForEach(rows) { action in
+                        editable(action, map, divider: action != rows.last)
+                    }
+                }
+            }
+            if !map.isStandard {
+                Button("Restaurar padrão") {
+                    stored = ""
+                    warning = nil
+                    recording.action = nil
+                }
+                .buttonStyle(AeliraButtonStyle())
+            }
+            ForEach(Self.fixed, id: \.0) { title, rows in
+                SettingGroup(title) {
+                    ForEach(rows.indices, id: \.self) { i in
+                        VStack(spacing: 0) {
+                            HStack(spacing: 10) {
+                                Text(rows[i].1).font(.callout)
+                                Spacer(minLength: 8)
+                                Keycap(rows[i].0)
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            if i < rows.count - 1 { Rectangle().fill(TLColor.line).frame(height: 1).padding(.leading, 12) }
+                        }
+                    }
+                }
+            }
+        }
+        .onDisappear { recording.action = nil }
+    }
+
+    private static func available(_ action: ShortcutAction) -> Bool {
+        #if os(macOS)
+        return true
+        #else
+        return action.onPhone
+        #endif
+    }
+
+    private func editable(_ action: ShortcutAction, _ map: ShortcutMap, divider: Bool) -> some View {
+        let featured = action == .toggleScheme
+        let listening = recording.action == action
+        return VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(action.title).font(.callout.weight(featured ? .bold : .regular))
+                    if let warning, warning.action == action {
+                        Text(warning.text).font(.caption).foregroundStyle(TLColor.warn)
+                    }
+                }
+                Spacer(minLength: 8)
+                if featured { Button("Testar", action: test).buttonStyle(AeliraButtonStyle(filled: true)) }
+                if map.isCustom(action) {
+                    Button {
+                        var changed = map
+                        warning = changed.reset(action).map { (action, $0.message) }
+                        stored = changed.stored
+                    } label: {
+                        Image(systemName: "arrow.uturn.backward").foregroundStyle(TLColor.muted)
+                            .frame(width: 28, height: 28).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Restaurar padrão de \(action.title)")
+                }
+                Button {
+                    warning = nil
+                    recording.action = listening ? nil : action
+                } label: {
+                    Keycap(listening ? "Tecle…" : map.combo(action).display)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Atalho de \(action.title): \(map.combo(action).display). Tocar para trocar.")
+                if listening {
+                    KeyRecorder { combo in
+                        recording.action = nil
+                        guard let combo else { return }
+                        var changed = map
+                        warning = changed.set(combo, for: action).map { (action, $0.message) }
+                        stored = changed.stored
+                    }
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(featured ? TLColor.accentSoft : Color.clear)
+            if divider { Rectangle().fill(TLColor.line).frame(height: 1).padding(.leading, 12) }
+        }
+    }
+}
+
+public struct Keycap: View {
+    private let text: String
+    public init(_ text: String) { self.text = text }
+    public var body: some View {
+        Text(text)
+            .font(.system(.caption, design: .rounded).weight(.bold))
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .frame(minWidth: 30)
+            .background(TLColor.card2, in: RoundedRectangle(cornerRadius: 6))
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(TLColor.edge))
+    }
+}
+#endif

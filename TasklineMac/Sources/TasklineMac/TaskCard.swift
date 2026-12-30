@@ -24,8 +24,8 @@ struct TaskCard: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .foregroundStyle(TLColor.ink)
-        .background(color, in: RoundedRectangle(cornerRadius: TLLayout.blockRadius, style: .continuous))
+        .foregroundStyle(TLColor.text)
+        .projectSurface(color, radius: TLLayout.blockRadius, own: task.color)
         .contentShape(Rectangle())
         .onTapGesture { model.inspected = task.id }
         .draggable("task:" + task.id.uuidString)
@@ -44,7 +44,7 @@ struct TaskCard: View {
             Text(when).font(.system(size: 11, weight: .semibold)).lineLimit(1)
             Spacer()
             Button { model.inspected = task.id } label: { Image(systemName: "arrow.up.right") }
-                .buttonStyle(PillStyle(onPastel: true))
+                .buttonStyle(PillStyle())
                 .help("Abrir")
             TaskMenu(task: task)
         }
@@ -53,7 +53,7 @@ struct TaskCard: View {
     private var titleRow: some View {
         HStack(alignment: .top, spacing: 8) {
             Button { model.toggleDone(task) } label: {
-                Image(systemName: task.status == .done ? "checkmark.square.fill" : "square").font(.system(size: 17))
+                Image(systemName: task.status == .done ? "checkmark.circle.fill" : "circle").font(.system(size: 17))
             }
             .buttonStyle(.plain)
             .help(task.status == .done ? "Reabrir" : "Concluir")
@@ -96,7 +96,7 @@ struct TaskCard: View {
                 Text(location).font(.system(size: 12)).lineLimit(1)
                 Spacer()
                 if let address = PhysicalPlace.clean(location) {
-                    Button("Abrir no Mapas") { Open.maps(address) }.buttonStyle(PillStyle(onPastel: true))
+                    Button("Abrir no Mapas") { Open.maps(address) }.buttonStyle(PillStyle())
                 }
             }
         }
@@ -109,9 +109,9 @@ struct TaskCard: View {
                 Text(link).font(.system(size: 12)).lineLimit(1).truncationMode(.middle)
                 Spacer()
                 Button { Open.copy(link) } label: { Image(systemName: "doc.on.doc") }
-                    .buttonStyle(PillStyle(onPastel: true))
+                    .buttonStyle(PillStyle())
                     .help("Copiar link")
-                Button("Entrar") { Open.web(link) }.buttonStyle(PillStyle(filled: true, onPastel: true))
+                Button("Entrar") { Open.web(link) }.buttonStyle(PillStyle())
             }
         }
     }
@@ -123,8 +123,8 @@ struct TaskCard: View {
                     .font(.system(size: 11, weight: .semibold))
                     .padding(.horizontal, 10)
                     .padding(.vertical, 4)
-                    .foregroundStyle(Color.white)
-                    .background(TLColor.ink, in: Capsule())
+                    .foregroundStyle(TLColor.text)
+                    .background(TLColor.card2, in: Capsule())
             }
             Text(model.snapshot.project(task.projectID)?.name ?? "Sem projeto").font(.system(size: 11))
         }
@@ -142,17 +142,14 @@ struct TaskMenu: View {
     let task: TaskItem
 
     var body: some View {
-        Menu {
-            Button("Lembrar em 1 hora") { remind(Date().addingTimeInterval(3600)) }
-            Button("Lembrar amanhã às 9h") { remind(model.today.adding(days: 1).date(minute: 540)) }
-            Button("Arquivar") { model.archive(task) }
-            Divider()
-            Button("Excluir", role: .destructive) { model.delete(task) }
+        KMenu("Mais ações") {
+            [KItem("Lembrar em 1 hora") { remind(Date().addingTimeInterval(3600)) },
+             KItem("Lembrar amanhã às 9h") { remind(model.today.adding(days: 1).date(minute: 540)) },
+             KItem("Arquivar") { model.archive(task) },
+             KItem("Excluir", destructive: true) { model.delete(task) }]
         } label: {
-            Image(systemName: "ellipsis")
+            Image(systemName: "ellipsis").frame(width: 28, height: 24)
         }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
         .fixedSize()
     }
 

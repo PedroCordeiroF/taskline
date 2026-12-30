@@ -2,22 +2,7 @@ import SwiftUI
 import TasklineCore
 
 struct TodayView: View {
-    var body: some View {
-        NavigationStack {
-            TodayScreen()
-                .toolbar(.hidden, for: .navigationBar)
-                .background(TLColor.bg)
-                .modifier(BriefingDestination())
-        }
-    }
-}
-
-private struct BriefingDestination: ViewModifier {
-    @EnvironmentObject private var model: AppModel
-
-    func body(content: Content) -> some View {
-        content.navigationDestination(isPresented: $model.showBriefing) { BriefingView() }
-    }
+    var body: some View { TodayScreen() }
 }
 
 private struct TodayScreen: View {
@@ -30,7 +15,7 @@ private struct TodayScreen: View {
 
     private var rows: [DayTimeline.Row] {
         let done = Set(model.snapshot.tasks.filter { $0.status == .done }.map { "task:" + $0.id.uuidString })
-        return DayTimeline.rows(agenda, window: Planner.workday(today), done: done)
+        return DayTimeline.rows(agenda + model.habitBlocks(on: today), window: Planner.workday(today), done: done)
     }
 
     var body: some View {
@@ -38,6 +23,7 @@ private struct TodayScreen: View {
             scroll(proxy)
         }
         .sheet(isPresented: $closing) { CloseDaySheet() }
+        .sheet(isPresented: $model.showHabits) { HabitsSheet() }
     }
 
     private var nextID: String? { AgendaItem.nextMeetingID(agenda, after: model.now) }
@@ -46,17 +32,10 @@ private struct TodayScreen: View {
         ScreenScroll {
             VStack(alignment: .leading, spacing: 14) {
                 header
-                if model.isDemo {
-                    AccountNotice(AccountNotice.demo, actionTitle: "Entrar") { model.openLogin() }
-                } else if model.needsLogin {
-                    AccountNotice(AccountNotice.expired, actionTitle: "Entrar") { model.openLogin() }
-                } else if model.emptyAccount {
-                    AccountNotice(AccountNotice.empty, actionTitle: "Ok") { model.emptyAccount = false }
-                }
                 if !model.status.isEmpty {
                     Text(model.status).font(.caption).foregroundStyle(TLColor.muted)
                 }
-                BriefingCard()
+                HabitFold(host: model) { model.showHabits = true }
                 nowCard
                 HStack {
                     SectionTitle(text: "Linha do dia")
@@ -68,12 +47,12 @@ private struct TodayScreen: View {
                     }
                 }
                 if model.calendarDenied {
-                    EmptyNote(text: "Reuniões ocultas: o taskline não tem acesso ao Calendário. Libere em Ajustes do iPhone.")
+                    EmptyNote(text: "Reuniões ocultas: o Kuroe não tem acesso ao Calendário. Libere em Ajustes do iPhone.")
                 }
                 timeline
                 Button("Ver amanhã →") {
                     model.weekDay = today.adding(days: 1)
-                    model.go(.week)
+                    model.go(.agenda, agenda: .week)
                 }
                 .buttonStyle(PillStyle())
                 .frame(maxWidth: .infinity)
@@ -96,15 +75,18 @@ private struct TodayScreen: View {
         let busy = IntervalUnion.minutes(IntervalUnion.busy(agenda, in: window))
         let total = max(Int(window.duration / 60), 1)
         return VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
-                Text(Format.longDay(today)).font(.title3.weight(.heavy))
-                Spacer(minLength: 4)
-                Button { model.showSettings = true } label: { Image(systemName: "gearshape") }
-                    .buttonStyle(PillStyle())
-                    .accessibilityLabel("Configurações")
+            VStack(alignment: .leading, spacing: 4) {
+                Text(Format.longDay(today)).font(.system(.title3, design: .serif, weight: .semibold))
+                if model.isDemo {
+                    Button { model.useMyFiles() } label: { Chip("Modo Demo · sair") }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Modo Demo. Usar meus arquivos")
+                        .frame(minHeight: 32)
+                        .accessibilityHint("Dados de exemplo, só neste iPhone")
+                }
             }
             ProgressView(value: min(Double(busy) / Double(total), 1))
-                .tint(TLColor.butter)
+                .tint(TLColor.accent)
                 .accessibilityLabel("Capacidade do dia")
             HStack {
                 Text("\(Format.hours(busy)) ocupadas de \(Format.hours(total))")
@@ -123,6 +105,8 @@ private struct TodayScreen: View {
         if let current {
             SectionTitle(text: "Agora · até " + Format.time(current.end))
             AgendaItemView(item: current, nextID: nextID)
+                .overlay(RoundedRectangle(cornerRadius: TLMetrics.blockRadius, style: .continuous)
+                    .strokeBorder(TLColor.accent, lineWidth: 1.5).allowsHitTesting(false))
         } else if let next {
             SectionTitle(text: "Próximo · livre até " + Format.time(next.start))
             AgendaItemView(item: next, nextID: nextID)
@@ -130,7 +114,7 @@ private struct TodayScreen: View {
             SectionTitle(text: "Agora · livre")
             if let first = Urgency.urgent(model.snapshot.tasks, today: today).visible.first {
                 TaskCard(task: first)
-                Button("Começar agora") { model.startNow(first) }.buttonStyle(PillStyle(filled: true))
+                Button("Começar agora") { model.startNow(first) }.buttonStyle(AeliraButtonStyle(.primary))
             } else {
                 EmptyNote(text: "Nada urgente hoje.")
             }
@@ -151,6 +135,24 @@ private struct TodayScreen: View {
     }
 }
 
+private struct HabitsSheet: View {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                Button("← Voltar") { dismiss() }.buttonStyle(PillStyle())
+                HabitsBoard(host: model)
+            }
+            .padding(16)
+        }
+        .background(TLColor.bg)
+        // o aviso com "Desfazer" fica atrás da folha, então repete aqui
+        .overlay(alignment: .bottom) { ToastView() }
+    }
+}
+
 private struct FreeRow: View {
     @EnvironmentObject private var model: AppModel
     let gap: DateInterval
@@ -165,11 +167,11 @@ private struct FreeRow: View {
                 .font(.caption)
                 .foregroundStyle(TLColor.muted)
             Spacer()
-            Menu {
-                if candidates.isEmpty { Text("Nenhuma tarefa sem hora") }
-                ForEach(candidates) { task in
-                    Button(task.title) { model.schedule(task.id, at: max(gap.start, roundedNow)) }
-                }
+            KMenu("Encaixar tarefa") {
+                candidates.isEmpty ? [KItem("Nenhuma tarefa sem hora") {}]
+                    : candidates.map { task in
+                        KItem(task.title, id: task.id.uuidString) { model.schedule(task.id, at: max(gap.start, roundedNow)) }
+                    }
             } label: {
                 Text("+ encaixar")
                     .font(.caption.weight(.bold))
@@ -201,9 +203,15 @@ private struct CloseDaySheet: View {
     }
 
     var body: some View {
+        ScrollView { form }
+            .presentationDetents(model.habitData == nil ? [.medium] : [.large])
+    }
+
+    private var form: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Fechar o dia").font(.title2.bold())
             Text("\(doneToday) concluídas. Nada é movido sozinho.").foregroundStyle(TLColor.muted)
+            HabitCloseList(host: model)
             TextField("Uma nota para amanhã (opcional)", text: $note, axis: .vertical)
                 .lineLimit(3...6)
                 .textFieldStyle(.roundedBorder)
@@ -212,7 +220,7 @@ private struct CloseDaySheet: View {
                 Spacer()
                 Button("Fechar o dia") {
                     model.perform([.closeDay(date: model.today, note: String(note.prefix(2000)))])
-                    model.toast = Toast(text: "Dia fechado")
+                    model.toast = Toast(text: HabitCloseList.closedText(model))
                     dismiss()
                 }
                 .buttonStyle(PillStyle(filled: true))
@@ -220,6 +228,5 @@ private struct CloseDaySheet: View {
         }
         .foregroundStyle(TLColor.text)
         .padding(20)
-        .presentationDetents([.medium])
     }
 }

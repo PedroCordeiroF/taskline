@@ -1,24 +1,31 @@
-# taskline
+# Kuroe
 
-Tarefas e agenda num só lugar, em SwiftUI nativo para macOS 14+ e iOS 17+. Interface em português.
+Tarefas, agenda e notas num só lugar (antes chamado taskline), em SwiftUI nativo para macOS 14+ e iOS 17+. Interface em português.
 
-Hoje com briefing e agenda (conflitos lado a lado), Semana com sugestão de encaixe, Lista com inspetor, Métricas, captura rápida em português e leitura do Calendário do Mac.
+Início (o dia e o que pede atenção), Agenda (Hoje, Semana, Mês, Hábitos), Tarefas, Estúdio de notas em `.md`, Mapa Geral, busca `⌘K`, 16 temas, captura rápida em português e leitura do Calendário. `⌘⇧L` alterna Claro e Escuro. Os arquivos `.md` são a fonte de verdade e podem ser sincronizados com um repositório seu no GitHub. Agentes e webhooks ainda são simulados.
+
+## Notas
+
+- **Changes:** mostra o que mudou antes de enviar ao GitHub, com resumo sugerido em português. O que é `human/` ou `visibility: private` aparece marcado como **Privado**.
+- **Ligar nota:** liga uma nota a uma tarefa pelos detalhes da tarefa.
+- **Editor:** abas, imagens coladas na nota e fontes à escolha (inclusive OpenDyslexic ou uma fonte sua importada).
+- **Modo Vim:** opcional, nas Configurações. Vai sair do iPhone em uma próxima versão e continuar no Mac.
 
 ## Instalar no Mac (Apple Silicon)
 
-1. No GitHub, abra **Releases** e baixe o `taskline-macos.zip` mais recente. Antes da primeira Release, use o artifact **taskline-macos** em **Actions > macOS**.
-2. Descompacte e arraste `taskline.app` para **Aplicativos**.
+1. No GitHub, abra **Releases** e baixe o `taskline-macos.dmg` (ou o `.zip`) mais recente.
+2. Abra o `.dmg` (ou descompacte o `.zip`) e arraste `Kuroe.app` para **Aplicativos**. Quem tinha o `taskline.app` pode apagá-lo depois; os dados continuam.
 3. O app tem assinatura *ad-hoc* (sem conta paga da Apple), então o macOS bloqueia a primeira abertura. Libere em **Ajustes do Sistema > Privacidade e Segurança > Abrir Mesmo Assim**, ou rode:
 
    ```sh
-   xattr -dr com.apple.quarantine /Applications/taskline.app
+   xattr -dr com.apple.quarantine /Applications/Kuroe.app
    ```
 
 A cada nova versão o macOS pode pedir de novo acesso ao Calendário e às Chaves.
 
 ## Atualizar o app do Mac
 
-Em **Ajustes > Geral > Atualizações**, aperte **Verificar atualizações** e depois **Atualizar agora**. O app também verifica sozinho ao abrir, no máximo uma vez por dia, e mostra o selo **Atualizar** na barra lateral. A consulta vai só ao GitHub, sem login.
+Em **Configurações > Sync / GitHub**, aperte **Verificar atualizações** e depois **Atualizar agora**. O app também verifica sozinho ao abrir, no máximo uma vez por dia, e mostra o selo **Atualizar** na barra lateral. A consulta vai só ao GitHub, sem login.
 
 A atualização baixa o pacote da Release, confere o SHA-256, a assinatura e o identificador do app, troca o app, fecha e abre de novo. Se algo falhar, o app anterior é mantido.
 
@@ -32,10 +39,10 @@ A atualização baixa o pacote da Release, confere o SHA-256, a assinatura e o i
 2. Crie e envie a etiqueta:
 
    ```sh
-   git tag v0.2.0 && git push origin v0.2.0
+   git tag -a vX.Y.Z -m "Kuroe vX.Y.Z" && git push origin vX.Y.Z
    ```
 
-O workflow **Release** roda os testes, compila o app do Mac e publica `taskline-macos.zip` e `SHA256SUMS.txt`. As primeiras linhas do texto da Release aparecem no app como novidades; edite a Release no GitHub para escrevê-las em português. Rodar o workflow manualmente (**Run workflow**) só testa a compilação, sem publicar.
+O workflow **Release** roda os testes, compila o app do Mac e publica `taskline-macos.dmg`, `taskline-macos.zip` e `SHA256SUMS.txt`. As primeiras linhas do texto da Release aparecem no app como novidades; edite a Release no GitHub para escrevê-las em português. Rodar o workflow manualmente (**Run workflow**) só testa a compilação, sem publicar.
 
 ## iOS (Fase 2)
 
@@ -65,68 +72,40 @@ No iPhone, o Calendário é só leitura e **nada dele é enviado à nuvem**. Par
 
 ## Modo Demo
 
-Sem configuração, o app abre com dados fictícios guardados só no Mac. Dá para testar todas as telas.
+Sem configuração, o app abre com dados fictícios guardados só no aparelho. Dá para testar todas as telas.
 
-## Conectar ao Supabase
+## Sincronizar com o GitHub
 
-1. Crie um projeto em [supabase.com](https://supabase.com) e rode `supabase/migrations/001_initial.sql` no SQL Editor (ou `supabase db push`).
-2. Em **Authentication**, crie o seu usuário (e-mail e senha) e **desligue o cadastro público**.
-3. Diga ao banco quem é o dono, trocando pelo ID do usuário criado:
+Sem GitHub, tudo fica só no aparelho. Para sincronizar:
 
-   ```sql
-   insert into public.app_owner (user_id) values ('<id do usuário>');
-   ```
+1. Crie um repositório **privado** para as suas notas.
+2. Crie um token *fine-grained* só para ele, com a permissão **Contents: Read and write**.
+3. No app, siga os 3 passos de conexão. O token pode ser preenchido pelo 1Password ou Bitwarden; no Mac também vale um endereço `op://Cofre/Item/token`.
 
-4. Na tela de login do app, informe o endereço do projeto, a chave **publicável** (ou use **Colar**), o e-mail e a senha.
+O token só vai para as Chaves (Keychain) se você marcar essa opção. Em **Só nesta sessão** ele é esquecido ao fechar o app. Ele nunca é gravado nas notas nem nas preferências.
 
-Opcional: os secrets `TASKLINE_SUPABASE_URL` e `TASKLINE_SUPABASE_PUBLISHABLE_KEY` do GitHub Actions deixam o app compilado já configurado (o login pede só e-mail e senha).
-Use só valores públicos, **nunca** `sb_secret_`/`service_role`: eles ficam legíveis dentro do app publicado.
+O app junta as alterações, envia em lote (sem `force`) e, quando o mesmo arquivo muda nos dois lados, avisa o conflito em vez de sobrescrever. O selo mostra `Salvo`, `Enviando`, `Sem rede` ou `Conflito`.
 
-Endereço e chave ficam em `~/Library/Application Support/taskline/config.json` (permissão `0600`). A sessão fica nas Chaves do macOS. A chave secreta nunca vai no app.
+Em **Revisar antes de enviar**, o envio passa a acontecer só pelo **Changes**. Arquivos que parecem ter uma chave ou senha em formato conhecido ficam **Para revisar** e não sobem sozinhos. Essa checagem não reconhece uma senha comum escrita no texto.
 
-## O que sobe para a nuvem
-
-Dos calendários marcados em Ajustes, só horário e título (ou "Ocupado"). Local, link e notas das reuniões não saem do Mac.
-
-## API para agentes (opcional)
-
-```sh
-supabase functions deploy agent-api
-```
-
-Gere um token com `openssl rand -hex 32` e registre só o hash:
-
-```sql
-insert into public.agent_tokens (agent, token_hash, scopes)
-values ('assistente', encode(sha256('<token>'::bytea), 'hex'), array['read', 'propose']);
-```
-
-Escopos: `read`, `create`, `update`, `propose`, `briefing_write`. Envie o token em `Authorization: Bearer <token>`. Para revogar, preencha `revoked_at`.
-
-| Rota (após `/functions/v1/agent-api`) | Escopo |
-| --- | --- |
-| `GET /v1/briefing`, `/v1/tasks`, `/v1/projects`, `/v1/day-reviews/{data}` | `read` |
-| `POST /v1/tasks` (exige `external_ref`) | `create` |
-| `PATCH /v1/tasks/{id}` | `update` |
-| `POST /v1/proposals` | `propose` |
-| `PUT /v1/briefings/{data}` | `briefing_write` |
-
-## Migrar do Notion (opcional)
-
-`scripts/migrate_notion.mjs` (Node 22) só lê o Notion e, por padrão, apenas simula. As variáveis e os nomes de campo esperados estão no começo e nas funções `mapProject` e `mapTask` do arquivo. Passe os segredos por variável de ambiente, nunca em arquivo do repositório.
+Cada tarefa é um arquivo `tasks/<id>.md` com as propriedades no cabeçalho.
 
 ## Desenvolver
 
 ```sh
 swift test --package-path TasklineKit     # núcleo (também roda no Linux)
 swift run --package-path TasklineMac      # app, sem notificações fora do .app
-./scripts/make_app.sh                     # gera dist/taskline-macos.zip
-(cd supabase/tests && npm ci && npm test) # banco, API e migração
+./scripts/make_app.sh                     # gera dist/taskline-macos.zip e .dmg
+(cd supabase/tests && npm ci && npm test) # SQL antigo, mantido no repositório; o app não usa mais
 ```
 
 ## Limites desta versão
 
 - No Mac não há mapa em miniatura: o cartão mostra o local e o botão **Abrir no Mapas**.
-- A repetição de tarefas no modo Demo é simplificada; a completa roda no banco.
+- A repetição de tarefas é simplificada.
 - Anexos são apenas links.
 - O app do iPhone ainda não sincroniza em segundo plano, e os avisos são locais.
+
+## Fontes
+
+As fontes das notas e suas licenças estão em [`assets/fonts/CREDITOS.md`](assets/fonts/CREDITOS.md).

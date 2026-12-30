@@ -2,34 +2,49 @@ name: iOS
 
 on:
   push:
+    branches-ignore: ["tmp/**", "ci-metrics"]
+    paths-ignore: ["**/*.md", "supabase/**"]
   pull_request:
+    paths-ignore: ["**/*.md", "supabase/**"]
   workflow_dispatch:
+    inputs:
+      runner:
+        description: "Runner (macos-15 padrão; macos-15-intel se a fila ARM encher)"
+        type: choice
+        options: [macos-15, macos-15-intel]
+        default: macos-15
 
 permissions:
   contents: read
 
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
-    runs-on: macos-15-intel
-    timeout-minutes: 30
+    # Fallback se a fila ARM encher: macos-15-intel
+    runs-on: ${{ inputs.runner || 'macos-15' }}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - name: Versões
         run: |
           swift --version
           xcodebuild -version
-      - name: Testes do TasklineKit
-        run: swift test --package-path TasklineKit
       - name: XcodeGen
-        run: command -v xcodegen || brew install xcodegen
-      - name: Configuração padrão (opcional)
-        env:
-          TASKLINE_SUPABASE_URL: ${{ secrets.TASKLINE_SUPABASE_URL }}
-          TASKLINE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.TASKLINE_SUPABASE_PUBLISHABLE_KEY }}
-        run: bash ./scripts/embed_config.sh TasklineIOS/Info.plist
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            curl -fsSL https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip -o "$RUNNER_TEMP/xcodegen.zip"
+            unzip -q -o "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+            mkdir -p "$RUNNER_TEMP/xcodegen-prefix"
+            bash "$RUNNER_TEMP/xcodegen/install.sh" "$RUNNER_TEMP/xcodegen-prefix"
+            echo "$RUNNER_TEMP/xcodegen-prefix/bin" >> "$GITHUB_PATH"
+          fi
       - name: Gerar o projeto
         run: cd TasklineIOS && xcodegen generate
       - name: Compilar para o simulador
+        shell: bash
         run: >
           xcodebuild
           -project TasklineIOS/TasklineIOS.xcodeproj
@@ -38,7 +53,7 @@ jobs:
           -configuration Debug
           -derivedDataPath build
           CODE_SIGNING_ALLOWED=NO
-          build
+          build 2>&1 | tee build.log
       - name: Empacotar
         run: |
           mkdir -p dist
@@ -48,3 +63,10 @@ jobs:
           name: taskline-ios-simulator
           path: dist/taskline-ios-simulator.zip
           if-no-files-found: error
+      - name: Resumo dos erros de compilação
+        if: failure()
+        shell: bash
+        run: |
+          test -f build.log || exit 0
+          resumo=$(grep -E "error:" build.log | sed "s|$GITHUB_WORKSPACE/||" | sort -u | head -40 | awk '{printf "%s%%0A", $0}')
+          echo "::error title=Erros de compilação::$resumo"

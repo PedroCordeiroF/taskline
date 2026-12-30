@@ -1,9 +1,7 @@
 import SwiftUI
 import TasklineCalendar
 import TasklineCore
-
-enum AppTab: String, CaseIterable { case today, week, list, metrics }
-enum ListTab: String, CaseIterable { case open = "Abertas", proposals = "Propostas", archive = "Arquivo" }
+import UIKit
 
 enum ThemeChoice: String, CaseIterable, Identifiable {
     case system = "Sistema", light = "Claro", dark = "Escuro"
@@ -23,35 +21,24 @@ struct Toast: Identifiable {
     var undo: [Mutation] = []
 }
 
-/// Tarefa sendo arrastada da bandeja.
-struct DragState {
-    var taskID: UUID
-    var title: String
-    var minutes: Int
-    var colorName: String?
-    var location: CGPoint
-    var day: Day
-    var start: Date?
-}
-
 @MainActor
-final class AppModel: ObservableObject {
+final class AppModel: ObservableObject, StudioHost {
+    /// Estúdio (.md) e navegação.
+    let studio = StudioModel()
+    let github = GitHubSync()
+    /// Sugestões de hábito recusadas neste aparelho.
+    @Published var habitDismissed = HabitDismissals.load() {
+        didSet { HabitDismissals.save(habitDismissed) }
+    }
     @Published var snapshot = Snapshot() { didSet { rebuildDisplay() } }
-    @Published var tab: AppTab = .today
-    @Published var listTab: ListTab = .open
-    @Published var showBriefing = false
-    @Published var showSettings = false
+    /// Tela Hábitos, aberta por "Ver todos".
+    @Published var showHabits = false
     @Published var inspected: UUID?
     /// Evento do Calendário com a ficha aberta (`event:<chave>`).
     @Published var openedMeeting: String?
     @Published var captureOpen = false
     @Published var toast: Toast?
     @Published var isDemo = true
-    @Published var needsLogin = false
-    /// Tela de login aberta.
-    @Published var showLogin = false
-    /// Entrou, mas a conta não tem projeto nem tarefa.
-    @Published var emptyAccount = false
     @Published var status = ""
     @Published var now = Date()
     @Published var localEvents: [LocalEvent] = [] {
@@ -66,8 +53,7 @@ final class AppModel: ObservableObject {
     /// Linha de diagnóstico: tipos de conta e quantidades.
     @Published var calendarSources: String?
     @Published var calendarAccess = CalendarAccess.notDetermined
-    @Published var drag: DragState?
-    @Published var trayOpen = false
+    @Published var calendarError: String?
     @Published var weekDay = Day(date: Date())
     @Published var createdCount = 0
     /// Calendários desligados neste iPhone. A escolha é local e não sobe.
@@ -81,26 +67,15 @@ final class AppModel: ObservableObject {
         didSet { UserDefaults.standard.set(theme.rawValue, forKey: "theme") }
     }
 
-    /// Tamanho da tela, para a régua do arrasto.
-    var screen = CGSize(width: 390, height: 844)
-
     private let folder: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("taskline", isDirectory: true)
-    private lazy var engine = SyncEngine(file: folder.appendingPathComponent("queue.json"))
-    private var client: SupabaseClient?
     private let calendar = EventKitSource()
     /// Só a leitura de eventos mais recente vale.
     private var eventsRead = 0
-    private var chain: Task<Void, Never>?
-    private var reloadTask: Task<Void, Never>?
     private var timer: Timer?
     private var started = false
-    /// "Agora não": não reabrir o login sozinho.
-    private var loginDismissed = false
-    private var checkEmpty = false
 
-    private var configFile: URL { folder.appendingPathComponent("config.json") }
-    private var cacheFile: URL { folder.appendingPathComponent(isDemo ? "demo.json" : "cache.json") }
+    private var store: FileStore { FileStore(studio.vault) }
 
     var today: Day { Day(date: now) }
 
@@ -135,15 +110,33 @@ final class AppModel: ObservableObject {
     func start() {
         if started { return }
         started = true
-        restoreConnection()
-        loadCache()
+        isDemo = Library.startsInDemo(Vault(root: StudioModel.root(demo: false)))
+        openLibrary()
+        studio.onFilesChanged = { [weak self] in
+            self?.readFiles()
+            self?.github.changed()
+        }
+        github.onPulled = { [weak self] in self?.studio.reload() }
+        github.onHeld = { [weak self] in self?.studio.message = $0 }
         timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.tick() }
         }
         Task {
-            await Notifications.requestPermission()
-            await setUpCalendar()
+            if !SmokeHarness.active {
+                await Notifications.requestPermission()
+                await setUpCalendar()
+            }
             refresh()
+            guard SmokeHarness.active else { return }
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            var deferred = false
+            if let ref = SmokeHarness.string("smokeTask") {
+                inspected = snapshot.tasks.first { $0.externalRef == ref }?.id
+                deferred = true
+            }
+            if SmokeHarness.bool("smokeThemes") { studio.openThemeHud("", host: self); deferred = true }
+            if SmokeHarness.bool("smokeCapture") { startNewTask(); deferred = true }
+            if deferred { SmokeHarness.markReady(after: 0.7) }
         }
     }
 
@@ -156,182 +149,79 @@ final class AppModel: ObservableObject {
         refresh()
     }
 
-    private func loadCache() {
-        if let data = try? Data(contentsOf: cacheFile), let saved = try? TLJSON.decoder.decode(Snapshot.self, from: data) {
-            snapshot = saved
-        } else {
-            snapshot = isDemo ? Demo.snapshot() : Snapshot()
+    /// Abre a pasta (Demo ou a sua) e lê tudo dos arquivos.
+    private func openLibrary() {
+        studio.configure(demo: isDemo, today: today)
+        do {
+            snapshot = try Library.open(studio.vault, demo: isDemo, today: today)
+            status = ""
+        } catch {
+            status = "Não consegui abrir os seus arquivos."
         }
+        studio.reload()
+        studio.sync(snapshot, demo: isDemo)
+        runHabitAutoComplete()
+        github.attach(root: isDemo ? nil : studio.vault.root)
     }
 
-    private func saveCache() {
-        if let data = try? TLJSON.encoder.encode(snapshot) { PrivateFile.write(data, to: cacheFile) }
+    private func readFiles() {
+        snapshot = store.load()
+    }
+
+    func habitToast(_ text: String, undo: [Mutation]) {
+        toast = Toast(text: text, undo: undo)
     }
 
     // MARK: mudanças e sincronização
 
+    /// Vale na tela na hora e vai para os arquivos `.md`.
     func perform(_ mutations: [Mutation]) {
+        let old = snapshot
         for mutation in mutations { snapshot.apply(mutation) }
-        saveCache()
+        do {
+            try store.commit(from: old, to: snapshot)
+            status = ""
+        } catch {
+            status = "Não consegui salvar no arquivo."
+        }
+        studio.sync(snapshot, demo: isDemo)
+        github.changed()
         Notifications.schedule(snapshot)
-        guard client != nil else { return }
-        let previous = chain
-        chain = Task {
-            await previous?.value
-            for mutation in mutations { await engine.enqueue(mutation) }
-            await flush()
-        }
     }
 
-    private func flush() async {
-        guard let client else { return }
-        let result = await engine.flush(using: client)
-        if let message = result.rejected.first { toast = Toast(text: "O servidor recusou: " + message) }
-        switch result.stoppedBy {
-        case .unauthorized?: askLogin()
-        case .unavailable?: status = "Sem conexão. Mudanças guardadas neste iPhone."
-        default:
-            status = ""
-            if result.sent > 0 { scheduleReload() }
-        }
-    }
-
-    private func scheduleReload() {
-        reloadTask?.cancel()
-        reloadTask = Task {
-            try? await Task.sleep(nanoseconds: 1_500_000_000)
-            if !Task.isCancelled { await reload() }
-        }
-    }
-
+    /// Relê os arquivos (podem ter mudado por fora).
     func refresh() {
-        guard client != nil else {
-            Notifications.schedule(snapshot)
-            return
-        }
-        Task {
-            await chain?.value
-            await flush()
-            await reload()
-        }
+        readFiles()
+        studio.reload()
+        runHabitAutoComplete()
+        Notifications.schedule(snapshot)
+        Task { await github.syncNow() }
     }
 
-    private func reload() async {
-        guard let client else { return }
-        do {
-            var fresh = try await client.load()
-            for mutation in await engine.pending { fresh.apply(mutation) }
-            snapshot = fresh
-            saveCache()
-            needsLogin = false
-            status = ""
-            let empty = fresh.projects.isEmpty && fresh.tasks.isEmpty
-            if checkEmpty { emptyAccount = empty } else if !empty { emptyAccount = false }
-            checkEmpty = false
-            Notifications.schedule(snapshot)
-        } catch SendError.unauthorized {
-            askLogin()
-        } catch SendError.rejected(let message) {
-            status = "Erro do servidor: " + message
-        } catch {
-            status = "Sem conexão. Mudanças guardadas neste iPhone."
-        }
-    }
+    // MARK: modo
 
-    // MARK: conexão
+    func useMyFiles() { switchLibrary(demo: false) }
 
-    private func restoreConnection() {
-        let saved = SupabaseConfig.load(from: configFile)
-        let bundled = SupabaseConfig.bundled()
-        let route = LaunchRoute.decide(hasSavedConfig: saved != nil, hasBundledConfig: bundled != nil,
-                                       hasSession: KeychainSessionStorage().load() != nil,
-                                       prefersDemo: UserDefaults.standard.bool(forKey: "prefersDemo"))
-        if route == .welcome { showLogin = true }
-        guard route == .connected || route == .sessionExpired, let config = saved ?? bundled else { return }
-        client = SupabaseClient(config: config, storage: KeychainSessionStorage())
-        isDemo = false
-        if route == .sessionExpired {
-            needsLogin = true
-            showLogin = true
-        }
-    }
+    func useDemo() { switchLibrary(demo: true) }
 
-    var loginDraft: LoginDraft {
-        LoginDraft(config: SupabaseConfig.load(from: configFile) ?? SupabaseConfig.bundled(),
-                   email: UserDefaults.standard.string(forKey: LoginDraft.lastEmailKey) ?? "")
-    }
-
-    func openLogin() {
-        showSettings = false
-        showLogin = true
-    }
-
-    func dismissLogin() {
-        loginDismissed = true
-        showLogin = false
-    }
-
-    private func askLogin() {
-        needsLogin = true
-        if !loginDismissed { openLogin() }
-    }
-
-    /// Devolve a mensagem de erro, ou nil quando conectou.
-    func connect(url: String, key: String, email: String, password: String) async -> String? {
-        guard let config = SupabaseConfig(url: url, key: key) else {
-            return ConfigPaste.containsSecret(key)
-                ? AuthError.invalidAPIKey.localizedDescription
-                : "Confira o endereço (precisa começar com https://) e a chave publicável."
-        }
-        let candidate = SupabaseClient(config: config, storage: KeychainSessionStorage())
-        do {
-            try await candidate.signIn(email: email, password: password)
-        } catch {
-            return error.localizedDescription
-        }
-        config.save(to: configFile)
-        UserDefaults.standard.set(email.trimmingCharacters(in: .whitespacesAndNewlines), forKey: LoginDraft.lastEmailKey)
-        UserDefaults.standard.set(false, forKey: "prefersDemo")
-        client = candidate
-        isDemo = false
-        needsLogin = false
-        showLogin = false
-        loginDismissed = false
-        emptyAccount = false
-        checkEmpty = true
-        status = ""
+    private func switchLibrary(demo: Bool) {
+        Library.remember(demo: demo)
+        isDemo = demo
         inspected = nil
-        loadCache()
-        refresh()
-        return nil
-    }
-
-    /// Guarda endereço e chave (são públicos) para voltar ao login sem digitar de novo.
-    func useDemo() {
-        let old = client
-        client = nil
-        Task {
-            await old?.signOut()
-            await engine.clear()
-        }
-        try? FileManager.default.removeItem(at: folder.appendingPathComponent("cache.json"))
-        UserDefaults.standard.set(true, forKey: "prefersDemo")
-        isDemo = true
-        needsLogin = false
-        showLogin = false
-        loginDismissed = false
-        emptyAccount = false
-        checkEmpty = false
-        status = ""
-        inspected = nil
-        loadCache()
+        openLibrary()
     }
 
     // MARK: calendário (só leitura; o iPhone não envia eventos à nuvem)
 
     private func setUpCalendar() async {
-        let granted = (try? await calendar.requestAccess()) ?? false
-        calendarDenied = !granted
+        calendarError = nil
+        do {
+            let granted = try await calendar.requestAccess()
+            calendarDenied = !granted
+        } catch {
+            calendarDenied = true
+            calendarError = "Não consegui pedir acesso ao calendário: \(error.localizedDescription)"
+        }
         calendar.onChange { [weak self] in Task { await self?.loadCalendars() } }
         calendar.refreshSources()
         await loadCalendars()
@@ -366,7 +256,9 @@ final class AppModel: ObservableObject {
         let ids = Set(calendars.map(\.id)).subtracting(hiddenCalendars)
         let from = today.adding(days: -7).date(), to = today.adding(days: 28).date()
         let events = await calendar.events(calendarIDs: ids, from: from, to: to) ?? []
-        if current == eventsRead { localEvents = events }
+        guard current == eventsRead else { return }
+        localEvents = events
+        runHabitAutoComplete()
     }
 
     func setCalendar(_ id: String, visible: Bool) {
@@ -376,13 +268,12 @@ final class AppModel: ObservableObject {
 
     // MARK: ações
 
-    func go(_ tab: AppTab) {
-        self.tab = tab
-        showBriefing = false
-        trayOpen = false
+    func go(_ section: AeliraSection, agenda: AgendaTab? = nil) {
+        studio.section = section
+        if let agenda { studio.agendaTab = agenda }
+        studio.paletteOpen = false
         captureOpen = false
         openedMeeting = nil
-        cancelDrag()
     }
 
     func create(_ result: QuickCapture.Result) {
@@ -404,8 +295,7 @@ final class AppModel: ObservableObject {
     func toggleDone(_ task: TaskItem) {
         let done = task.status != .done
         var mutations: [Mutation] = [.patch(.tasks, id: key(task.id), ["status": .string(done ? "done" : "todo")])]
-        // no modo Demo a próxima repetição é criada aqui; no Supabase, pelo banco
-        if done, isDemo, let next = snapshot.nextOccurrence(of: task, today: today), let add = Mutation.add(.tasks, next) {
+        if done, let next = snapshot.nextOccurrence(of: task, today: today), let add = Mutation.add(.tasks, next) {
             mutations.append(add)
         }
         perform(mutations)
@@ -462,60 +352,29 @@ final class AppModel: ObservableObject {
                         "status": .string("doing")])
     }
 
-    func turnIntoTask(_ ref: String) {
-        let local = UUID()
-        perform([.taskFromBriefing(date: today, ref: ref, projectID: nil, localTaskID: local),
-                 .patch(.tasks, id: key(local), ["pinned": .bool(true)])])
+    // MARK: Estúdio
+
+    var syncStatus: String { !status.isEmpty ? status : isDemo ? "Modo Demo: dados de exemplo." : "Salvo neste iPhone." }
+
+    var schemeName: String {
+        get { theme.rawValue }
+        set { theme = ThemeChoice(rawValue: newValue) ?? .system }
     }
 
-    // MARK: arrasto
-
-    var ruler: DayRuler {
-        DayRuler(top: 150, bottom: Double(screen.height) - 170)
+    /// Claro ↔ Escuro. Em "Sistema", parte do que está na tela.
+    func toggleScheme() {
+        let dark = theme.scheme.map { $0 == .dark }
+            ?? (UITraitCollection.current.userInterfaceStyle == .dark)
+        theme = dark ? .light : .dark
     }
 
-    /// Faixa de baixo: soltar ali cancela.
-    var dragCancels: Bool {
-        guard let drag else { return false }
-        return Double(drag.location.y) > ruler.bottom + 20
+    func showTask(_ id: UUID) {
+        studio.paletteOpen = false
+        inspected = id
     }
 
-    var dragDays: [Day] {
-        let first = tab == .week ? max(weekDay, today) : today
-        return (0..<5).map { first.adding(days: $0) }
+    func startNewTask() {
+        studio.paletteOpen = false
+        captureOpen = true
     }
-
-    func beginDrag(_ task: TaskItem, at point: CGPoint) {
-        let day = tab == .week ? max(weekDay, today) : today
-        drag = DragState(taskID: task.id, title: task.title,
-                         minutes: task.durationMin ?? AgendaItem.defaultTaskMinutes,
-                         colorName: snapshot.project(task.projectID)?.color, location: point, day: day)
-    }
-
-    func moveDrag(to point: CGPoint) {
-        guard var state = drag else { return }
-        state.location = point
-        // fileira de dias no topo: passar o dedo troca o dia
-        let days = dragDays
-        if point.y > 70, Double(point.y) < ruler.top - 8, screen.width > 0 {
-            let index = Int(point.x / (screen.width / CGFloat(days.count)))
-            state.day = days[min(max(index, 0), days.count - 1)]
-        }
-        state.start = nil
-        if Double(point.y) >= ruler.top - 8, Double(point.y) <= ruler.bottom + 20 {
-            let free = ruler.free(display.agenda(on: state.day), dayStart: state.day.date())
-            if let minute = ruler.snap(minute: ruler.minute(y: Double(point.y)), duration: state.minutes, free: free) {
-                state.start = state.day.date(minute: minute)
-            }
-        }
-        drag = state
-    }
-
-    func endDrag() {
-        guard let state = drag else { return }
-        drag = nil
-        if let start = state.start { schedule(state.taskID, at: start) }
-    }
-
-    func cancelDrag() { drag = nil }
 }

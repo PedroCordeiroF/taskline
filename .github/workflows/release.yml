@@ -12,8 +12,8 @@ permissions:
 jobs:
   release:
     # Se a fila do Apple Silicon estiver cheia, troque por macos-15-intel (o app continua sendo arm64).
-    runs-on: macos-15-intel
-    timeout-minutes: 30
+    runs-on: macos-15
+    timeout-minutes: 25
     permissions:
       contents: write
     steps:
@@ -33,9 +33,6 @@ jobs:
       - name: Testes do TasklineKit
         run: swift test --package-path TasklineKit
       - name: Compilar e empacotar
-        env:
-          TASKLINE_SUPABASE_URL: ${{ secrets.TASKLINE_SUPABASE_URL }}
-          TASKLINE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.TASKLINE_SUPABASE_PUBLISHABLE_KEY }}
         run: bash ./scripts/make_app.sh
       - name: Conferência SHA-256
         working-directory: dist

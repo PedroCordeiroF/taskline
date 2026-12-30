@@ -1,0 +1,438 @@
+#if canImport(SwiftUI)
+import SwiftUI
+
+/// Liga a pasta a um repositório e decide quando enviar e receber. O token fica na memória.
+@MainActor
+public final class GitHubSync: ObservableObject {
+    public enum Status: Equatable {
+        case off, saved, sending, offline, conflict
+        /// Há mudanças esperando o Commit & Push.
+        case waiting
+        /// Há arquivo parado porque parece ter chave ou senha.
+        case held
+        case failed(String)
+
+        public var title: String {
+            switch self {
+            case .off: return "Só neste aparelho"
+            case .saved: return "Salvo"
+            case .waiting: return "Por enviar"
+            case .held: return "Para revisar"
+            case .sending: return "Enviando"
+            case .offline: return "Sem rede"
+            case .conflict: return "Conflito"
+            case .failed: return "Não enviou"
+            }
+        }
+
+        public var symbol: String {
+            switch self {
+            case .off: return "internaldrive"
+            case .saved: return "checkmark.circle"
+            case .waiting: return "circle.dashed"
+            case .held: return "exclamationmark.shield"
+            case .sending: return "arrow.up.circle"
+            case .offline: return "wifi.slash"
+            case .conflict: return "exclamationmark.triangle"
+            case .failed: return "xmark.circle"
+            }
+        }
+    }
+
+    private static let reviewKey = "github.review"
+    private static let repoKey = "github.repo", rememberKey = "github.remember", referenceKey = "github.opReference"
+
+    @Published public private(set) var status: Status = .off
+    @Published public private(set) var repo: String? = UserDefaults.standard.string(forKey: GitHubSync.repoKey)
+    @Published public private(set) var conflicts: [String] = []
+    /// Arquivos que não subiram porque parecem ter chave ou senha. Só os nomes, nunca o trecho.
+    @Published public private(set) var held: [String] = []
+    /// Avisa quando um arquivo novo fica retido.
+    public var onHeld: ((String) -> Void)?
+    /// Há repositório escolhido, mas o token desta sessão ainda não foi informado.
+    @Published public private(set) var needsToken = false
+    /// Código para digitar no GitHub enquanto a entrada por código espera.
+    @Published public private(set) var deviceCode: DeviceFlow.Code?
+
+    /// O Chaveiro não guardou ou não devolveu o token.
+    @Published public private(set) var keyWarning: String?
+
+    private static func keyFailure(_ what: String, _ status: Int32) -> String {
+        var text = "\(what): \(TokenStore.describe(status)). "
+        #if os(macOS)
+        text += "Se o macOS perguntar, escolha Permitir Sempre. Outra opção é o endereço do 1Password (op://…)."
+        #else
+        text += "Cole o token de novo; o preenchimento automático de senhas também serve."
+        #endif
+        return text
+    }
+
+    /// O que ainda não subiu, para a página Changes.
+    @Published public private(set) var pending: [FileChange] = []
+    /// Ligado: nada sobe sozinho, só pelo Commit & Push. Desligado (padrão): envio automático.
+    @Published public var reviewBeforeSending = UserDefaults.standard.bool(forKey: GitHubSync.reviewKey) {
+        didSet {
+            UserDefaults.standard.set(reviewBeforeSending, forKey: Self.reviewKey)
+            if !reviewBeforeSending { Task { await syncNow() } }
+        }
+    }
+
+    /// Chamado quando chegaram mudanças de outro aparelho.
+    public var onPulled: (() -> Void)?
+
+    /// `client_id` público de um app OAuth; sem ele a entrada por código não aparece.
+    public static var clientID: String? {
+        let value = Bundle.main.object(forInfoDictionaryKey: "GitHubClientID") as? String
+        return value.flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    private var root: URL?
+    private var token: String?
+    private var engine: RepoSync?
+    private var waiting: Task<Void, Never>?
+    private var firstChange: Date?
+    private var notBefore = Date.distantPast
+
+    public init() {}
+
+    private var device: String {
+        #if os(iOS)
+        return "iPhone"
+        #else
+        return "Mac"
+        #endif
+    }
+
+    /// Endereço salvo, para preencher o campo.
+    public var opReference: String { UserDefaults.standard.string(forKey: Self.referenceKey) ?? "" }
+
+    /// `nil` no modo Demo: dados de exemplo nunca vão para um repositório.
+    public func attach(root: URL?) {
+        self.root = root
+        waiting?.cancel()
+        if token == nil, UserDefaults.standard.bool(forKey: Self.rememberKey) {
+            let saved = TokenStore.load()
+            token = saved.token
+            keyWarning = saved.token == nil ? Self.keyFailure("Não consegui ler o token no Chaveiro", saved.status) : nil
+        }
+        rebuild()
+        Task { await syncNow() }
+    }
+
+    private func rebuild() {
+        engine = nil
+        pending = []
+        held = []
+        needsToken = false
+        guard let root, let repo, let ref = RepoRef(repo) else {
+            status = .off
+            return
+        }
+        guard let token else {
+            needsToken = true
+            status = .off
+            return
+        }
+        engine = RepoSync(root: root, api: GitHubAPI(repo: ref, token: token), device: device)
+        status = .saved
+    }
+
+    /// Confere o acesso e liga. Devolve a mensagem de erro, ou nil.
+    public func connect(repo text: String, token value: String, remember: Bool) async -> String? {
+        guard let ref = RepoRef(text) else { return "Escreva o repositório como dono/nome." }
+        let secret = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !secret.isEmpty else { return "Cole o token do GitHub." }
+        do {
+            let info = try await GitHubAPI(repo: ref, token: secret).info()
+            if info.permissions?.push == false { throw GitHubError.forbidden }
+            if !info.isPrivate { return "Este repositório é público. Use um privado para as suas notas." }
+        } catch {
+            return error.localizedDescription
+        }
+        token = secret
+        repo = ref.description
+        UserDefaults.standard.set(ref.description, forKey: Self.repoKey)
+        UserDefaults.standard.set(remember, forKey: Self.rememberKey)
+        keyWarning = nil
+        if remember {
+            let status = TokenStore.save(secret)
+            if status != 0 {
+                keyWarning = Self.keyFailure("Conectado, mas o Chaveiro não guardou o token: ele vale só até fechar o app", status)
+            }
+        } else {
+            TokenStore.clear()
+        }
+        rebuild()
+        await syncNow()
+        return nil
+    }
+
+    #if os(macOS)
+    /// Lê o token do 1Password na hora (`op read op://...`). Só o endereço fica salvo.
+    public func connect(repo: String, reference: String) async -> String? {
+        let address = reference.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard address.hasPrefix("op://") else { return "O endereço do 1Password começa com op://." }
+        guard let secret = await Self.read(address) else {
+            return "Não consegui ler do 1Password. Confira se o comando `op` está instalado e liberado."
+        }
+        let error = await connect(repo: repo, token: secret, remember: false)
+        if error == nil { UserDefaults.standard.set(address, forKey: Self.referenceKey) }
+        return error
+    }
+
+    private nonisolated static func read(_ reference: String) async -> String? {
+        await Task.detached {
+            guard let tool = ["/opt/homebrew/bin/op", "/usr/local/bin/op"]
+                .first(where: { FileManager.default.isExecutableFile(atPath: $0) }) else { return nil }
+            let process = Process(), pipe = Pipe()
+            process.executableURL = URL(fileURLWithPath: tool)
+            process.arguments = ["read", reference]
+            process.standardOutput = pipe
+            process.standardError = FileHandle.nullDevice
+            guard (try? process.run()) != nil else { return nil }
+            let data = pipe.fileHandleForReading.readDataToEndOfFile()
+            process.waitUntilExit()
+            guard process.terminationStatus == 0 else { return nil }
+            return String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        }.value
+    }
+    #endif
+
+    /// Entrada por código: mostra o código, espera a autorização e conecta.
+    public func signIn(repo: String, remember: Bool, open: @escaping (URL) -> Void) async -> String? {
+        guard let clientID = Self.clientID else { return DeviceFlow.Failure.unavailable.localizedDescription }
+        guard RepoRef(repo) != nil else { return "Escreva o repositório como dono/nome." }
+        defer { deviceCode = nil }
+        do {
+            let flow = DeviceFlow(clientID: clientID)
+            let code = try await flow.start()
+            deviceCode = code
+            open(code.verificationURI)
+            return await connect(repo: repo, token: try await flow.token(code), remember: remember)
+        } catch {
+            return error.localizedDescription
+        }
+    }
+
+    public func disconnect() {
+        waiting?.cancel()
+        TokenStore.clear()
+        for key in [Self.repoKey, Self.rememberKey, Self.referenceKey] { UserDefaults.standard.removeObject(forKey: key) }
+        token = nil
+        repo = nil
+        keyWarning = nil
+        conflicts = []
+        rebuild()
+    }
+
+    /// Algo mudou aqui: envia 5 s depois da última mudança, no máximo 30 s depois da primeira.
+    public func changed() {
+        guard let engine else { return }
+        let started = firstChange ?? Date()
+        firstChange = started
+        let delay = max(0, min(5, 30 - Date().timeIntervalSince(started)))
+        waiting?.cancel()
+        waiting = Task {
+            try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            await refreshPending()
+            guard !pending.isEmpty else { return }
+            await syncNow()
+        }
+    }
+
+    public func refreshPending() async {
+        guard let engine else { return }
+        let found = await engine.changes()
+        guard engine === self.engine else { return }
+        pending = found
+        // apagou o arquivo retido: o aviso sai junto
+        held = held.filter { path in found.contains { $0.path == path } }
+        if status == .held, held.isEmpty { status = .saved }
+        if status == .saved, reviewBeforeSending, !found.isEmpty { status = .waiting }
+        if status == .waiting, found.isEmpty { status = .saved }
+    }
+
+    /// A versão do arquivo que está no GitHub.
+    public func published(_ path: String) async -> Data? {
+        guard let engine else { return nil }
+        return try? await engine.published(path)
+    }
+
+    public func syncNow() async {
+        _ = await run(message: nil)
+    }
+
+    /// Commit & Push com a mensagem da pessoa. `true` quando a rodada terminou; o que ficou retido está em `held`.
+    public func commit(message: String, approved: Set<String> = []) async -> Bool {
+        await run(message: message, approved: approved)
+    }
+
+    /// O que parece ter chave ou senha entre o que ainda não subiu.
+    public func suspects() async -> [String] {
+        await engine?.suspects() ?? []
+    }
+
+    private func run(message: String?, approved: Set<String> = []) async -> Bool {
+        guard let engine, Date() >= notBefore else { return false }
+        firstChange = nil
+        let push = message != nil || !reviewBeforeSending
+        if push, await engine.pending() > 0 { status = .sending }
+        var done = false
+        do {
+            let outcome = try await engine.sync(push: push, message: message, approved: approved)
+            guard engine === self.engine else { return false }
+            conflicts += outcome.conflicts.filter { !conflicts.contains($0) }
+            let new = outcome.held.filter { !held.contains($0) }
+            held = outcome.held
+            status = !conflicts.isEmpty ? .conflict : held.isEmpty ? .saved : .held
+            if !new.isEmpty {
+                onHeld?("Não enviei \(new.count == 1 ? "1 arquivo" : "\(new.count) arquivos"): parece haver uma chave ou senha. Veja em Alterações.")
+            }
+            if outcome.pulled > 0 || !outcome.conflicts.isEmpty { onPulled?() }
+            done = true
+        } catch GitHubError.offline {
+            status = .offline
+        } catch GitHubError.moved {
+            status = .saved
+            changed()
+        } catch GitHubError.rateLimited(let seconds) {
+            notBefore = Date().addingTimeInterval(TimeInterval(seconds))
+            status = .failed(GitHubError.rateLimited(seconds: seconds).localizedDescription)
+        } catch {
+            status = .failed((error as? GitHubError)?.localizedDescription ?? "Não consegui gravar os arquivos.")
+        }
+        await refreshPending()
+        return done
+    }
+
+    /// A pessoa viu o aviso de conflito.
+    public func clearConflicts() {
+        conflicts = []
+        if status == .conflict { status = held.isEmpty ? .saved : .held }
+    }
+}
+
+/// Indicador discreto: Salvo, Enviando, Sem rede ou Conflito.
+public struct SyncBadge: View {
+    @ObservedObject private var sync: GitHubSync
+    private let open: () -> Void
+
+    public init(sync: GitHubSync, open: @escaping () -> Void) {
+        self.sync = sync
+        self.open = open
+    }
+
+    public var body: some View {
+        if sync.status != .off || sync.needsToken {
+            Button(action: open) {
+                Label(sync.needsToken ? "Entrar no GitHub" : sync.status.title,
+                      systemImage: sync.needsToken ? "key" : sync.status.symbol)
+                    .font(.caption)
+                    .foregroundStyle(sync.status == .conflict || sync.status == .held ? TLColor.warn : TLColor.faint)
+                    .lineLimit(1)
+                    .frame(minHeight: 24)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+    }
+}
+
+/// Formulário de conexão, igual no primeiro acesso e nas Configurações.
+public struct GitHubConnectView: View {
+    @ObservedObject private var sync: GitHubSync
+    private let connected: () -> Void
+    @State private var repo = ""
+    @State private var token = ""
+    @State private var reference = ""
+    @State private var remember = true
+    @State private var error: String?
+    @State private var busy = false
+    @Environment(\.openURL) private var openURL
+
+    public init(sync: GitHubSync, connected: @escaping () -> Void = {}) {
+        self.sync = sync
+        self.connected = connected
+    }
+
+    private static let newRepository = URL(string: "https://github.com/new?name=kuroe-vault&visibility=private")!
+    private static let newToken = URL(string: "https://github.com/settings/personal-access-tokens/new?name=Kuroe")!
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("1. Ainda não tem um repositório? Crie um privado e volte aqui.").font(.callout)
+            Button("Criar repositório novo") { openURL(Self.newRepository) }.buttonStyle(AeliraButtonStyle())
+            Text("2. Crie um token só para ele, com a permissão Contents: Read and write.").font(.callout)
+            Button("Criar token") { openURL(Self.newToken) }.buttonStyle(AeliraButtonStyle())
+            field("Repositório (dono/nome)") {
+                TextField("dono/kuroe-vault", text: $repo)
+                    .autocorrectionDisabled()
+                    #if os(iOS)
+                    .textInputAutocapitalization(.never)
+                    #endif
+            }
+            field("Token") {
+                SecureField("github_pat_…", text: $token).textContentType(.password)
+            }
+            Toggle("Lembrar neste aparelho (Chaveiro)", isOn: $remember).toggleStyle(.kuroe)
+            if !remember {
+                Text("Só nesta sessão: ao fechar o app, o token é esquecido.").font(.caption).foregroundStyle(TLColor.muted)
+            }
+            #if os(macOS)
+            field("Ou leia do 1Password (opcional)") { TextField("op://Cofre/Item/token", text: $reference) }
+            #endif
+            if let code = sync.deviceCode {
+                Text("Digite no GitHub: \(code.userCode)").font(.title3.monospaced().weight(.bold)).textSelection(.enabled)
+            }
+            if let error { Text(error).font(.callout).foregroundStyle(TLColor.warn) }
+            HStack(spacing: 10) {
+                Button(busy ? "Conectando…" : "Conectar") { run { await connect() } }
+                    .buttonStyle(AeliraButtonStyle(filled: true))
+                if GitHubSync.clientID != nil {
+                    Button("Entrar com o GitHub") {
+                        run { await sync.signIn(repo: repo, remember: remember) { openURL($0) } }
+                    }
+                    .buttonStyle(AeliraButtonStyle())
+                }
+            }
+            .disabled(busy)
+        }
+        .onAppear {
+            repo = sync.repo ?? ""
+            reference = sync.opReference
+        }
+    }
+
+    private func connect() async -> String? {
+        #if os(macOS)
+        if token.isEmpty, !reference.isEmpty { return await sync.connect(repo: repo, reference: reference) }
+        #endif
+        return await sync.connect(repo: repo, token: token, remember: remember)
+    }
+
+    private func run(_ action: @escaping () async -> String?) {
+        busy = true
+        error = nil
+        Task {
+            error = await action()
+            busy = false
+            if error == nil {
+                token = ""
+                connected()
+            }
+        }
+    }
+
+    private func field<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.caption).foregroundStyle(TLColor.muted)
+            content()
+                .textFieldStyle(.plain)
+                .padding(10)
+                .background(TLColor.card, in: RoundedRectangle(cornerRadius: 10))
+                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(TLColor.line))
+        }
+    }
+}
+#endif

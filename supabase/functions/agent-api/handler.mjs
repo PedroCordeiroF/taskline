@@ -6,6 +6,18 @@ const fail = (status, message) => Object.assign(new Error(message), { status })
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 const enc = encodeURIComponent
+const HABIT_COLUMNS = 'id,name,color,kind,target,unit,frequency,weekdays,times_per_week,rule_since,previous_rules,created_at'
+const LOG_COLUMNS = 'habit_id,date,value,target,skipped,block_start,block_min'
+
+// Datas locais como texto AAAA-MM-DD; a conta é feita em UTC para não pular dia.
+const utc = (day) => new Date(`${day}T00:00:00Z`)
+const validDate = (day) => DATE.test(day) && !Number.isNaN(utc(day).getTime()) && utc(day).toISOString().startsWith(day)
+const addDays = (day, n) => new Date(utc(day).getTime() + n * 86400000).toISOString().slice(0, 10)
+const weekday = (day) => utc(day).getUTCDay() || 7 // ISO: 1 = segunda ... 7 = domingo
+const monday = (day) => addDays(day, 1 - weekday(day))
+const localDate = (stamp) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date(stamp))
+const ruleOn = (habit, day) => day >= habit.rule_since ? habit
+  : (habit.previous_rules ?? []).find((r) => day >= r.from && day <= r.until) ?? habit
 
 export async function sha256(text) {
   const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
@@ -31,6 +43,49 @@ export function createHandler(db, today = () => new Intl.DateTimeFormat('en-CA',
     return value
   }
 
+  // Só leitura. A regra do calendário e os eventos ficam fora: o banco nem deixa a função lê-los.
+  async function habits(query) {
+    const from = query.get('from') ?? query.get('date') ?? today()
+    const to = query.get('to') ?? from
+    if (!validDate(from) || !validDate(to) || to < from) throw fail(400, 'use date=AAAA-MM-DD ou from= e to=')
+    if (addDays(from, 30) < to) throw fail(400, 'intervalo máximo de 31 dias')
+    const [rows, logs] = await Promise.all([
+      db('GET', `habits?select=${HABIT_COLUMNS}&archived_at=is.null&order=position,created_at`),
+      db('GET', `habit_logs?select=${LOG_COLUMNS}&date=gte.${monday(from)}&date=lte.${addDays(monday(to), 6)}&limit=10000`),
+    ])
+    const days = []
+    for (let day = from; day <= to; day = addDays(day, 1)) days.push(day)
+    return {
+      from, to,
+      habits: rows.map((h) => {
+        const mine = logs.filter((l) => l.habit_id === h.id)
+        const done = (l) => !!l && l.value >= l.target
+        return {
+          ...pick(h, ['id', 'name', 'color', 'kind', 'target', 'unit', 'frequency', 'weekdays', 'times_per_week']),
+          days: days.filter((day) => day >= localDate(h.created_at)).map((day) => {
+            const log = mine.find((l) => l.date === day)
+            const rule = ruleOn(h, day)
+            const out = {
+              date: day,
+              due: rule.frequency !== 'days' || rule.weekdays.includes(weekday(day)),
+              done: done(log),
+              skipped: log?.skipped ?? false,
+              value: log?.value ?? 0,
+              target: log?.target ?? h.target,
+              block_start: log?.block_start ?? null,
+              block_min: log?.block_min ?? null,
+            }
+            if (rule.frequency === 'weekly') {
+              out.week_done = mine.filter((l) => monday(l.date) === monday(day) && done(l)).length
+              out.week_goal = rule.times_per_week
+            }
+            return out
+          }),
+        }
+      }),
+    }
+  }
+
   async function route(request) {
     const who = await authenticate(request)
     const parts = new URL(request.url).pathname.split('/').filter(Boolean)
@@ -40,6 +95,11 @@ export function createHandler(db, today = () => new Intl.DateTimeFormat('en-CA',
     if (extra) throw fail(404, 'rota desconhecida')
     const need = (scope) => { if (!who.scopes.includes(scope)) throw fail(403, `falta o escopo ${scope}`) }
     const method = request.method
+
+    if (method === 'GET' && resource === 'habits' && !id) {
+      need('habits_read')
+      return json(200, await habits(new URL(request.url).searchParams))
+    }
 
     if (method === 'GET') {
       need('read')

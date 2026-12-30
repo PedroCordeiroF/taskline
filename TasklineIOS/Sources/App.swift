@@ -10,14 +10,18 @@ struct TasklineApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView()
+            RootView(studio: model.studio)
                 .environmentObject(model)
                 .environment(\.timeZone, .app)
                 .environment(\.locale, Locale(identifier: "pt_BR"))
                 .preferredColorScheme(model.theme.scheme)
                 .onAppear { model.start() }
                 .onChange(of: phase) { _, value in
-                    if value == .active { model.tick() }
+                    if value == .active {
+                        model.tick()
+                        // a permissão pode ter mudado nos Ajustes
+                        model.reloadCalendars()
+                    }
                 }
         }
     }

@@ -1,0 +1,34 @@
+name: TasklineKit (Linux)
+
+on:
+  push:
+    branches-ignore: ["tmp/**", "ci-metrics"]
+    paths: ["TasklineKit/**", ".github/workflows/kit-tests.yml"]
+  pull_request:
+    paths: ["TasklineKit/**", ".github/workflows/kit-tests.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kit-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    # imagem oficial: o setup-swift não reconhece o Ubuntu atual do runner
+    container: swift:6.1-jammy
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cache do TasklineKit
+        uses: actions/cache@v4
+        with:
+          path: TasklineKit/.build
+          key: linux-6.1-tasklinekit-${{ hashFiles('TasklineKit/Package.swift', 'TasklineKit/Sources/**/*.swift', 'TasklineKit/Tests/**/*.swift') }}
+          restore-keys: |
+            linux-6.1-tasklinekit-
+      - name: Testes do TasklineKit
+        run: swift test --package-path TasklineKit

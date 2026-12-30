@@ -231,3 +231,12 @@ public enum UpdateScript {
     exit 1
     """#
 }
+
+/// Acha o app dentro do pacote baixado, seja qual for o nome: trocar a marca não quebra a atualização.
+public enum UpdateBundle {
+    public static func find(in folder: URL) -> URL? {
+        let items = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        return items.filter { $0.hasSuffix(".app") && !$0.hasPrefix(".") }.sorted().first
+            .map { folder.appendingPathComponent($0) }
+    }
+}

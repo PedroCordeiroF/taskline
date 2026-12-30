@@ -1,6 +1,6 @@
 import Foundation
 
-// Espelho de supabase/migrations/001_initial.sql.
+// Modelos do vault (arquivos `.md`).
 
 /// Data sem hora ("2026-01-31"). Ordena como texto.
 public struct Day: Hashable, Comparable, Codable, Sendable {
@@ -16,6 +16,16 @@ public struct Day: Hashable, Comparable, Codable, Sendable {
         try container.encode(value)
     }
     public static func < (a: Day, b: Day) -> Bool { a.value < b.value }
+
+    /// "2026-12-29" vira "29 dez 2026". Devolve nil se o texto não for uma data.
+    public var readable: String? {
+        let parts = value.split(separator: "-", omittingEmptySubsequences: false)
+        guard parts.count == 3, parts[0].count == 4, let year = Int(parts[0]), let month = Int(parts[1]),
+              let day = Int(parts[2]), (1...12).contains(month), (1...31).contains(day),
+              Day(date: date(minute: 720)).value == String(format: "%04d-%02d-%02d", year, month, day) else { return nil }
+        let months = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"]
+        return "\(day) \(months[month - 1]) \(year)"
+    }
 
     /// Instante às `minute` minutos depois da meia-noite desse dia.
     public func date(minute: Int = 0, timeZone: TimeZone = .app) -> Date {
@@ -118,9 +128,13 @@ public struct TaskItem: Identifiable, Codable, Hashable, Sendable {
     public var agentState: AgentState?
     public var source: String
     public var externalRef: String?
+    /// Cor própria da tarefa (token da TLPalette). Preenchida, destaca o cartão.
+    public var color: String?
+    /// Responsável: `eu`, um agente ou texto livre.
+    public var assignee: String?
 
     enum CodingKeys: String, CodingKey {
-        case id, title, description, status, priority, pinned, position, location, source
+        case id, title, description, status, priority, pinned, position, location, source, color, assignee
         case projectID = "project_id", parentID = "parent_id", dueDate = "due_date", dueTime = "due_time"
         case scheduledAt = "scheduled_at", durationMin = "duration_min"
         case recurInterval = "recur_interval", recurUnit = "recur_unit", meetingURL = "meeting_url"

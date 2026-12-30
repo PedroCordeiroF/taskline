@@ -10,7 +10,7 @@ struct CaptureView: View {
     var onHeight: ((CGFloat) -> Void)? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    @State private var text = ""
+    @State private var text = SmokeHarness.string("smokeCaptureText") ?? ""
     @State private var ignored: Set<String> = []
     @FocusState private var focused: Bool
 
@@ -26,6 +26,11 @@ struct CaptureView: View {
                 .lineLimit(1...5)
                 .focused($focused)
                 .onSubmit { submit(open: false) }
+                .onKeyPress(.tab) {
+                    guard let first = suggestions.first else { return .ignored }
+                    text = QuickCapture.complete(text, with: first)
+                    return .handled
+                }
                 .onChange(of: text) { old, new in
                     // no macOS o ⏎ pode inserir a quebra em vez de enviar
                     let line = CaptureText.singleLine(old: old, new: new)
@@ -33,14 +38,16 @@ struct CaptureView: View {
                     text = line.text
                     if line.submit { submit(open: false) }
                 }
+            projectSuggestions
             chips
             HStack {
-                Text("⏎ criar · ⌘⏎ criar e abrir · Esc fechar").font(.system(size: 11)).foregroundStyle(TLColor.muted)
+                Text("#projeto (Tab) · !alta · ⏎ criar · ⌘⏎ abrir · Esc").font(.system(size: 11)).foregroundStyle(TLColor.muted)
                 Spacer()
                 Button("Abrir") { submit(open: true) }
                     .keyboardShortcut(.return, modifiers: .command)
                     .buttonStyle(PillStyle())
-                Button("Criar") { submit(open: false) }.buttonStyle(PillStyle(filled: true))
+                Button("Criar") { submit(open: false) }.buttonStyle(AeliraButtonStyle(.primary))
+                    .disabled(result.title.isEmpty)
             }
         }
         .foregroundStyle(TLColor.text)
@@ -54,8 +61,30 @@ struct CaptureView: View {
         .animation(onHeight != nil || reduceMotion ? nil : .easeOut(duration: 0.12), value: text)
     }
 
+    private var suggestions: [Project] {
+        QuickCapture.suggestions(for: text, projects: model.snapshot.projects)
+    }
+
+    @ViewBuilder private var projectSuggestions: some View {
+        let list = suggestions
+        if !list.isEmpty {
+            HStack(spacing: 6) {
+                ForEach(list) { project in
+                    Button {
+                        text = QuickCapture.complete(text, with: project)
+                        focused = true
+                    } label: {
+                        Label(project.name, systemImage: "folder").lineLimit(1)
+                    }
+                    .buttonStyle(PillStyle())
+                }
+            }
+        }
+    }
+
     @ViewBuilder private var chips: some View {
-        let list = result.chips
+        let typing = !QuickCapture.suggestions(for: text, projects: model.snapshot.projects).isEmpty
+        let list = result.chips.filter { !(typing && $0.kind == .project) }
         if !list.isEmpty {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
@@ -121,12 +150,17 @@ final class CapturePanelController {
                                 })
             .environmentObject(model)
             .preferredColorScheme(model.theme.scheme)
+            .kuroeFocus()
+        // a janelinha não herda a aparência da janela principal: segue o tema escolhido no app
+        panel.appearance = model.theme.scheme.flatMap { NSAppearance(named: $0 == .dark ? .darkAqua : .aqua) }
         let host = NSHostingView(rootView: view)
         panel.contentView = host
         panel.setContentSize(host.fittingSize)
         // daqui em diante quem manda no tamanho é `resize`
         host.sizingOptions = []
-        if let screen = NSScreen.main {
+        // a tela onde está o ponteiro: é para onde a pessoa está olhando
+        let pointer = NSEvent.mouseLocation
+        if let screen = NSScreen.screens.first(where: { $0.frame.contains(pointer) }) ?? NSScreen.main {
             let frame = screen.visibleFrame
             // o cartão fica a 24 do topo; a janela inclui a folga da sombra
             panel.setFrameTopLeftPoint(NSPoint(x: frame.midX - panel.frame.width / 2,

@@ -22,7 +22,7 @@ public struct MeetingDetailView: View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    Text(detail.title).font(.title2.weight(.heavy)).textSelection(.enabled)
+                    Text(detail.title).font(.title2.weight(.bold)).textSelection(.enabled)
                     VStack(alignment: .leading, spacing: 6) {
                         Label(when, systemImage: "clock")
                         if let name = detail.calendarName { Label(name, systemImage: "calendar") }

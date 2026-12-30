@@ -2,7 +2,9 @@ name: Banco e scripts
 
 on:
   push:
+    paths: ["supabase/**", "scripts/migrate_notion.mjs", ".github/workflows/sql-test.yml"]
   pull_request:
+    paths: ["supabase/**", "scripts/migrate_notion.mjs", ".github/workflows/sql-test.yml"]
   workflow_dispatch:
 
 permissions:

@@ -1,48 +1,125 @@
+import AppKit
 import SwiftUI
 import TasklineCore
 
 struct RootView: View {
     @EnvironmentObject private var model: AppModel
+    @ObservedObject var studio: StudioModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @AppStorage("sidebarCollapsed") private var collapsed = false
+    @AppStorage(ShortcutMap.key) private var shortcuts = ""
 
-    var body: some View {
-        if model.showLogin {
-            login
-        } else {
-            main
-        }
-    }
-
-    private var login: some View {
-        let expired = model.needsLogin
-        return LoginScreen(
-            notice: expired ? "Sua sessão expirou. Entre de novo para sincronizar." : nil,
-            form: LoginForm(draft: model.loginDraft,
-                            secondaryTitle: expired ? "Agora não" : "Explorar em modo Demo",
-                            secondary: { expired ? model.dismissLogin() : model.useDemo() },
-                            submit: { await model.connect(url: $0, key: $1, email: $2, password: $3) })
-        )
-    }
+    var body: some View { main }
 
     private var main: some View {
         HStack(spacing: 0) {
-            Dock()
-            VStack(spacing: 0) {
-                banner
-                screen.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            }
+            Sidebar(studio: studio, collapsed: $collapsed, github: model.github)
+            // o conteúdo passa por baixo da barra, que desfoca (M21)
+            screen
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    VStack(spacing: 0) {
+                        // uma linha só: abas e ⌘K (também é onde se arrasta a janela)
+                        NoteTabsBar(studio: studio, activeTask: model.inspected,
+                                    showTask: { model.showTask($0) }, closeTask: { model.inspected = nil })
+                        banner
+                    }
+                }
+                // fundo liso só no conteúdo: a barra lateral fica livre para o vidro
+                .background(TLColor.bg.ignoresSafeArea())
             // reserva o lugar do painel lateral
             if model.inspected != nil, model.detailPresentation == .sidebar {
-                Color.clear.frame(width: TLLayout.inspectorWidth)
+                TLColor.bg.frame(width: TLLayout.inspectorWidth)
             }
         }
-        .background(TLColor.bg)
+        // redesenha quando o tema ou o vidro mudam
+        .id(studio.stamp)
         .overlay { detailOverlay }
-        .overlay { captureOverlay }
+        .overlay { paletteOverlay }
+        .overlay { themeOverlay }
+        .overlay { settingsOverlay }
+        .overlay { onboardingOverlay }
         .overlay(alignment: .bottom) { toast }
+        // a janela não tem faixa de título: o conteúdo sobe até o topo
+        .ignoresSafeArea(.container, edges: .top)
+        .background(MergedTitlebar(clear: Appearance.surface == .glass && !reduceTransparency))
+        .onAppear {
+            if !UserDefaults.standard.bool(forKey: OnboardingView<AppModel>.doneKey) { studio.onboardingOpen = true }
+        }
+        // a permissão do calendário pode ter mudado nos Ajustes do sistema
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            model.reloadCalendars()
+        }
         .sheet(item: meetingShown) { detail in
             MeetingDetailView(detail, join: { Open.web($0) }, copy: { Open.copy($0) },
                               maps: { Open.maps($0) }, close: { model.openedMeeting = nil })
+        }
+        .onChange(of: model.inspected) { _, id in
+            if let id { studio.openTab(task: id) }
+        }
+        .onChange(of: studio.settingsOpen) { _, open in
+            // o texto que estava em edição deixa de receber as teclas
+            if open { NSApp.keyWindow?.makeFirstResponder(nil) }
+        }
+        .onChange(of: studio.message) { _, text in
+            if !text.isEmpty {
+                model.toast = Toast(text: text)
+                studio.message = ""
+            }
+        }
+    }
+
+    @ViewBuilder private var settingsOverlay: some View {
+        if studio.settingsOpen {
+            GeometryReader { geo in
+                ZStack {
+                    Color.black.opacity(0.4).onTapGesture { studio.settingsOpen = false }
+                    // 760×690; em tela grande cresce até 880×720, em tela baixa a página rola
+                    let large = geo.size.width >= 1400
+                    SettingsView(studio: studio)
+                        .frame(width: max(min(large ? 880 : 760, geo.size.width - 48), 320),
+                               height: max(min(large ? 720 : 690, geo.size.height - 48), 320))
+                        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(TLColor.edge))
+                        .shadow(color: .black.opacity(0.3), radius: 24, y: 10)
+                }
+                .frame(width: geo.size.width, height: geo.size.height)
+            }
+        }
+    }
+
+    @ViewBuilder private var onboardingOverlay: some View {
+        if studio.onboardingOpen {
+            ZStack {
+                Color.black.opacity(0.45)
+                OnboardingView(studio: studio, host: model, calendarAccess: model.calendarAccess, calendarError: model.calendarError,
+                               allowCalendar: { model.allowCalendar() }, close: { studio.onboardingOpen = false })
+                    .frame(width: 560)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(TLColor.edge))
+                    .shadow(color: .black.opacity(0.3), radius: 24, y: 10)
+            }
+        }
+    }
+
+    @ViewBuilder private var paletteOverlay: some View {
+        if studio.paletteOpen {
+            ZStack(alignment: .top) {
+                Color.black.opacity(0.35).onTapGesture { studio.paletteOpen = false }
+                PaletteView(studio: studio, host: model).padding(.top, 80)
+            }
+        }
+    }
+
+    /// O leque de temas fica na borda direita; clicar fora aplica.
+    @ViewBuilder private var themeOverlay: some View {
+        if studio.themeHudOpen {
+            ZStack(alignment: .trailing) {
+                Color.clear.contentShape(Rectangle()).onTapGesture { studio.closeThemeHud(apply: true) }
+                ThemeHud(studio: studio, host: model).padding(.trailing, 16)
+            }
         }
     }
 
@@ -78,43 +155,49 @@ struct RootView: View {
     }
 
     @ViewBuilder private var screen: some View {
-        if model.showBriefing {
-            BriefingView()
-        } else {
-            switch model.screen {
-            case .today: TodayView()
-            case .week: WeekView()
-            case .list: ListsView()
-            case .metrics: MetricsView()
+        switch studio.section {
+        case .home: HomeView(studio: studio, host: model, trailing: TLLayout.scrollGutter)
+        case .tasks: TasksView(host: model, trailing: TLLayout.scrollGutter)
+        case .map: MapView(studio: studio, host: model)
+        case .changes:
+            ChangesView(studio: studio, sync: model.github, isDemo: model.isDemo) {
+                studio.settingsTab = "sync"
+                studio.settingsOpen = true
+            }
+        case .studio:
+            if let id = studio.openDoc {
+                NoteView(studio: studio, host: model, id: id, trailing: TLLayout.scrollGutter).id(id)
+            } else if let folder = studio.openFolder {
+                CollectionView(studio: studio, host: model, folder: folder, trailing: TLLayout.scrollGutter).id(folder)
+            } else {
+                Text("Escolha um arquivo ou uma pasta na barra lateral, ou use " + ShortcutMap(stored: shortcuts).combo(.palette).display + ".")
+                    .foregroundStyle(TLColor.muted)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        case .agenda:
+            VStack(alignment: .leading, spacing: 0) {
+                PillSegments("Agenda", selection: $studio.agendaTab, options: AgendaTab.allCases) { $0.rawValue }
+                    .padding(.horizontal, 20)
+                    .padding(.top, 12)
+                switch studio.agendaTab {
+                case .today: TodayView()
+                case .week: WeekView(showsMonth: false)
+                case .month: WeekView(showsMonth: true)
+                case .habits:
+                    ScrollView {
+                        HabitsBoard(host: model)
+                            .padding(20)
+                            .padding(.trailing, TLLayout.scrollGutter)
+                    }
+                }
             }
         }
     }
 
     @ViewBuilder private var banner: some View {
-        if model.isDemo {
-            AccountNotice(AccountNotice.demo, actionTitle: "Entrar") { model.openLogin() }
-                .padding(.top, 8)
-        } else if model.needsLogin {
-            AccountNotice(AccountNotice.expired, actionTitle: "Entrar") { model.openLogin() }
-                .padding(.top, 8)
-        } else if !model.status.isEmpty {
+        // o modo Demo fica no rodapé da barra lateral (M08); erros de arquivo continuam à vista
+        if !model.status.isEmpty {
             Text(model.status).font(.system(size: 11)).foregroundStyle(TLColor.red).padding(.top, 6)
-        } else if model.emptyAccount {
-            AccountNotice(AccountNotice.empty, actionTitle: "Ok") { model.emptyAccount = false }
-                .padding(.top, 8)
-        }
-    }
-
-    @ViewBuilder private var captureOverlay: some View {
-        if let origin = model.capture {
-            let fromPlus = origin == .plus
-            ZStack(alignment: fromPlus ? .topLeading : .top) {
-                Color.black.opacity(0.25).onTapGesture { model.capture = nil }
-                CaptureView(close: { model.capture = nil })
-                    .padding(.top, 56)
-                    .padding(.leading, fromPlus ? 20 : 0)
-                    .transition(.scale(scale: 0.1, anchor: fromPlus ? .topLeading : .top).combined(with: .opacity))
-            }
         }
     }
 
@@ -142,70 +225,183 @@ struct RootView: View {
     }
 }
 
-struct Dock: View {
+/// Barra lateral: destinos, pastas com permissão e Configurações. `⌘\\` recolhe.
+struct Sidebar: View {
     @EnvironmentObject private var model: AppModel
+    @ObservedObject var studio: StudioModel
+    @Binding var collapsed: Bool
+    @AppStorage(ShortcutMap.key) private var shortcuts = ""
+    @ObservedObject var github: GitHubSync
+    @Environment(\.accessibilityReduceTransparency) private var reduce
 
     var body: some View {
-        VStack(spacing: 6) {
-            Button {
-                withAnimation(.spring(response: 0.35, dampingFraction: 0.72)) { model.openCapture(.plus) }
-            } label: {
-                Image(systemName: "plus")
-                    .font(.system(size: 20, weight: .bold))
-                    .foregroundStyle(TLColor.bg)
-                    .frame(width: 46, height: 46)
-                    .background(TLColor.text, in: Circle())
-            }
-            .buttonStyle(.plain)
-            .help("Nova tarefa (N)")
-            .padding(.bottom, 8)
-
-            item("Hoje", "sun.max", active: model.screen == .today) { model.go(.today) }
-            item("Semana", "calendar", active: model.screen == .week) { model.go(.week) }
-            item("Lista", "list.bullet", active: model.screen == .list && model.listTab != .archive,
-                 badge: model.snapshot.pendingProposals.count) {
-                model.go(.list)
-                model.listTab = .open
-            }
-            item("Métricas", "chart.bar", active: model.screen == .metrics) { model.go(.metrics) }
-            item("Arquivo", "archivebox", active: model.screen == .list && model.listTab == .archive) {
-                model.go(.list)
-                model.listTab = .archive
-            }
-            Spacer()
-            UpdateBadge()
-            item("Tema", "circle.lefthalf.filled", active: false) {
-                let all = ThemeChoice.allCases
-                let index = all.firstIndex(of: model.theme) ?? 0
-                model.theme = all[(index + 1) % all.count]
-            }
-        }
-        .padding(.top, 40)
-        .padding(.bottom, 14)
-        .frame(width: TLLayout.dockWidth)
-        .background(TLColor.dock)
-    }
-
-    private func item(_ title: String, _ icon: String, active: Bool, badge: Int = 0, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 4) {
-                Image(systemName: icon).font(.system(size: 17))
-                Text(title).font(.system(size: 10, weight: .semibold))
-            }
-            .foregroundStyle(active ? TLColor.text : TLColor.muted)
-            .frame(width: 62, height: 50)
-            .background(active ? TLColor.card2 : Color.clear, in: RoundedRectangle(cornerRadius: 14))
-            .overlay(alignment: .topTrailing) {
-                if badge > 0 {
-                    Text("\(badge)")
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(TLColor.ink)
-                        .padding(4)
-                        .background(TLColor.butter, in: Circle())
+        VStack(alignment: .leading, spacing: 2) {
+            header
+            item(.home, badge: studio.attentionCount(model.snapshot))
+            item(.agenda)
+            item(.tasks, badge: model.snapshot.liveTasks.filter(\.isOpen).count)
+            item(.map)
+            item(.changes, badge: model.isDemo ? 0 : github.pending.count)
+                .task { if !model.isDemo { await github.refreshPending() } }
+            if collapsed {
+                row("Estúdio", "folder", active: studio.section == .studio) { model.go(.studio) }
+                Spacer()
+            } else {
+                ScrollView {
+                    FolderTree(studio: studio, host: model).padding(.top, 10).padding(.bottom, 24)
+                }
+                // sem barra nem trilho, mesmo com "Mostrar barras de rolagem: Sempre"
+                .scrollIndicators(.never)
+                .mask {
+                    VStack(spacing: 0) {
+                        // só o respiro do topo quando parada; rolando, os itens somem aos poucos
+                        LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 10)
+                        Color.black
+                        LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 24)
+                    }
                 }
             }
+            if !model.isDemo { UpdateBadge(studio: studio, collapsed: collapsed) }
+            footer
+        }
+        .foregroundStyle(TLColor.text)
+        .padding(.top, 44)
+        .padding(.bottom, 10)
+        .padding(.horizontal, 10)
+        .frame(width: collapsed ? TLLayout.dockWidth : 240)
+        .background {
+            if Appearance.surface == .glass, !reduce {
+                ZStack {
+                    BehindWindowGlass()
+                    TLColor.dock.opacity(0.08)
+                }
+            } else {
+                TLColor.dock
+            }
+        }
+        .overlay(alignment: .trailing) { Rectangle().fill(TLColor.line).frame(width: 1) }
+    }
+
+    @ViewBuilder private var header: some View {
+        HStack(spacing: 8) {
+            KuroeMark(size: 20, withName: !collapsed)
+            if !collapsed {
+                Spacer()
+                NewDocMenu(studio: studio, host: model)
+                    .menuStyle(.borderlessButton)
+                    .labelStyle(.iconOnly)
+                    .menuIndicator(.hidden)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: collapsed ? .center : .leading)
+        .padding(.horizontal, collapsed ? 0 : 6)
+        .padding(.bottom, 8)
+    }
+
+    @ViewBuilder private var footer: some View {
+        if model.isDemo {
+            row("Modo Demo · sair", "testtube.2", active: false) { model.useMyFiles() }
+                .accessibilityHint("Dados de exemplo, só neste Mac")
+        }
+        Rectangle().fill(TLColor.line).frame(height: 1).padding(.vertical, 4)
+        row("Configurações", "gearshape", hint: ShortcutMap(stored: shortcuts).combo(.settings).display, active: studio.settingsOpen) { studio.settingsOpen = true }
+        let tools = Group {
+            small("Nova tarefa (N)", "plus.circle") { model.openCapture() }
+            small("Claro ↔ Escuro (" + ShortcutMap(stored: shortcuts).combo(.toggleScheme).display + ")", "circle.lefthalf.filled") { model.toggleScheme() }
+            small((collapsed ? "Abrir barra (" : "Recolher (") + ShortcutMap(stored: shortcuts).combo(.toggleSidebar).display + ")",
+                  "sidebar.left") { withAnimation(.easeInOut(duration: 0.2)) { collapsed.toggle() } }
+        }
+        if collapsed {
+            VStack(spacing: 2) { tools }.frame(maxWidth: .infinity)
+        } else {
+            HStack(spacing: 2) { tools }
+        }
+    }
+
+    private func small(_ title: String, _ icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon).font(.system(size: 14)).foregroundStyle(TLColor.muted)
+                .frame(width: 34, height: 28)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(title)
+        .accessibilityLabel(title)
+    }
+
+    private func item(_ section: AeliraSection, badge: Int = 0) -> some View {
+        row(section.title, section.symbol, badge: badge, active: studio.section == section) { model.go(section) }
+    }
+
+    private func row(_ title: String, _ icon: String, hint: String = "", badge: Int = 0, active: Bool,
+                     action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: icon).font(.system(size: 14)).frame(width: 20)
+                    .foregroundStyle(active ? TLColor.accentText : TLColor.muted)
+                if !collapsed {
+                    Text(title).font(.system(size: 13, weight: active ? .bold : .medium)).lineLimit(1)
+                    Spacer(minLength: 0)
+                    if badge > 0 { Text("\(badge)").font(.caption2.weight(.semibold)).foregroundStyle(TLColor.muted) }
+                    if !hint.isEmpty { Keycap(hint) }
+                }
+            }
+            .padding(.horizontal, 8)
+            .frame(maxWidth: .infinity, minHeight: 30, alignment: collapsed ? .center : .leading)
+            .background(active ? TLColor.accentSoft : Color.clear, in: RoundedRectangle(cornerRadius: 8))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .help(hint.isEmpty ? title : "\(title) (\(hint))")
     }
+}
+
+/// O vidro do macOS: desfoca o que está atrás da janela.
+private struct BehindWindowGlass: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = .sidebar
+        view.blendingMode = .behindWindow
+        view.state = .active
+        return view
+    }
+
+    func updateNSView(_ view: NSVisualEffectView, context: Context) {}
+}
+
+/// Funde a barra de título com o conteúdo, sem a faixa cinza no topo.
+/// `clear`: no modo Vidro a janela fica transparente, para a barra lateral mostrar o que está atrás.
+private struct MergedTitlebar: NSViewRepresentable {
+    let clear: Bool
+
+    final class Probe: NSView {
+        var clear = false { didSet { apply() } }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            apply()
+        }
+
+        private func apply() {
+            guard let window else { return }
+            window.titlebarAppearsTransparent = true
+            window.titleVisibility = .hidden
+            window.titlebarSeparatorStyle = .none
+            window.styleMask.insert(.fullSizeContentView)
+            window.isOpaque = !clear
+            window.backgroundColor = clear ? .clear : .windowBackgroundColor
+            if SmokeHarness.bool("smokeWindow") {
+                for delay in [0.1, 0.5] {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                        guard let screen = NSScreen.screens.first else { return }
+                        window.setFrame(NSRect(x: 100, y: screen.frame.maxY - 900, width: 1240, height: 800), display: true)
+                        NSApp.activate(ignoringOtherApps: true)
+                    }
+                }
+            }
+        }
+    }
+
+    func makeNSView(context: Context) -> Probe { Probe() }
+    func updateNSView(_ view: Probe, context: Context) { view.clear = clear }
 }

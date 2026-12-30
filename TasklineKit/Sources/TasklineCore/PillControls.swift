@@ -54,8 +54,15 @@ public struct PillSegments<Value: Hashable>: View {
                 .minimumScaleFactor(0.8)
                 .padding(.horizontal, 12)
                 .frame(maxWidth: expands ? .infinity : nil, minHeight: PillMetrics.height)
-                .foregroundStyle(selected ? TLColor.bg : TLColor.text)
-                .background(selected ? TLColor.text : Color.clear, in: Capsule())
+                .foregroundStyle(selected ? TLColor.text : TLColor.muted)
+                .background {
+                    // selecionado é uma superfície elevada, não um bloco preto (I09)
+                    if selected {
+                        Capsule().fill(TLColor.card)
+                            .shadow(color: Color.black.opacity(0.14), radius: 3, y: 1)
+                            .overlay(Capsule().strokeBorder(TLColor.edge))
+                    }
+                }
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -82,9 +89,9 @@ public struct PillToggle: View {
             .font(PillMetrics.font)
             .padding(.horizontal, PillMetrics.inset)
             .frame(minHeight: PillMetrics.height + 6)
-            .foregroundStyle(isOn ? TLColor.bg : TLColor.text)
-            .background(isOn ? TLColor.text : Color.clear, in: Capsule())
-            .overlay(Capsule().strokeBorder(isOn ? Color.clear : TLColor.edge))
+            .foregroundStyle(isOn ? TLColor.text : TLColor.muted)
+            .background(isOn ? TLColor.card : Color.clear, in: Capsule())
+            .overlay(Capsule().strokeBorder(isOn ? TLColor.edge : TLColor.line))
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -94,105 +101,20 @@ public struct PillToggle: View {
     }
 }
 
-/// Filtro de projeto: pílula com a bolinha da cor e lista no mesmo desenho.
+/// Filtro de projeto: o mesmo dropdown do resto do app, com a bolinha da cor.
 public struct ProjectPill: View {
     private let projects: [Project]
     @Binding private var selection: UUID?
-    @State private var open = false
 
     public init(projects: [Project], selection: Binding<UUID?>) {
         self.projects = projects
         self._selection = selection
     }
 
-    private var current: Project? { projects.first { $0.id == selection } }
-
     public var body: some View {
-        Button { open.toggle() } label: {
-            HStack(spacing: 6) {
-                dot(current)
-                Text(current?.name ?? "Todos os projetos").lineLimit(1)
-                Image(systemName: "chevron.down").imageScale(.small)
-            }
-            .font(PillMetrics.font)
-            .padding(.horizontal, PillMetrics.inset)
-            .frame(minHeight: PillMetrics.height + 6)
-            .foregroundStyle(TLColor.text)
-            .overlay(Capsule().strokeBorder(TLColor.edge))
-            .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .fixedSize()
-        .accessibilityLabel("Projeto")
-        .accessibilityValue(current?.name ?? "Todos os projetos")
-        #if os(iOS)
-        // o filtro fica no topo da tela: um balão ali é espremido pela área segura
-        .sheet(isPresented: $open) { sheet }
-        #else
-        // sem fixar a seta: o macOS escolhe o lado onde a lista cabe inteira
-        .popover(isPresented: $open) { list }
-        #endif
-    }
-
-    private var rows: some View {
-        VStack(spacing: 2) {
-            row(nil)
-            ForEach(projects) { row($0) }
-        }
-    }
-
-    #if os(iOS)
-    private var sheet: some View {
-        VStack(spacing: 8) {
-            Text("Projeto")
-                .font(.headline)
-                .foregroundStyle(TLColor.text)
-                .padding(.top, 22)
-                .accessibilityAddTraits(.isHeader)
-            ScrollView { rows.padding(.horizontal, 12).padding(.bottom, 12) }
-        }
-        .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
-        .presentationBackground(TLColor.card)
-    }
-    #else
-    private var list: some View {
-        ScrollView { rows.padding(6) }
-            .frame(width: 240, height: min(CGFloat(projects.count + 1) * (PillMetrics.row + 2) + 12, 320))
-            .background(TLColor.card)
-    }
-    #endif
-
-    private func row(_ project: Project?) -> some View {
-        let selected = project?.id == current?.id
-        return Button {
-            selection = project?.id
-            open = false
-        } label: {
-            HStack(spacing: 8) {
-                dot(project)
-                Text(project?.name ?? "Todos os projetos").lineLimit(1)
-                Spacer(minLength: 8)
-                if selected { Image(systemName: "checkmark") }
-            }
-            .font(PillMetrics.font)
-            .padding(.horizontal, 10)
-            .frame(height: PillMetrics.row)
-            .foregroundStyle(TLColor.text)
-            .background(selected ? TLColor.card2 : Color.clear, in: Capsule())
-            .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-
-    /// Sem projeto escolhido, a bolinha é só o contorno.
-    @ViewBuilder private func dot(_ project: Project?) -> some View {
-        if let project {
-            Circle().fill(TLColor.project(project.color)).frame(width: 9, height: 9)
-        } else {
-            Circle().strokeBorder(TLColor.edge, lineWidth: 1.5).frame(width: 9, height: 9)
-        }
+        KDropdown("Projeto", selection: $selection,
+                  options: [KOption<UUID?>(nil, "Todos os projetos")]
+                    + projects.map { KOption<UUID?>($0.id, $0.name, dot: TLColor.project($0.color)) })
     }
 }
 #endif

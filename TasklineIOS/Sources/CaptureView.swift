@@ -39,7 +39,7 @@ struct CaptureLayer: View {
 private struct CaptureCard: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var text = ""
+    @State private var text = SmokeHarness.string("smokeCaptureText") ?? ""
     @State private var ignored: Set<String> = []
     @State private var shake: CGFloat = 0
     @FocusState private var focused: Bool
@@ -66,6 +66,7 @@ private struct CaptureCard: View {
                     if line.submit { submit(keepOpen: false) }
                 }
                 .offset(x: shake)
+            projectSuggestions
             chips
             footer
             handle
@@ -85,12 +86,32 @@ private struct CaptureCard: View {
         .onChange(of: model.captureOpen) { _, open in focused = open }
     }
 
+    @ViewBuilder private var projectSuggestions: some View {
+        let list = QuickCapture.suggestions(for: text, projects: model.snapshot.projects)
+        if !list.isEmpty {
+            FlowLayout {
+                ForEach(list) { project in
+                    Button {
+                        text = QuickCapture.complete(text, with: project)
+                    } label: {
+                        Label(project.name, systemImage: "folder")
+                    }
+                    .buttonStyle(PillStyle())
+                }
+            }
+        }
+    }
+
     private var chips: some View {
-        let list = result.chips
+        let typing = !QuickCapture.suggestions(for: text, projects: model.snapshot.projects).isEmpty
+        let list = result.chips.filter { !(typing && $0.kind == .project) }
         return FlowLayout {
             if list.isEmpty {
-                ForEach(["hoje 14h", "1h", "!alta"], id: \.self) { hint in
-                    Button(hint) { text = text.isEmpty ? hint + " " : text + " " + hint }
+                ForEach(["hoje 14h", "1h", "!alta", "#"], id: \.self) { hint in
+                    Button(hint == "#" ? "#projeto" : hint) {
+                        let base = text.isEmpty || text.hasSuffix(" ") ? text : text + " "
+                        text = base + (hint == "#" ? hint : hint + " ")
+                    }
                         .buttonStyle(PillStyle())
                 }
             }
@@ -116,7 +137,8 @@ private struct CaptureCard: View {
         HStack(spacing: 8) {
             Text(destination).font(.caption).foregroundStyle(TLColor.muted).contentTransition(.opacity)
             Spacer(minLength: 4)
-            Button("Salvar") { submit(keepOpen: false) }.buttonStyle(PillStyle(filled: true))
+            Button("Salvar") { submit(keepOpen: false) }.buttonStyle(AeliraButtonStyle(.primary))
+                .disabled(result.title.isEmpty)
             // teclado externo: ⌘⏎ salva e abre outra
             Button("") { submit(keepOpen: true) }
                 .keyboardShortcut(.return, modifiers: .command)

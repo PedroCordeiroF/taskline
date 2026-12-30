@@ -6,19 +6,13 @@ struct TaskCard: View {
     @EnvironmentObject private var model: AppModel
     let task: TaskItem
     var forceSimple = false
-    /// Na bandeja não há menu de contexto: o toque longo é da alça de arrastar.
-    var inTray = false
 
     private var living: Bool { model.livingCards && !forceSimple }
     private var color: Color { TLColor.project(model.snapshot.project(task.projectID)?.color) }
     private var items: [ChecklistItem] { model.snapshot.checklist(of: task.id) }
 
     var body: some View {
-        if inTray {
-            card
-        } else {
-            card.contextMenu { TaskActions(task: task) }
-        }
+        card.contextMenu { TaskActions(task: task) }
     }
 
     private var card: some View {
@@ -35,8 +29,8 @@ struct TaskCard: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .foregroundStyle(TLColor.ink)
-        .background(color, in: shape)
+        .foregroundStyle(TLColor.text)
+        .projectSurface(color, radius: TLMetrics.blockRadius, own: task.color)
         .contentShape(shape)
         .onTapGesture { model.inspected = task.id }
     }
@@ -53,24 +47,16 @@ struct TaskCard: View {
         HStack(spacing: 8) {
             Text(when).font(.caption.weight(.semibold)).lineLimit(1)
             Spacer(minLength: 4)
-            if inTray {
-                Button { model.scheduleNext(task, on: model.tab == .week ? max(model.weekDay, model.today) : model.today) } label: {
-                    Image(systemName: "plus")
-                }
-                .buttonStyle(PillStyle(filled: true, onPastel: true))
-                .accessibilityLabel("Agendar no próximo horário livre")
+            KMenu("Mais ações") { TaskActions.items(task, model: model) } label: {
+                Image(systemName: "ellipsis").frame(width: 44, height: 44)
             }
-            Menu { TaskActions(task: task) } label: {
-                Image(systemName: "ellipsis").frame(width: 32, height: 28).contentShape(Rectangle())
-            }
-            .accessibilityLabel("Mais ações")
         }
     }
 
     private var titleRow: some View {
         HStack(alignment: .top, spacing: 8) {
             Button { model.toggleDone(task) } label: {
-                Image(systemName: task.status == .done ? "checkmark.square.fill" : "square").font(.title3)
+                Image(systemName: task.status == .done ? "checkmark.circle.fill" : "circle").font(.title3)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(task.status == .done ? "Reabrir" : "Concluir")
@@ -114,8 +100,8 @@ struct TaskCard: View {
                     .font(.caption2.weight(.semibold))
                     .padding(.horizontal, 10)
                     .padding(.vertical, 4)
-                    .foregroundStyle(Color.white)
-                    .background(TLColor.ink, in: Capsule())
+                    .foregroundStyle(TLColor.text)
+                    .background(TLColor.card2, in: Capsule())
             }
             Text(model.snapshot.project(task.projectID)?.name ?? "Sem projeto").font(.caption2)
         }
@@ -132,11 +118,18 @@ struct TaskActions: View {
     @EnvironmentObject private var model: AppModel
     let task: TaskItem
 
+    /// A mesma lista no botão do cartão e no toque longo.
+    @MainActor static func items(_ task: TaskItem, model: AppModel) -> [KItem] {
+        [KItem("Lembrar em 1 hora") { model.remind(task, at: Date().addingTimeInterval(3600)) },
+         KItem("Lembrar amanhã às 9h") { model.remind(task, at: model.today.adding(days: 1).date(minute: 540)) },
+         KItem("Arquivar") { model.archive(task) },
+         KItem("Excluir", destructive: true) { model.delete(task) }]
+    }
+
     var body: some View {
-        Button("Lembrar em 1 hora") { model.remind(task, at: Date().addingTimeInterval(3600)) }
-        Button("Lembrar amanhã às 9h") { model.remind(task, at: model.today.adding(days: 1).date(minute: 540)) }
-        Button("Arquivar") { model.archive(task) }
-        Button("Excluir", role: .destructive) { model.delete(task) }
+        ForEach(Self.items(task, model: model)) { item in
+            Button(item.title, role: item.destructive ? .destructive : nil, action: item.action)
+        }
     }
 }
 
@@ -149,9 +142,9 @@ struct MeetingLinkRow: View {
             Text(link).font(.caption).lineLimit(1).truncationMode(.middle)
             Spacer(minLength: 4)
             Button { Links.copy(link) } label: { Image(systemName: "doc.on.doc") }
-                .buttonStyle(PillStyle(onPastel: true))
+                .buttonStyle(PillStyle())
                 .accessibilityLabel("Copiar link")
-            Button("Entrar") { Links.web(link) }.buttonStyle(PillStyle(filled: true, onPastel: true))
+            Button("Entrar") { Links.web(link) }.buttonStyle(PillStyle())
         }
     }
 }
@@ -178,9 +171,8 @@ struct MeetingCard: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .foregroundStyle(TLColor.ink)
-        .background(isNext ? TLColor.butter : TLColor.project("slate"),
-                    in: RoundedRectangle(cornerRadius: TLMetrics.blockRadius, style: .continuous))
+        .foregroundStyle(TLColor.text)
+        .projectSurface(TLColor.project("slate"), radius: TLMetrics.blockRadius)
         .contentShape(RoundedRectangle(cornerRadius: TLMetrics.blockRadius, style: .continuous))
         .onTapGesture { model.openedMeeting = item.id }
         .accessibilityAction(named: "Detalhes") { model.openedMeeting = item.id }
@@ -194,7 +186,9 @@ struct AgendaItemView: View {
     let nextID: String?
 
     var body: some View {
-        if let task = model.task(for: item) {
+        if item.id.hasPrefix("habit:") {
+            HabitBlockView(host: model, item: item).frame(height: 48)
+        } else if let task = model.task(for: item) {
             TaskCard(task: task)
         } else {
             MeetingCard(item: item, isNext: item.id == nextID)

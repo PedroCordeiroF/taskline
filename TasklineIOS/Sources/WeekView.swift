@@ -5,7 +5,7 @@ import TasklineCore
 struct WeekView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @AppStorage("weekShowsMonth") private var showsMonth = false
+    let showsMonth: Bool
 
     private var days: [Day] {
         let monday = Planner.weekStart(model.today)
@@ -14,20 +14,11 @@ struct WeekView: View {
 
     var body: some View {
         if showsMonth {
-            VStack(spacing: 8) {
-                period
-                MonthView(snapshot: model.display, today: model.today, actions: monthActions)
-            }
-            .padding(.bottom, 8)
+            MonthView(snapshot: model.display, today: model.today, actions: monthActions)
+                .padding(.vertical, 8)
         } else {
             week
         }
-    }
-
-    private var period: some View {
-        PillSegments("Período", selection: $showsMonth, options: [false, true], expands: true) { $0 ? "Mês" : "Semana" }
-            .padding(.horizontal, 16)
-            .padding(.top, 8)
     }
 
     private var monthActions: MonthActions {
@@ -42,12 +33,11 @@ struct WeekView: View {
 
     private var week: some View {
         // uma conta por dia e por desenho; a tira e a lista usam o mesmo resultado
-        let agendas = Dictionary(uniqueKeysWithValues: days.map { ($0, model.display.agenda(on: $0)) })
+        let agendas = Dictionary(uniqueKeysWithValues: days.map { ($0, model.display.agenda(on: $0) + model.habitBlocks(on: $0)) })
         let nextID = AgendaItem.nextMeetingID(model.display.agenda(on: model.today), after: model.now)
         let done = Set(model.snapshot.tasks.filter { $0.status == .done }.map { "task:" + $0.id.uuidString })
         return ScrollViewReader { proxy in
             VStack(spacing: 8) {
-                period
                 strip(proxy, agendas: agendas)
                 ScreenScroll {
                     LazyVStack(alignment: .leading, spacing: 10) {
@@ -80,12 +70,12 @@ struct WeekView: View {
             VStack(spacing: 3) {
                 Text(Format.weekday(day)).font(.caption2)
                 Text(Format.number(day)).font(.headline)
-                Circle().fill(busy ? (selected ? TLColor.ink : TLColor.text) : Color.clear).frame(width: 5, height: 5)
+                Circle().fill(busy ? TLColor.text : Color.clear).frame(width: 5, height: 5)
             }
             .frame(width: 46, height: 60)
-            .foregroundStyle(selected ? TLColor.ink : TLColor.text)
-            .background(selected ? TLColor.butter : TLColor.card, in: RoundedRectangle(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(day == model.today ? TLColor.butter : TLColor.line))
+            .foregroundStyle(TLColor.text)
+            .background(selected ? TLColor.card2 : Color.clear, in: RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(selected ? TLColor.text.opacity(0.5) : (day == model.today ? TLColor.edge : TLColor.line)))
         }
         .buttonStyle(.plain)
     }

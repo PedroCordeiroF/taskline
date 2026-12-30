@@ -13,6 +13,7 @@ struct InspectorView: View {
                        links: model.snapshot.links(of: taskID),
                        today: model.today,
                        trailingSpace: TLLayout.scrollGutter,
+                       notes: notes,
                        actions: actions) {
             Button { model.detailPresentation = model.detailPresentation.other } label: {
                 Label(popup ? "Fixar na lateral" : "Abrir como popup",
@@ -28,6 +29,15 @@ struct InspectorView: View {
     }
 
     private var popup: Bool { model.detailPresentation == .popup }
+
+    private var notes: TaskNoteLinks {
+        let model = model
+        return TaskNoteLinks(docs: model.studio.docs, refs: model.studio.taskRefs[taskID] ?? [],
+            open: {
+                model.studio.open($0)
+                if model.detailPresentation == .popup { model.inspected = nil }
+            })
+    }
 
     private var actions: TaskDetailActions {
         let model = model, id = taskID

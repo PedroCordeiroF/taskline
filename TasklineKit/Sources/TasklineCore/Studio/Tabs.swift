@@ -1,0 +1,206 @@
+import Foundation
+
+/// Grupo de abas: nome, cor pastel (`TLPalette`) e se está recolhido.
+public struct TabGroup: Codable, Equatable, Identifiable, Sendable {
+    public var id: String
+    public var name: String
+    public var color: String
+    public var collapsed: Bool
+
+    public init(id: String = UUID().uuidString, name: String, color: String, collapsed: Bool = false) {
+        self.id = id
+        self.name = name
+        self.color = color
+        self.collapsed = collapsed
+    }
+}
+
+/// O que a aba abre. O identificador é o caminho da nota, `task:<uuid>` ou `pasta:<projeto>`.
+public enum TabTarget: Equatable, Sendable {
+    case note(String), task(UUID), folder(String)
+
+    public init(_ id: String) {
+        if id.hasPrefix("task:"), let task = UUID(uuidString: String(id.dropFirst(5))) {
+            self = .task(task)
+        } else if id.hasPrefix("pasta:") {
+            self = .folder(String(id.dropFirst(6)))
+        } else {
+            self = .note(id)
+        }
+    }
+
+    public var id: String {
+        switch self {
+        case .note(let path): return path
+        case .task(let task): return "task:" + task.uuidString
+        case .folder(let path): return "pasta:" + path
+        }
+    }
+}
+
+/// Abas abertas: ordem e grupos. Qual está na frente é decidido por quem mostra.
+public struct NoteTabs: Codable, Equatable, Sendable {
+    public static let limit = 12
+    public private(set) var ids: [String]
+    public private(set) var groups: [TabGroup] = []
+    /// Aba → grupo. Abas do mesmo grupo ficam sempre vizinhas.
+    public private(set) var membership: [String: String] = [:]
+
+    public init(_ ids: [String] = []) { self.ids = ids }
+
+    /// Um pedaço da faixa: uma aba solta ou um grupo com as suas.
+    public struct Segment: Equatable, Identifiable, Sendable {
+        public var group: TabGroup?
+        public var ids: [String]
+        public var id: String { group.map { "g:" + $0.id } ?? ids.first ?? "" }
+    }
+
+    public var segments: [Segment] {
+        var out: [Segment] = []
+        for id in ids {
+            let group = group(of: id)
+            if let group, out.last?.group?.id == group.id {
+                out[out.count - 1].ids.append(id)
+            } else {
+                out.append(Segment(group: group, ids: [id]))
+            }
+        }
+        return out
+    }
+
+    public func group(of id: String) -> TabGroup? {
+        membership[id].flatMap { key in groups.first { $0.id == key } }
+    }
+
+    /// Reaproveita a aba se já está aberta; senão abre ao lado da atual, fora do grupo dela.
+    public mutating func open(_ id: String, after current: String? = nil) {
+        if ids.contains(id) {
+            // abrir uma aba escondida num grupo recolhido abre o grupo
+            if let key = membership[id] { update(key) { $0.collapsed = false } }
+            return
+        }
+        if let current, var i = ids.firstIndex(of: current) {
+            if let key = membership[current] { i = ids.lastIndex { membership[$0] == key } ?? i }
+            ids.insert(id, at: i + 1)
+        } else {
+            ids.append(id)
+        }
+        while ids.count > Self.limit, let old = ids.firstIndex(where: { $0 != id && $0 != current }) {
+            membership[ids.remove(at: old)] = nil
+        }
+        tidy()
+    }
+
+    /// Fecha e devolve quem deve ficar na frente, caso a fechada fosse a atual.
+    @discardableResult
+    public mutating func close(_ id: String) -> String? {
+        guard let i = ids.firstIndex(of: id) else { return nil }
+        ids.remove(at: i)
+        membership[id] = nil
+        tidy()
+        return ids.isEmpty ? nil : ids[min(i, ids.count - 1)]
+    }
+
+    public mutating func keep(only id: String) {
+        ids = ids.filter { $0 == id }
+        tidy()
+    }
+
+    public mutating func rename(_ old: String, _ new: String) {
+        ids = ids.map { $0 == old ? new : $0 }
+        if let key = membership.removeValue(forKey: old) { membership[new] = key }
+    }
+
+    public mutating func prune(_ existing: Set<String>) { prune { existing.contains($0) } }
+
+    public mutating func prune(where keep: (String) -> Bool) {
+        ids = ids.filter(keep)
+        tidy()
+    }
+
+    public func next(after id: String, by step: Int) -> String? {
+        guard let i = ids.firstIndex(of: id), ids.count > 1 else { return nil }
+        return ids[(i + step + ids.count) % ids.count]
+    }
+
+    // MARK: arrastar e agrupar
+
+    /// Arrastar: põe `id` antes ou depois de `target`, entrando no grupo dele (ou saindo do atual).
+    public mutating func move(_ id: String, next target: String, after: Bool) {
+        guard id != target, ids.contains(id), ids.contains(target) else { return }
+        ids.removeAll { $0 == id }
+        let i = ids.firstIndex(of: target)!
+        ids.insert(id, at: after ? i + 1 : i)
+        membership[id] = membership[target]
+        tidy()
+    }
+
+    /// Soltar uma aba em cima de outra: entra no grupo dela, ou cria um com as duas.
+    public mutating func join(_ id: String, with target: String) {
+        guard id != target, ids.contains(id), ids.contains(target) else { return }
+        if let key = membership[target] {
+            add(id, to: key)
+        } else {
+            let group = newGroup(for: target)
+            add(id, to: group)
+        }
+    }
+
+    /// Cria um grupo com a aba e devolve o identificador dele.
+    @discardableResult
+    public mutating func newGroup(for id: String, name: String? = nil) -> String {
+        let used = Set(groups.map(\.color))
+        let color = TLPalette.names.first { !used.contains($0) } ?? TLPalette.names[groups.count % TLPalette.names.count]
+        var number = groups.count + 1
+        // depois de desfazer um grupo, a contagem repetiria um nome que ainda existe
+        while groups.contains(where: { $0.name == "Grupo \(number)" }) { number += 1 }
+        let group = TabGroup(name: name ?? "Grupo \(number)", color: color)
+        ungroup(id)
+        groups.append(group)
+        membership[id] = group.id
+        tidy()
+        return group.id
+    }
+
+    public mutating func add(_ id: String, to key: String) {
+        guard ids.contains(id), groups.contains(where: { $0.id == key }), membership[id] != key else { return }
+        ids.removeAll { $0 == id }
+        let end = ids.lastIndex { membership[$0] == key }.map { $0 + 1 } ?? ids.count
+        ids.insert(id, at: end)
+        membership[id] = key
+        tidy()
+    }
+
+    /// Tira do grupo e deixa logo depois dele.
+    public mutating func ungroup(_ id: String) {
+        guard let key = membership.removeValue(forKey: id) else { return }
+        ids.removeAll { $0 == id }
+        let end = ids.lastIndex { membership[$0] == key }.map { $0 + 1 } ?? ids.count
+        ids.insert(id, at: end)
+        tidy()
+    }
+
+    /// Desfaz o grupo; as abas continuam abertas.
+    public mutating func dissolve(_ key: String) {
+        membership = membership.filter { $0.value != key }
+        tidy()
+    }
+
+    public mutating func closeGroup(_ key: String) {
+        ids.removeAll { membership[$0] == key }
+        tidy()
+    }
+
+    public mutating func update(_ key: String, _ change: (inout TabGroup) -> Void) {
+        guard let i = groups.firstIndex(where: { $0.id == key }) else { return }
+        change(&groups[i])
+    }
+
+    /// Some com grupos vazios e referências a abas fechadas.
+    private mutating func tidy() {
+        let open = Set(ids)
+        membership = membership.filter { open.contains($0.key) }
+        let used = Set(membership.values)
+        groups.removeAll { !used.contains($0.id) }
+    }
+}

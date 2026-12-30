@@ -1,12 +1,18 @@
 import Foundation
 
-/// Paleta oficial "Atual": nove pastéis cheios. `projects.color` guarda um destes nomes.
+/// Cores de projeto: nove pastéis cheios. `projects.color` guarda um destes nomes.
 public enum TLPalette {
     public static let names = ["blue", "lilac", "pink", "mint", "peach", "aqua", "coral", "lime", "slate"]
     public static let hex: [String: UInt32] = [
         "blue": 0xA9CCFF, "lilac": 0xC9BBFF, "pink": 0xFFB2DF, "mint": 0xAEEAC6, "peach": 0xFFC4A3,
         "aqua": 0x9FE6E6, "coral": 0xFFAAA5, "lime": 0xD6E89A, "slate": 0xD3D6E4,
     ]
+
+    /// Nome da cor em português, para menus e acessibilidade.
+    public static func title(_ name: String) -> String {
+        ["blue": "Azul", "lilac": "Lilás", "pink": "Rosa", "mint": "Menta", "peach": "Pêssego",
+         "aqua": "Água", "coral": "Coral", "lime": "Lima", "slate": "Ardósia"][name] ?? "Sem cor"
+    }
 }
 
 #if canImport(SwiftUI)
@@ -17,36 +23,93 @@ import UIKit
 import AppKit
 #endif
 
-private func tl(_ dark: UInt32, _ light: UInt32) -> Color {
-    func parts(_ hex: UInt32) -> (CGFloat, CGFloat, CGFloat) {
-        (CGFloat((hex >> 16) & 0xFF) / 255, CGFloat((hex >> 8) & 0xFF) / 255, CGFloat(hex & 0xFF) / 255)
-    }
+private func tl(_ dark: RGBA, _ light: RGBA) -> Color {
     #if canImport(UIKit)
     return Color(uiColor: UIColor { traits in
-        let c = parts(traits.userInterfaceStyle == .dark ? dark : light)
-        return UIColor(red: c.0, green: c.1, blue: c.2, alpha: 1)
+        let c = traits.userInterfaceStyle == .dark ? dark : light
+        return UIColor(red: c.r, green: c.g, blue: c.b, alpha: c.a)
     })
     #else
     return Color(nsColor: NSColor(name: nil) { appearance in
-        let c = parts(appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light)
-        return NSColor(srgbRed: c.0, green: c.1, blue: c.2, alpha: 1)
+        let c = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
+        return NSColor(srgbRed: c.r, green: c.g, blue: c.b, alpha: c.a)
     })
     #endif
 }
 
+private func tl(_ dark: UInt32, _ light: UInt32) -> Color { tl(RGBA(dark << 8 | 0xFF), RGBA(light << 8 | 0xFF)) }
+
+private func theme(_ pick: (ThemePalette) -> UInt32) -> Color {
+    tl(RGBA(pick(Appearance.theme.dark)), RGBA(pick(Appearance.theme.light)))
+}
+
+private func status(_ pick: (ThemePalette) -> UInt32) -> Color {
+    let dark = Appearance.theme.dark, light = Appearance.theme.light
+    return tl(dark.status(pick(dark)), light.status(pick(light)))
+}
+
+/// Cores do tema escolhido (16 temas em `ThemeData.swift`), com claro e escuro automáticos.
 public enum TLColor {
-    public static let bg = tl(0x101116, 0xECEEF2)
-    public static let dock = tl(0x181920, 0xFAFBFC)
-    public static let card = tl(0x1A1B22, 0xFFFFFF)
-    public static let card2 = tl(0x24262F, 0xF0F1F5)
-    public static let text = tl(0xF3F4F8, 0x15161B)
-    public static let muted = tl(0xA8ABB9, 0x555965)
-    public static let line = tl(0x2E303B, 0xDDE0E7)
-    public static let edge = tl(0x6B6F80, 0x868B99)
+    public static var bg: Color { theme { $0.bg } }
+    public static var dock: Color { theme { $0.side } }
+    public static var card: Color { theme { $0.s1 } }
+    public static var card2: Color { theme { $0.s2 } }
+    public static var card3: Color { theme { $0.s3 } }
+    public static var text: Color { theme { $0.tx } }
+    public static var muted: Color { theme { $0.tx2 } }
+    public static var faint: Color { theme { $0.tx3 } }
+    public static var line: Color { theme { $0.line } }
+    public static var edge: Color { theme { $0.line2 } }
+    public static var accent: Color { theme { $0.acc } }
+    public static var onAccent: Color { theme { $0.onAcc } }
+    public static var accentText: Color { status { $0.accText } }
+    public static var accentSoft: Color { theme { $0.accSoft } }
+    public static var amb1: Color { theme { $0.amb1 } }
+    public static var amb2: Color { theme { $0.amb2 } }
+    public static var ok: Color { status { $0.ok } }
+    public static var warn: Color { status { $0.warn } }
+    public static var bad: Color { status { $0.bad } }
+    public static var info: Color { status { $0.info } }
+    public static var ai: Color { status { $0.ai } }
     public static let ink = tl(0x17181D, 0x17181D)
     public static let butter = tl(0xFFE9A3, 0xFFE9A3)
     public static let red = tl(0xC0362C, 0xC0362C)
     public static let nowMarker = tl(0xB3261E, 0xB3261E)
+    /// Sombra dos cartões: só no claro.
+    public static var shadow: Color { tl(RGBA(0x00000000), RGBA(0x0000000F)) }
+
+    public static func highlight(_ kind: Highlight) -> Color {
+        switch kind {
+        // o padrão é lima pastel: na cor de destaque parecia texto selecionado
+        case .focus: return tagFill("lime")
+        case .attention: return theme { $0.hlW }
+        case .positive: return theme { $0.hlP }
+        case .note: return theme { $0.hlN }
+        }
+    }
+
+    /// Fundo da tag: a cor nomeada misturada com a superfície do tema (42% no claro, 20% no escuro).
+    public static func tagFill(_ name: String?) -> Color {
+        guard let hex = TLPalette.hex[name ?? ""] else { return card2 }
+        let color = RGBA(hex << 8 | 0xFF)
+        func mixed(_ base: UInt32, _ amount: Double) -> RGBA {
+            var top = color
+            top.a = amount
+            return top.over(RGBA(base))
+        }
+        return tl(mixed(Appearance.theme.dark.s1, 0.20), mixed(Appearance.theme.light.s1, 0.42))
+    }
+
+    /// Ponto da tag: no claro leva 60% da cor do texto para manter o contraste.
+    public static func tagDot(_ name: String?) -> Color {
+        guard let hex = TLPalette.hex[name ?? ""] else { return faint }
+        var top = RGBA(hex << 8 | 0xFF)
+        top.a = 0.40
+        let light = top.over(RGBA(Appearance.theme.light.tx))
+        return tl(RGBA(hex << 8 | 0xFF), light)
+    }
+
+    public static func swatch(_ rgba: UInt32) -> Color { tl(RGBA(rgba), RGBA(rgba)) }
 
     public static func project(_ name: String?) -> Color {
         let value = TLPalette.hex[name ?? ""] ?? TLPalette.hex["slate"]!

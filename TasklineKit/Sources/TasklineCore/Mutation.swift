@@ -6,6 +6,7 @@ public enum DBTable: String, Codable, Sendable {
     case attachments = "task_attachments"
     case eventPrefs = "event_prefs"
     case calendarPrefs = "calendar_prefs"
+    case habits
 
     public var keyColumn: String {
         switch self {
@@ -16,7 +17,7 @@ public enum DBTable: String, Codable, Sendable {
     }
 }
 
-/// Toda mudança do app. Vale na tela na hora e depois sobe para o Supabase.
+/// Toda mudança do app. Vale na tela na hora e vai para os arquivos `.md`.
 public enum Mutation: Codable, Sendable {
     case insert(DBTable, JSONObject)
     case upsert(DBTable, JSONObject)
@@ -27,6 +28,18 @@ public enum Mutation: Codable, Sendable {
     case decideProposal(id: UUID, accept: Bool, edit: JSONObject?, localTaskID: UUID)
     case undoProposal(id: UUID)
     case taskFromBriefing(date: Day, ref: String, projectID: UUID?, localTaskID: UUID)
+    /// Registro do dia de um hábito: soma (`delta`) ou valor (`set`). `op` impede somar duas vezes.
+    case habitLog(habit: UUID, date: Day, op: UUID, delta: Int?, set: Int?, skipped: Bool?, source: HabitSource)
+    /// Horário reservado para o hábito (`start` nulo tira da agenda). Não vira tarefa.
+    case bookHabit(habit: UUID, date: Day, start: Date?, minutes: Int?)
+
+    public var isHabit: Bool {
+        switch self {
+        case .habitLog, .bookHabit: return true
+        case .insert(let table, _), .upsert(let table, _), .patch(let table, _, _), .delete(let table, _): return table == .habits
+        default: return false
+        }
+    }
 
     public var localTaskID: UUID? {
         switch self {
@@ -67,6 +80,10 @@ extension Snapshot {
             undo(id, now: now)
         case .taskFromBriefing(let date, let ref, let projectID, let localID):
             fromBriefing(date, ref: ref, projectID: projectID, localID: localID, now: now)
+        case .habitLog(let habit, let date, let op, let delta, let set, let skipped, let source):
+            habitData?.applyLog(habit, date, op: op, delta: delta, set: set, skipped: skipped, source: source)
+        case .bookHabit(let habit, let date, let start, let minutes):
+            habitData?.book(habit, date, start: start, minutes: minutes)
         }
     }
 
@@ -78,6 +95,10 @@ extension Snapshot {
         case .attachments: Self.put(&attachments, row) { $0.id == $1.id }
         case .eventPrefs: Self.put(&eventPrefs, row) { $0.eventKey == $1.eventKey }
         case .calendarPrefs: Self.put(&calendarPrefs, row) { $0.calendarKey == $1.calendarKey }
+        case .habits:
+            guard var data = habitData else { return }
+            Self.put(&data.habits, row) { $0.id == $1.id }
+            habitData = data
         }
     }
 
@@ -117,6 +138,11 @@ extension Snapshot {
             if let i = eventPrefs.firstIndex(where: { $0.eventKey == id }) { eventPrefs[i] = Self.merge(eventPrefs[i], fields) }
         case .calendarPrefs:
             if let i = calendarPrefs.firstIndex(where: { $0.calendarKey == id }) { calendarPrefs[i] = Self.merge(calendarPrefs[i], fields) }
+        case .habits:
+            if let i = habitData?.habits.firstIndex(where: { $0.id == uuid }), let before = habitData?.habits[i] {
+                habitData?.habits[i] = HabitData.keepingRule(before: before, after: Self.merge(before, fields),
+                                                             today: Day(date: now))
+            }
         }
     }
 
@@ -127,7 +153,7 @@ extension Snapshot {
         case .attachments: attachments.removeAll { $0.id == uuid }
         case .eventPrefs: eventPrefs.removeAll { $0.eventKey == id }
         case .calendarPrefs: calendarPrefs.removeAll { $0.calendarKey == id }
-        case .tasks, .projects: break  // nunca se apaga: usa deleted_at / archived_at
+        case .tasks, .projects, .habits: break  // nunca se apaga: usa deleted_at / archived_at
         }
     }
 
@@ -205,7 +231,7 @@ extension Snapshot {
         tasks.append(task)
     }
 
-    /// Próxima ocorrência no modo Demo. No Supabase quem faz isso é o banco.
+    /// Próxima ocorrência de uma tarefa que repete.
     public func nextOccurrence(of task: TaskItem, today: Day) -> TaskItem? {
         guard let every = task.recurInterval, every > 0, let unit = task.recurUnit else { return nil }
         let calendar = Calendar.app()

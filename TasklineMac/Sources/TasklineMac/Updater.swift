@@ -41,7 +41,6 @@ final class Updater: ObservableObject {
                 release = found
                 defaults.set(Date(), forKey: "lastUpdateCheck")
                 defaults.set(found.flatMap { try? JSONEncoder().encode($0) }, forKey: "availableUpdate")
-                if found != nil { defaults.set("geral", forKey: "settingsTab") }
                 phase = found == nil ? .upToDate : .idle
             } catch {
                 if !silent { self.error = error.localizedDescription }
@@ -75,7 +74,7 @@ private enum InstallError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .readOnly:
-            return "O app está numa pasta só de leitura. Mova o taskline para Aplicativos, abra de novo e atualize."
+            return "O app está numa pasta só de leitura. Mova o Kuroe para Aplicativos, abra de novo e atualize."
         case .noPackage: return "Esta Release não tem o pacote para Mac. Abra a Release no navegador."
         case .download: return "O download falhou. Tente de novo."
         case .invalidApp: return "O app baixado não passou na conferência. Nada foi instalado."
@@ -112,7 +111,8 @@ private enum Installer {
 
         let unpacked = work.appendingPathComponent("unpacked")
         try tool("/usr/bin/ditto", ["-x", "-k", zip.path, unpacked.path])
-        let new = unpacked.appendingPathComponent("taskline.app")
+        // qualquer nome serve: assinatura, identificador e versão são conferidos a seguir
+        guard let new = UpdateBundle.find(in: unpacked) else { throw InstallError.invalidApp }
         try validate(new, version: release.version)
         // Cópia ao lado do app atual: a troca vira um simples renomear no mesmo disco.
         try tool("/usr/bin/ditto", [new.path, staged.path])
@@ -167,10 +167,11 @@ struct UpdateSettings: View {
     @EnvironmentObject private var updater: Updater
 
     var body: some View {
-        Section("Atualizações") {
-            LabeledContent("Versão atual", value: updater.currentVersion ?? "desenvolvimento")
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Versão atual: " + (updater.currentVersion ?? "desenvolvimento")).font(.callout)
             HStack {
                 Button(updater.phase == .checking ? "Verificando…" : "Verificar atualizações") { updater.check() }
+                    .buttonStyle(AeliraButtonStyle())
                     .disabled(updater.currentVersion == nil || updater.phase == .checking || updater.phase == .installing)
                 if updater.phase == .upToDate { Text("Você está na versão mais recente.").font(.system(size: 12)) }
             }
@@ -180,6 +181,7 @@ struct UpdateSettings: View {
                 Link("Abrir a Release no navegador", destination: updater.release?.pageURL ?? UpdateChecker.releasesPage)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func card(_ release: AppRelease) -> some View {
@@ -189,7 +191,7 @@ struct UpdateSettings: View {
                 Text(release.notes).font(.system(size: 12)).foregroundStyle(TLColor.muted).lineLimit(5)
             }
             Button(updater.phase == .installing ? "Atualizando…" : "Atualizar agora") { updater.install() }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(AeliraButtonStyle(filled: true))
                 .disabled(updater.phase == .installing)
             Text("O app fecha e abre sozinho. Depois, o macOS pode pedir de novo \"Abrir Mesmo Assim\" ou acesso ao Calendário.")
                 .font(.system(size: 11)).foregroundStyle(TLColor.muted)
@@ -197,23 +199,37 @@ struct UpdateSettings: View {
     }
 }
 
-/// Selo discreto na barra lateral, só quando há versão nova.
+/// Linha discreta na barra lateral, só quando há versão nova.
 struct UpdateBadge: View {
     @EnvironmentObject private var updater: Updater
+    @ObservedObject var studio: StudioModel
+    var collapsed: Bool
 
     var body: some View {
         if let release = updater.release {
-            SettingsLink {
-                VStack(spacing: 4) {
-                    Image(systemName: "arrow.down.circle.fill").font(.system(size: 17))
-                    Text("Atualizar").font(.system(size: 10, weight: .semibold))
+            Button {
+                studio.settingsTab = "sync"
+                studio.settingsOpen = true
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "arrow.down.circle").font(.system(size: 14, weight: .semibold))
+                    if !collapsed {
+                        Text("Atualizar").font(.system(size: 13, weight: .semibold))
+                        Spacer()
+                        Text(release.version).font(.system(size: 11)).foregroundStyle(TLColor.muted)
+                    }
                 }
                 .foregroundStyle(TLColor.text)
-                .frame(width: 62, height: 50)
+                .padding(.horizontal, collapsed ? 0 : 10)
+                .frame(maxWidth: .infinity, minHeight: 32)
+                .background(TLColor.card, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(TLColor.edge))
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .padding(.top, 4)
             .help("Versão \(release.version) disponível")
+            .accessibilityLabel("Atualizar para a versão \(release.version)")
         }
     }
 }

@@ -2,15 +2,18 @@ import Foundation
 
 /// Dados inventados para usar e testar as telas sem servidor.
 public enum Demo {
+    static func demoID(_ n: Int) -> UUID { UUID(uuidString: String(format: "00000000-0000-4000-8000-%012d", n))! }
+
     public static func snapshot(today: Day = Day(date: Date())) -> Snapshot {
         var s = Snapshot()
-        let site = Project(name: "Site novo", color: "blue")
-        let product = Project(name: "Produto Aurora", color: "lilac")
-        let home = Project(name: "Casa", color: "mint")
-        let sales = Project(name: "Vendas", color: "peach")
-        let support = Project(name: "Atendimento", color: "coral")
-        let study = Project(name: "Estudos", color: "slate")
-        s.projects = [site, product, home, sales, support, study]
+        let site = Project(id: demoID(1), name: "Site novo", color: "blue")
+        let product = Project(id: demoID(2), name: "Produto Aurora", color: "lilac")
+        let home = Project(id: demoID(3), name: "Casa", color: "mint")
+        let sales = Project(id: demoID(4), name: "Vendas", color: "peach")
+        let support = Project(id: demoID(5), name: "Atendimento", color: "coral")
+        let study = Project(id: demoID(6), name: "Estudos", color: "slate")
+        let app = Project(id: demoID(7), name: "Kuroe", color: "aqua")
+        s.projects = [app, site, product, home, sales, support, study]
 
         func task(_ title: String, _ project: Project?, priority: Priority = .medium, due: Int? = nil,
                   at: Int? = nil, minutes: Int? = nil, pinned: Bool = false) -> TaskItem {
@@ -35,9 +38,27 @@ public enum Demo {
         var finished = task("Organizar a mesa", home, minutes: 15)
         finished.status = .done
         finished.completedAt = today.date(minute: 480)
+        // as duas tarefas citadas na nota "Atualização de versão" do Estúdio
+        var account = task("Confirmar conta Apple Developer", app, priority: .high, due: 3)
+        account.source = "note"
+        account.externalRef = "apple-developer"
+        account.description = "Bloqueio: decisão sobre a assinatura anual de exemplo"
+        var build = task("Script de build assinado para o Mac", app, due: 5)
+        build.source = "note"
+        build.externalRef = "build-mac"
+        var onboarding = task("Revisar textos de boas-vindas", app)
+        onboarding.agentName = "assistente"
+        onboarding.agentState = .awaitingOK
+        // uma tarefa com cor própria, para mostrar o destaque no cartão
+        backlog.color = "lilac"
+        account.assignee = Assignee.me
+        onboarding.assignee = Assignee.me
+        build.assignee = "assistente"
         s.tasks = [backlog, terms, tickets, supplier, certificate, send, finished,
                    task("Retornar contato", sales, minutes: 15),
-                   task("Ler um capítulo", study, due: 2)]
+                   task("Ler um capítulo", study, due: 2),
+                   account, build, onboarding]
+        for i in s.tasks.indices { s.tasks[i].position = Double(i + 1) }
 
         s.checklist = [
             ChecklistItem(taskID: backlog.id, title: "Juntar pedidos", done: true, position: 1),
@@ -78,6 +99,34 @@ public enum Demo {
                 .init(category: "Web", title: "Notícia de exemplo sobre bancos de dados", summary: "Texto fictício.",
                       source: "Exemplo", url: "https://example.com/3"),
             ]))]
+        // hábitos inventados, com um mês de registros
+        var water = Habit(name: "Beber água", color: "aqua", createdAt: today.adding(days: -40).date(minute: 420))
+        water.kind = .count
+        water.target = 8
+        water.unit = "copos"
+        water.position = 1
+        var reading = Habit(name: "Ler 20 minutos", color: "lilac", createdAt: water.createdAt)
+        reading.position = 2
+        var training = Habit(name: "Treino", color: "peach", createdAt: water.createdAt)
+        training.frequency = .weekly
+        training.timesPerWeek = 3
+        training.suggestedMin = 45
+        training.position = 3
+        var stretch = Habit(name: "Alongar", color: "mint", createdAt: water.createdAt)
+        stretch.frequency = .days
+        stretch.weekdays = [1, 3, 5]
+        stretch.suggestedMin = 15
+        stretch.position = 4
+        var logs: [HabitLog] = []
+        for back in 1...35 {
+            let day = today.adding(days: -back)
+            logs.append(HabitLog(habitID: water.id, date: day, value: back % 5 == 0 ? 5 : 8, target: 8))
+            if back % 4 != 0 { logs.append(HabitLog(habitID: reading.id, date: day, value: 1)) }
+            if back % 2 == 0 { logs.append(HabitLog(habitID: training.id, date: day, value: 1)) }
+            if back % 3 != 0 { logs.append(HabitLog(habitID: stretch.id, date: day, value: 1)) }
+        }
+        logs.append(HabitLog(habitID: water.id, date: today, value: 3, target: 8))
+        s.habitData = HabitData(habits: [water, reading, training, stretch], logs: logs)
         return s
     }
 }
