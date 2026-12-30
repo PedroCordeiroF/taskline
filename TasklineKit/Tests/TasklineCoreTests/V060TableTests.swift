@@ -69,3 +69,12 @@ final class V060TableTests: XCTestCase {
         XCTAssertEqual(table.widths(available: 600, custom: [0, 200], wrap: true)[1], 200)
     }
 }
+
+final class V060PrintTests: XCTestCase {
+    func testPrintGoesToTheEndAndItsTextStaysAQuote() {
+        let body = PrintCapture.appending(to: "# Dia\n\n", link: "assets/a.png", text: "- [ ] pagar\n\n[[x]]")
+        XCTAssertEqual(body, "# Dia\n\n![](assets/a.png)\n\n> - [ ] pagar\n> [ [x]]\n")
+        XCTAssertFalse(Markdown.blocks(body).contains { if case .check = $0.kind { return true } else { return false } })
+        XCTAssertEqual(PrintCapture.appending(to: "", link: "a.png", text: nil), "![](a.png)\n")
+    }
+}

@@ -94,7 +94,7 @@ extension Vault {
         return out
     }
 
-    private func isUsed(_ file: String, besides note: String) -> Bool {
+    func isUsed(_ file: String, besides note: String) -> Bool {
         markdownFiles().contains { other in
             guard other != note, let text = source(other) else { return false }
             return NoteAssets.references(in: text, skippingCode: false).contains { imagePath($0.path, from: other) == file }

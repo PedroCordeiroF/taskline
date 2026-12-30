@@ -507,6 +507,23 @@ public final class StudioModel: ObservableObject {
         open(path)
     }
 
+    /// Guarda um print numa nota (nil: Diário de hoje). Numa nota privada a imagem vai para `human/assets/`.
+    func keep<H: StudioHost>(print data: Data, text: String?, into destination: String?, host: H) -> Bool {
+        if destination == nil { daily(host: host) }
+        guard let id = destination ?? openDoc, doc(id) != nil,
+              let prepared = NoteAssets.prepare(data),
+              let link = try? vault.addImage(prepared.data, ext: prepared.ext, for: id),
+              var fresh = vault.read(id) else {
+            message = "Não consegui guardar o print."
+            return false
+        }
+        fresh.body = PrintCapture.appending(to: fresh.body, link: link, text: text)
+        save(fresh)
+        reload()
+        open(id)
+        return true
+    }
+
     /// `[[…]]` tocado: abre a nota ou, se não houver, a tarefa com esse título.
     public func follow<H: StudioHost>(_ name: String, host: H) {
         if name.hasPrefix("task:") {

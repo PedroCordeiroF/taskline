@@ -39,6 +39,7 @@ public struct NoteView<Host: StudioHost>: View {
     #endif
     /// Imagens desta nota compartilhada que estão (ou ficaram) em `human/assets/`.
     @State private var privateImages: [PrivateImage] = []
+    @State private var bannerDismissed: Set<String> = []
     @State private var sending = false
     @State private var history = false
     @FocusState private var titleFocused: Bool
@@ -286,25 +287,15 @@ public struct NoteView<Host: StudioHost>: View {
     }
 
     @ViewBuilder private func imageBanner(_ doc: StudioDoc) -> some View {
-        if !privateImages.isEmpty, !host.isDemo, !doc.isPrivate {
-            VStack(alignment: .leading, spacing: 8) {
-                Label("Encontrei \(privateImages.count) imagem(ns) desta nota em human/assets/. Copiar para assets/?",
-                      systemImage: "photo.on.rectangle").font(.callout.weight(.semibold))
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(privateImages.map(\.name).joined(separator: ", ")
-                     + ". Em assets/ elas deixam de ser privadas.")
-                    .font(.caption).foregroundStyle(TLColor.muted)
-                    .fixedSize(horizontal: false, vertical: true)
-                Button("Copiar para assets/") {
-                    flush()
-                    studio.bringImages(id)
-                    if let fresh = studio.doc(id) { lookForImages(fresh) }
-                }
-                .buttonStyle(AeliraButtonStyle())
-            }
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .glass()
+        if !privateImages.isEmpty, !host.isDemo, !doc.isPrivate, !bannerDismissed.contains(doc.id) {
+            LeftBehindBanner(images: privateImages.prefix(2).compactMap { studio.vault.image($0.file, from: doc.id) },
+                             count: privateImages.count,
+                             later: { bannerDismissed.insert(doc.id) },
+                             copy: {
+                                 flush()
+                                 studio.bringImages(id)
+                                 if let fresh = studio.doc(id) { lookForImages(fresh) }
+                             })
         }
     }
 
@@ -523,7 +514,16 @@ public struct NoteView<Host: StudioHost>: View {
         if let block = Markdown.blocks(source).first {
             switch block.kind {
             case .image(let path, let alt):
-                NoteImage(studio: studio, note: doc.id, path: path, alt: alt)
+                NoteImage(studio: studio, note: doc.id, path: path, alt: alt,
+                          locate: { data in
+                              guard let link = save(image: data) else { return }
+                              draft = draft.replacingOccurrences(of: source, with: "![\(alt)](\(link))")
+                              flush()
+                          },
+                          remove: {
+                              draft = NoteAssets.removing(source, from: draft)
+                              flush()
+                          })
                     .contextMenu {
                         // o arquivo fica em `assets/`; só a linha sai da nota
                         Button("Tirar imagem da nota", role: .destructive) {
@@ -741,6 +741,9 @@ struct NoteImage: View {
     let note: String
     let path: String
     let alt: String
+    /// Só onde a nota é editável.
+    var locate: ((Data) -> Void)?
+    var remove: (() -> Void)?
 
     var body: some View {
         Group {
@@ -754,7 +757,8 @@ struct NoteImage: View {
                 image.resizable().scaledToFit()
             } else {
                 // só o nome: o caminho pode revelar o que há em `human/`
-                missing("Imagem não encontrada: " + ((path.removingPercentEncoding ?? path) as NSString).lastPathComponent)
+                MissingImage(name: ((path.removingPercentEncoding ?? path) as NSString).lastPathComponent,
+                             locate: locate, remove: remove)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: 420, alignment: .leading)

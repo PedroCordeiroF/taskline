@@ -85,15 +85,20 @@ public struct FolderTree<Host: StudioHost>: View {
         } message: {
             Text("A última versão de cada nota fica guardada no histórico do app.")
         }
-        .confirmationDialog(exposing?.doc.folder == .mine ? "Tirar esta nota da Minha área?" : "Levar as imagens privadas junto?",
-                            isPresented: Binding(get: { exposing != nil }, set: { if !$0 { exposing = nil } }),
+        .confirmationDialog("Tirar esta nota da Minha área?",
+                            isPresented: Binding(get: { exposing?.images.isEmpty == true }, set: { if !$0 { exposing = nil } }),
                             titleVisibility: .visible) {
-            let count = exposing?.images.count ?? 0
-            Button(count == 0 ? "Mover" : "Mover com \(count) imagem(ns)") { expose(images: true) }
-            if count > 0 { Button("Mover sem as imagens") { expose(images: false) } }
+            Button("Mover") { expose(images: false) }
             Button("Cancelar", role: .cancel) { exposing = nil }
         } message: {
-            Text(exposingMessage)
+            Text("Fora da Minha área, a nota deixa de ser privada e os agentes podem recebê-la.")
+        }
+        .sheet(isPresented: Binding(get: { exposing?.images.isEmpty == false }, set: { if !$0 { exposing = nil } })) {
+            if let exposing {
+                ExposeImagesSheet(studio: studio, note: exposing.doc, images: exposing.images,
+                                  confirm: { expose(images: true) }, skip: { expose(images: false) },
+                                  cancel: { self.exposing = nil })
+            }
         }
         .sheet(item: $sending) { doc in
             SendSheet(studio: studio, subject: doc.id, title: doc.title, project: doc.project, linked: Markdown.links(doc.body))
@@ -164,19 +169,6 @@ public struct FolderTree<Host: StudioHost>: View {
     private func expose(images: Bool) {
         if let exposing { studio.move(exposing.doc.id, to: exposing.path, includingPrivateImages: images) }
         exposing = nil
-    }
-
-    private var exposingMessage: String {
-        guard let exposing else { return "" }
-        var parts: [String] = []
-        if exposing.doc.folder == .mine {
-            parts.append("Fora da Minha área, a nota deixa de ser privada e os agentes podem recebê-la.")
-        }
-        if !exposing.images.isEmpty {
-            parts.append("Imagens privadas desta nota: " + exposing.images.map(\.name).joined(separator: ", ")
-                + ". Ao levar junto, elas passam de human/assets/ para assets/.")
-        }
-        return parts.joined(separator: "\n\n")
     }
 
     private func drop(_ ids: [String], into path: String) -> Bool {
@@ -390,10 +382,13 @@ public struct NewDocMenu<Host: StudioHost>: View {
         self.host = host
     }
 
+    @State private var keepingPrint = false
+
     public var body: some View {
         KMenu("Novo") {
             [KItem("Nota em branco") { studio.newNote(today: host.today) },
-             KItem("Diário de hoje") { studio.daily(host: host) }]
+             KItem("Diário de hoje") { studio.daily(host: host) },
+             KItem("Guardar print…") { keepingPrint = true }]
                 + studio.docs.filter { $0.folder == .templates }.map { template in
                     KItem("Modelo: \(template.title)", id: template.id) {
                         studio.newNote(title: template.title + " " + host.today.value, template: template, today: host.today)
@@ -403,6 +398,7 @@ public struct NewDocMenu<Host: StudioHost>: View {
             KCapsule("Novo", symbol: "plus")
         }
         .fixedSize()
+        .sheet(isPresented: $keepingPrint) { PrintCaptureSheet(studio: studio, host: host) }
     }
 }
 
