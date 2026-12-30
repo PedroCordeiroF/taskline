@@ -149,6 +149,35 @@ public final class StudioModel: ObservableObject {
         tabs = Self.storedTabs(demo: demo)
         loadColors()
         reload()
+        if demo {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.smoke() }
+        }
+    }
+
+    private func smoke() {
+        let d = UserDefaults.standard
+        try? vault.write("projects/kuroe/smoke-tabela.md", "---\ntype: note\ntitle: Plano da entrega\n---\n\n# Plano da entrega\n\n| Etapa | Responsável | O que falta | Dias |\n| :--- | :---: | --- | ---: |\n| Desenho | Ana | Conferir cores nos temas claros e escuros antes de fechar a direção | 2 |\n| Código | Bruno | Tabelas e abas | 5 |\n| Teste | Carla | Passar no Mac e no iPhone | 1 |\n\nDepois disso, publicar.\n")
+        try? vault.write("projects/kuroe/smoke-sumiu.md", "---\ntype: note\ntitle: Ideias de interface\n---\n\n# Ideias de interface\n\nTela de ajustes com mais respiro:\n\n![](assets/tela-ajustes.png)\n\nO texto continua.\n")
+        if let link = try? vault.addImage(SmokeSample.png, ext: "png", for: "human/smoke-privada.md") {
+            try? vault.write("human/smoke-privada.md", "---\ntype: note\ntitle: Ideias de interface\n---\n\n# Ideias de interface\n\n![](\(link))\n")
+        }
+        try? vault.write("projects/kuroe/smoke-leitura.md", "---\ntype: note\ntitle: Revisão da semana\n---\n\n# Revisão da semana\n\nO que ~~ficou para depois~~ entrou nesta versão. =={a}Lima== é o padrão, =={c}ciano== e =={f}rosa== seguem como no Mac, e ==sem cor escolhida== também.\n\n- Revisar as telas\n- Testar no iPhone\n- Publicar quando aprovado\n\nFim.\n")
+        reload()
+        if d.string(forKey: "smokeTabs") != nil { tabs = NoteTabs() }
+        if let v = d.string(forKey: "smokeFolder") { show(folder: v) }
+        if let v = d.string(forKey: "smokeTabs") { v.split(separator: ",").forEach { open(String($0)) } }
+        let size = d.bool(forKey: "smokeCollapse") ? 3 : d.bool(forKey: "smokeGroup") ? 2 : 0
+        if size > 0, tabs.ids.count >= size {
+            let chosen = Array(tabs.ids.prefix(size))
+            editTabs { tabs in
+                let group = tabs.newGroup(for: chosen[0], name: "Release")
+                chosen.dropFirst().forEach { tabs.add($0, to: group) }
+                if size == 3 { tabs.update(group) { $0.collapsed = true } }
+            }
+        }
+        if let v = d.string(forKey: "smokeDoc") { open(v) }
+        if d.bool(forKey: "smokeProps") { showProperties = true }
+        if let v = d.string(forKey: "smokeTab") { settingsTab = v; settingsOpen = true }
     }
 
     public func reload() {

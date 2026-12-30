@@ -51,7 +51,14 @@ struct TableEditor: View {
                 .onChange(of: geo.size.width) { _, width in available = width }
         })
         .onHover { hovering = $0 }
-        .onAppear { load() }
+        .onAppear {
+            load()
+            let parts = (UserDefaults.standard.string(forKey: "smokeCell") ?? "").split(separator: ".").compactMap { Int($0) }
+            if parts.count == 2 {
+                selected = MarkdownTable.Cell(parts[0], parts[1])
+                typing = true
+            }
+        }
         .onChange(of: source) { _, value in
             if value != written { load() }
         }

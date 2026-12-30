@@ -39,6 +39,7 @@ public struct NoteView<Host: StudioHost>: View {
     #endif
     /// Imagens desta nota compartilhada que estão (ou ficaram) em `human/assets/`.
     @State private var privateImages: [PrivateImage] = []
+    @State private var smokeSheet = false
     @State private var bannerDismissed: Set<String> = []
     @State private var sending = false
     @State private var history = false
@@ -141,6 +142,23 @@ public struct NoteView<Host: StudioHost>: View {
         .onAppear {
             load(doc)
             lookForImages(doc)
+            let smoke = UserDefaults.standard.string(forKey: "smokeSheet")
+            if smoke != nil { DispatchQueue.main.asyncAfter(deadline: .now() + 2) { smokeSheet = true } }
+        }
+        .sheet(isPresented: $smokeSheet) {
+            if UserDefaults.standard.string(forKey: "smokeSheet") == "expose", let doc = studio.doc(id) {
+                ExposeImagesSheet(studio: studio, note: doc,
+                                  images: studio.vault.privateImages(of: id, movingTo: "projects/kuroe"),
+                                  confirm: {}, skip: {}, cancel: {})
+            } else {
+                PrintCaptureSheet(studio: studio, host: host, image: SmokeSample.png)
+            }
+        }
+        .safeAreaInset(edge: .top) {
+            if UserDefaults.standard.bool(forKey: "smokeBanner") {
+                LeftBehindBanner(images: [SmokeSample.png, SmokeSample.png], count: 2, later: {}, copy: {})
+                    .padding(.horizontal, 16)
+            }
         }
         .onChange(of: doc) { _, value in lookForImages(value) }
         .onChange(of: doc.body) { _, body in

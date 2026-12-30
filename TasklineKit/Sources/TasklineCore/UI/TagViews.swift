@@ -100,6 +100,11 @@ struct ColorablePill: View {
         .contentShape(Capsule())
         .onTapGesture { picking = true }
         .help("Escolher cor")
+        .onAppear {
+            if UserDefaults.standard.string(forKey: "smokeColor") == value, remove != nil {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 5) { picking = true }
+            }
+        }
         .accessibilityAction(named: "Escolher cor") { picking = true }
         .popover(isPresented: $picking) {
             ColorSwatches(title: label ?? value, selected: studio.colors.color(property, value),

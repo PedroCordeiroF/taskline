@@ -308,6 +308,11 @@ struct NoteTabsMenu: View {
                 .contentShape(Rectangle())
         }
         .accessibilityLabel("\(studio.tabs.ids.count) abas abertas")
+        .onAppear {
+            if UserDefaults.standard.bool(forKey: "smokeTabsSheet") {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 6) { open = true }
+            }
+        }
         .sheet(isPresented: $open) {
             TabsSheet(studio: studio, showTask: showTask, close: { open = false })
                 .presentationDetents([.medium, .large])
