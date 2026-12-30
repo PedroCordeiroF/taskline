@@ -96,3 +96,7 @@ swift run --package-path TasklineMac      # app, sem notificações fora do .app
 - A repetição de tarefas é simplificada.
 - Anexos são apenas links.
 - O app do iPhone ainda não sincroniza em segundo plano, e os avisos são locais.
+
+## Fontes
+
+As fontes das notas e suas licenças estão em [`assets/fonts/CREDITOS.md`](assets/fonts/CREDITOS.md).
