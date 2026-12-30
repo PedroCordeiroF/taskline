@@ -3,6 +3,7 @@ import SwiftUI
 
 /// Abas das notas abertas, no Mac: faixa fina acima da nota, só quando há mais de uma.
 public struct NoteTabsBar: View {
+    @AppStorage(ShortcutMap.key) private var shortcuts = ""
     @ObservedObject private var studio: StudioModel
 
     public init(studio: StudioModel) { self.studio = studio }
@@ -22,7 +23,7 @@ public struct NoteTabsBar: View {
         .frame(height: 34)
         .background(TLColor.bg)
         .overlay(alignment: .bottom) { Hairline() }
-        .background { shortcuts }
+        .background { keys }
     }
 
     private func tab(_ id: String) -> some View {
@@ -53,13 +54,13 @@ public struct NoteTabsBar: View {
         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(active ? TLColor.edge : Color.clear))
     }
 
-    /// ⌘W fecha a aba; ⌘⇧] e ⌘⇧[ passam para a próxima e a anterior.
-    private var shortcuts: some View {
+    /// Fechar a aba e passar para a próxima ou a anterior (⌘W, ⌘⇧] e ⌘⇧[ por padrão).
+    private var keys: some View {
         Group {
             Button("Fechar aba") { if let id = studio.openDoc { studio.closeTab(id) } }
-                .keyboardShortcut("w", modifiers: .command)
-            Button("Próxima aba") { studio.stepTab(1) }.keyboardShortcut("]", modifiers: [.command, .shift])
-            Button("Aba anterior") { studio.stepTab(-1) }.keyboardShortcut("[", modifiers: [.command, .shift])
+                .kShortcut(.closeTab, ShortcutMap(stored: shortcuts))
+            Button("Próxima aba") { studio.stepTab(1) }.kShortcut(.nextTab, ShortcutMap(stored: shortcuts))
+            Button("Aba anterior") { studio.stepTab(-1) }.kShortcut(.previousTab, ShortcutMap(stored: shortcuts))
         }
         .opacity(0)
         .frame(width: 0, height: 0)

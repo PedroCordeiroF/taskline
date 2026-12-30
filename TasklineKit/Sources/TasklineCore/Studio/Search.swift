@@ -27,17 +27,17 @@ public struct PaletteItem: Identifiable, Equatable, Sendable {
 public enum Palette {
     public static let prefixes: [(Character, String)] = [(">", "ações"), ("@", "projetos e agentes"), ("#", "tags"), ("/", "aparência")]
 
-    public static let commands: [(id: String, title: String, symbol: String, shortcut: String)] = [
-        ("newNote", "Nova nota", "doc.badge.plus", ""),
-        ("newTask", "Nova tarefa", "plus.circle", "⌘N"),
-        ("daily", "Diário de hoje", "calendar.badge.clock", "⌘⇧D"),
-        ("map", "Mapa Geral", "point.3.connected.trianglepath.dotted", "⌘4"),
-        ("theme", "Trocar claro e escuro", "circle.lefthalf.filled", "⌘⇧L"),
-        ("home", "Ir para Início", "house", "⌘1"),
-        ("agenda", "Ir para Agenda", "calendar", "⌘2"),
-        ("tasks", "Ir para Tarefas", "checklist", "⌘3"),
-        ("habits", "Ir para Hábitos", "flame", ""),
-        ("settings", "Configurações", "gearshape", "⌘,"),
+    public static let commands: [(id: String, title: String, symbol: String)] = [
+        ("newNote", "Nova nota", "doc.badge.plus"),
+        ("newTask", "Nova tarefa", "plus.circle"),
+        ("daily", "Diário de hoje", "calendar.badge.clock"),
+        ("map", "Mapa Geral", "point.3.connected.trianglepath.dotted"),
+        ("theme", "Trocar claro e escuro", "circle.lefthalf.filled"),
+        ("home", "Ir para Início", "house"),
+        ("agenda", "Ir para Agenda", "calendar"),
+        ("tasks", "Ir para Tarefas", "checklist"),
+        ("habits", "Ir para Hábitos", "flame"),
+        ("settings", "Configurações", "gearshape"),
     ]
 
     private static func norm(_ text: String) -> String {
@@ -45,7 +45,7 @@ public enum Palette {
     }
 
     public static func results(_ query: String, docs: [StudioDoc], tasks: [TaskItem], projects: [Project],
-                               recents: [String] = [], limit: Int = 30) -> [PaletteItem] {
+                               recents: [String] = [], limit: Int = 30, shortcuts: ShortcutMap = ShortcutMap()) -> [PaletteItem] {
         var text = query.trimmingCharacters(in: .whitespaces)
         var prefix: Character?
         if let first = text.first, prefixes.contains(where: { $0.0 == first }) {
@@ -58,7 +58,8 @@ public enum Palette {
             return words.allSatisfy { v.contains($0) }
         }
         let cmds = commands.filter { match($0.title) }.map {
-            PaletteItem(id: "cmd:" + $0.id, title: $0.title, detail: $0.shortcut, symbol: $0.symbol, action: .command($0.id))
+            PaletteItem(id: "cmd:" + $0.id, title: $0.title, detail: detail($0.id, shortcuts),
+                               symbol: $0.symbol, action: .command($0.id))
         }
         let projectItems = projects.filter { $0.archivedAt == nil && match($0.name) }.map {
             PaletteItem(id: "project:" + $0.name, title: $0.name, detail: "Projeto", symbol: "folder", action: .project($0.name))
@@ -85,7 +86,7 @@ public enum Palette {
                 PaletteItem(id: "theme:" + $0.id, title: $0.name, detail: $0.subtitle, symbol: "paintpalette", action: .theme($0.id))
             }
         default:
-            if words.isEmpty { return start(docs: docs, tasks: tasks, recents: recents) }
+            if words.isEmpty { return start(docs: docs, tasks: tasks, recents: recents, shortcuts: shortcuts) }
             if text.hasPrefix("#") { return [] }
             let notes = docs.filter { match($0.title + " " + $0.tags.joined(separator: " ") + " " + Markdown.plain($0.body)) }
                 .map(docItem)
@@ -113,23 +114,27 @@ public enum Palette {
         return item
     }
 
-    private static func command(_ id: String, _ group: String) -> PaletteItem? {
+    private static func detail(_ id: String, _ shortcuts: ShortcutMap) -> String {
+        ShortcutAction(rawValue: id == "theme" ? "toggleScheme" : id).map { shortcuts.combo($0).display } ?? ""
+    }
+
+    private static func command(_ id: String, _ group: String, _ shortcuts: ShortcutMap) -> PaletteItem? {
         commands.first { $0.id == id }.map {
-            PaletteItem(id: "cmd:" + $0.id, title: $0.title, detail: $0.shortcut, symbol: $0.symbol,
+            PaletteItem(id: "cmd:" + $0.id, title: $0.title, detail: detail($0.id, shortcuts), symbol: $0.symbol,
                         action: .command($0.id), section: group)
         }
     }
 
     /// Campo vazio: nunca fica sem nada, mesmo com o Estúdio vazio.
-    private static func start(docs: [StudioDoc], tasks: [TaskItem], recents: [String]) -> [PaletteItem] {
+    private static func start(docs: [StudioDoc], tasks: [TaskItem], recents: [String], shortcuts: ShortcutMap) -> [PaletteItem] {
         func item(_ doc: StudioDoc, _ group: String) -> PaletteItem {
             PaletteItem(id: "doc:" + doc.id, title: doc.title, detail: doc.folder.title, symbol: doc.kind.symbol,
                         action: .open(doc: doc.id), section: group)
         }
-        var out = ["newNote", "newTask", "daily", "theme"].compactMap { command($0, "Ações") }
+        var out = ["newNote", "newTask", "daily", "theme"].compactMap { command($0, "Ações", shortcuts) }
         let recent = recents.compactMap { id in docs.first { $0.id == id } }.prefix(4)
         out += recent.map { item($0, "Recentes") }
-        out += ["home", "agenda", "tasks", "map", "habits", "settings"].compactMap { command($0, "Ir para") }
+        out += ["home", "agenda", "tasks", "map", "habits", "settings"].compactMap { command($0, "Ir para", shortcuts) }
         let shown = Set(recent.map(\.id))
         let rest = docs.filter { !shown.contains($0.id) }
         let notes = rest.filter { $0.folder != .templates }

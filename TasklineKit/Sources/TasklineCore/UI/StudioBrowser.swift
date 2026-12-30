@@ -425,7 +425,7 @@ public struct PaletteView<Host: StudioHost>: View {
     private var items: [PaletteItem] {
         if let tag { return Palette.tagged(tag, docs: studio.docs, tasks: host.snapshot.tasks, matching: query) }
         return Palette.results(query, docs: studio.docs, tasks: host.snapshot.tasks, projects: studio.projects,
-                               recents: studio.recents)
+                               recents: studio.recents, shortcuts: ShortcutMap.load())
     }
 
     public var body: some View {
@@ -587,7 +587,7 @@ public struct PaletteView<Host: StudioHost>: View {
                     #if os(macOS)
                     Text(item.detail).font(.caption).foregroundStyle(TLColor.muted)
                     #else
-                    if !item.detail.hasPrefix("⌘") { Text(item.detail).font(.caption).foregroundStyle(TLColor.muted) }
+                    if !item.id.hasPrefix("cmd:") { Text(item.detail).font(.caption).foregroundStyle(TLColor.muted) }
                     #endif
                 }
                 .contentShape(Rectangle())

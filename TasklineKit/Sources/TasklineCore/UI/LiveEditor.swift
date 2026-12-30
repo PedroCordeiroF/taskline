@@ -395,7 +395,12 @@ struct NoteEditor: View {
     let actions: LiveEditorActions
     @StateObject private var slash = SlashController()
     @AppStorage(KuroeFonts.key) private var font = "system"
+    #if os(macOS)
     @AppStorage(VimState.key) private var vim = false
+    #else
+    // o Modo Vim é só do Mac: a preferência antiga é ignorada no iPhone
+    private let vim = false
+    #endif
 
     var body: some View {
         #if os(iOS)
@@ -430,17 +435,9 @@ struct NoteEditor: View {
 
 /// Escrever direto na nota, sem modo "Editar".
 #if os(iOS)
-/// Colar imagem e o Esc do teclado físico no modo Vim.
+/// Colar imagem no editor.
 final class LiveUITextView: UITextView {
     var onImage: ((Data) -> Void)?
-    var onEscape: (() -> Void)?
-    var vim = false {
-        didSet {
-            autocorrectionType = vim ? .no : .default
-            spellCheckingType = vim ? .no : .default
-        }
-    }
-
     private var pastesImage: Bool {
         let board = UIPasteboard.general
         // com texto junto, o que a pessoa quer colar é o texto
@@ -461,15 +458,6 @@ final class LiveUITextView: UITextView {
         }
         onImage?(data)
     }
-
-    override var keyCommands: [UIKeyCommand]? {
-        guard vim else { return super.keyCommands }
-        let escape = UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(pressedEscape))
-        escape.wantsPriorityOverSystemBehavior = true
-        return (super.keyCommands ?? []) + [escape]
-    }
-
-    @objc private func pressedEscape() { onEscape?() }
 }
 #endif
 
@@ -825,12 +813,8 @@ extension LiveEditor: UIViewRepresentable {
         view.smartDashesType = .no
         view.tintColor = UIColor(TLColor.accentText)
         view.text = text
-        view.vim = vim
         view.onImage = { [weak view, coordinator = context.coordinator] data in
             if let view { coordinator.insert(image: data, in: view) }
-        }
-        view.onEscape = { [weak view, coordinator = context.coordinator] in
-            if let view { _ = coordinator.vimKey(VimEngine.escape, range: view.selectedRange, in: view) }
         }
         view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tapped(_:)))
@@ -846,10 +830,6 @@ extension LiveEditor: UIViewRepresentable {
     public func updateUIView(_ view: UITextView, context: Context) {
         let restyle = context.coordinator.parent.font != font
         context.coordinator.parent = self
-        if let view = view as? LiveUITextView, view.vim != vim {
-            view.vim = vim
-            view.reloadInputViews()
-        }
         if restyle {
             context.coordinator.restyle(view)
             view.invalidateIntrinsicContentSize()
@@ -954,28 +934,6 @@ extension LiveEditor: UIViewRepresentable {
             textViewDidChange(view)
         }
 
-        /// Devolve true quando o Vim tratou a tecla.
-        func vimKey(_ key: String, range: NSRange, in view: UITextView) -> Bool {
-            guard parent.vim,
-                  let result = VimState.shared.engine.handle(key, text: view.text, cursor: range.location) else { return false }
-            if let target = result.range,
-               let start = view.position(from: view.beginningOfDocument, offset: target.location),
-               let end = view.position(from: start, offset: target.length),
-               let textRange = view.textRange(from: start, to: end) {
-                view.replace(textRange, withText: result.replacement)
-                textViewDidChange(view)
-            }
-            view.selectedRange = NSRange(location: min(result.cursor, (view.text as NSString).length), length: 0)
-            switch result.command {
-            case .save: parent.actions.save()
-            case .undo:
-                view.undoManager?.undo()
-                textViewDidChange(view)
-            case nil: break
-            }
-            return true
-        }
-
         public func textViewDidChange(_ view: UITextView) {
             parent.text = view.text
             restyle(view)
@@ -1006,13 +964,6 @@ extension LiveEditor: UIViewRepresentable {
         public func textViewDidEndEditing(_ view: UITextView) { restyle(view) }
 
         public func textView(_ view: UITextView, shouldChangeTextIn range: NSRange, replacementText: String) -> Bool {
-            // no modo normal cada tecla é um comando; colar continua colando
-            if replacementText.count <= 1 {
-                let key = replacementText.isEmpty ? VimEngine.backspace : replacementText
-                // o apagar chega com o trecho já escolhido; o cursor é o fim dele
-                let cursor = replacementText.isEmpty ? NSRange(location: NSMaxRange(range), length: 0) : range
-                if vimKey(key, range: cursor, in: view) { return false }
-            }
             guard replacementText == "\n", range.length == 0 else { return true }
             if parent.slash.open {
                 parent.slash.choose()

@@ -74,6 +74,8 @@ final class AppModel: ObservableObject, StudioHost {
     /// Só a leitura de eventos mais recente vale.
     private var eventsRead = 0
     private let hotKeyCenter = HotKey()
+    private var themeCombo = ShortcutAction.toggleScheme.standard
+    private var shortcutWatch: NSObjectProtocol?
     private let capturePanel = CapturePanelController()
     private var timer: Timer?
     private var keyMonitor: Any?
@@ -119,6 +121,14 @@ final class AppModel: ObservableObject, StudioHost {
         github.onPulled = { [weak self] in self?.studio.reload() }
         github.onHeld = { [weak self] in self?.studio.message = $0 }
         registerHotKey()
+        shortcutWatch = NotificationCenter.default.addObserver(
+            forName: UserDefaults.didChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, ShortcutMap.load().combo(.toggleScheme) != self.themeCombo else { return }
+                self.registerHotKey()
+            }
+        }
         installKeyMonitor()
         timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.tick() }
@@ -281,8 +291,9 @@ final class AppModel: ObservableObject, StudioHost {
                 self.openCapture()
             }
         }
-        // ⌘⇧L vale no Mac inteiro
-        hotKeyCenter.registerThemeToggle { [weak self] in
+        // claro ↔ escuro vale no Mac inteiro
+        themeCombo = ShortcutMap.load().combo(.toggleScheme)
+        hotKeyCenter.registerThemeToggle(themeCombo) { [weak self] in
             Task { @MainActor in self?.toggleScheme() }
         }
     }

@@ -26,7 +26,9 @@ public struct NoteView<Host: StudioHost>: View {
     @AppStorage("note.rail") private var rail = true
     /// Padrão de todas as notas; cada nota pode ter o seu em `width:`.
     @AppStorage("note.fullWidth") private var fullByDefault = false
+    #if os(macOS)
     @AppStorage(VimState.key) private var vim = false
+    #endif
     /// Imagens desta nota compartilhada que estão (ou ficaram) em `human/assets/`.
     @State private var privateImages: [PrivateImage] = []
     @State private var sending = false
@@ -96,10 +98,8 @@ public struct NoteView<Host: StudioHost>: View {
             #endif
         }
         #if os(iOS)
-        // no iPhone a barra flutuante cobre o rodapé: o indicador fica na barra do alto
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
-                if vim { VimIndicator() }
                 if studio.tabs.ids.count > 1 { NoteTabsMenu(studio: studio) }
             }
         }
@@ -463,7 +463,8 @@ public struct NoteView<Host: StudioHost>: View {
     }
 }
 
-/// `NORMAL` ou `INSERT`. Tocar troca de modo (o teclado do iPhone não tem Esc).
+#if os(macOS)
+/// `NORMAL` ou `INSERT`. Tocar troca de modo (só no Mac).
 struct VimIndicator: View {
     @ObservedObject private var vim = VimState.shared
 
@@ -476,18 +477,13 @@ struct VimIndicator: View {
                 .frame(minHeight: 24)
                 .background(TLColor.card, in: Capsule())
                 .overlay(Capsule().strokeBorder(TLColor.edge))
-                #if os(iOS)
-                .frame(minWidth: 44, minHeight: 44)
-                .contentShape(Rectangle())
-                #endif
         }
         .buttonStyle(.plain)
-        #if os(macOS)
         .padding(8)
-        #endif
         .accessibilityLabel("Modo Vim: \(vim.engine.indicator). Tocar para trocar.")
     }
 }
+#endif
 
 /// O texto em modo leitura: itens marcáveis, tarefas, código, diagrama, desenho e tabela.
 public struct MarkdownBody<Host: StudioHost>: View {

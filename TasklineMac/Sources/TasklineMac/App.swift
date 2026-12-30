@@ -7,6 +7,7 @@ struct TasklineApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var model = AppModel()
     @StateObject private var updater = Updater()
+    @AppStorage(ShortcutMap.key) private var shortcuts = ""
 
     var body: some Scene {
         Window("Kuroe", id: "main") {
@@ -26,7 +27,9 @@ struct TasklineApp: App {
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button("Nova tarefa") { model.openCapture() }
-                    .keyboardShortcut("n", modifiers: .command)
+                    .kShortcut(.newTask, ShortcutMap(stored: shortcuts))
+                Button("Nova nota") { model.studio.newNote(today: model.today) }
+                    .kShortcut(.newNote, ShortcutMap(stored: shortcuts))
             }
             CommandGroup(replacing: .appSettings) { SettingsCommand(studio: model.studio) }
             KuroeCommands(model: model, studio: model.studio)
@@ -38,13 +41,14 @@ struct TasklineApp: App {
 struct SettingsCommand: View {
     let studio: StudioModel
     @Environment(\.openWindow) private var openWindow
+    @AppStorage(ShortcutMap.key) private var shortcuts = ""
 
     var body: some View {
         Button("Configurações…") {
             openWindow(id: "main")
             studio.settingsOpen = true
         }
-        .keyboardShortcut(",", modifiers: .command)
+        .kShortcut(.settings, ShortcutMap(stored: shortcuts))
     }
 }
 
@@ -63,30 +67,32 @@ struct KuroeCommands: Commands {
     let model: AppModel
     let studio: StudioModel
     @AppStorage("sidebarCollapsed") private var collapsed = false
+    @AppStorage(ShortcutMap.key) private var shortcuts = ""
 
     var body: some Commands {
+        let keys = ShortcutMap(stored: shortcuts)
         CommandMenu("Ir") {
-            Button("Buscar ou agir") { studio.paletteOpen.toggle() }.keyboardShortcut("k", modifiers: .command)
+            Button("Buscar ou agir") { studio.paletteOpen.toggle() }.kShortcut(.palette, keys)
             Divider()
-            Button("Início") { model.go(.home) }.keyboardShortcut("1", modifiers: .command)
-            Button("Agenda") { model.go(.agenda) }.keyboardShortcut("2", modifiers: .command)
-            Button("Tarefas") { model.go(.tasks) }.keyboardShortcut("3", modifiers: .command)
-            Button("Mapa Geral") { model.go(.map) }.keyboardShortcut("4", modifiers: .command)
-            Button("Changes") { model.go(.changes) }.keyboardShortcut("5", modifiers: .command)
-            Button("Grafo") { model.go(.map) }.keyboardShortcut("g", modifiers: [.command, .shift])
-            Button("Diário de hoje") { studio.daily(host: model) }.keyboardShortcut("d", modifiers: [.command, .shift])
+            Button("Início") { model.go(.home) }.kShortcut(.home, keys)
+            Button("Agenda") { model.go(.agenda) }.kShortcut(.agenda, keys)
+            Button("Tarefas") { model.go(.tasks) }.kShortcut(.tasks, keys)
+            Button("Mapa Geral") { model.go(.map) }.kShortcut(.map, keys)
+            Button("Alterações") { model.go(.changes) }.kShortcut(.changes, keys)
+            Button("Grafo") { model.go(.map) }.kShortcut(.graph, keys)
+            Button("Diário de hoje") { studio.daily(host: model) }.kShortcut(.daily, keys)
             Divider()
-            Button("Atualizar") { model.refresh() }.keyboardShortcut("r", modifiers: .command)
+            Button("Atualizar") { model.refresh() }.kShortcut(.refresh, keys)
         }
         CommandMenu("Aparência") {
-            Button("Claro ↔ Escuro") { model.toggleScheme() }.keyboardShortcut("l", modifiers: [.command, .shift])
+            Button("Claro ↔ Escuro") { model.toggleScheme() }.kShortcut(.toggleScheme, keys)
             Button("Temas…") {
                 studio.settingsTab = "aparencia"
                 studio.settingsOpen = true
             }
-            .keyboardShortcut("t", modifiers: [.command, .shift])
-            Button("Recolher barra lateral") { collapsed.toggle() }.keyboardShortcut("\\", modifiers: .command)
-            Button("Propriedades da nota") { studio.showProperties.toggle() }.keyboardShortcut("p", modifiers: [.command, .shift])
+            .kShortcut(.themes, keys)
+            Button("Recolher barra lateral") { withAnimation(.easeInOut(duration: 0.2)) { collapsed.toggle() } }.kShortcut(.toggleSidebar, keys)
+            Button("Propriedades da nota") { studio.showProperties.toggle() }.kShortcut(.properties, keys)
         }
     }
 }

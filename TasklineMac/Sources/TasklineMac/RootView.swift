@@ -8,6 +8,7 @@ struct RootView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @AppStorage("sidebarCollapsed") private var collapsed = false
+    @AppStorage(ShortcutMap.key) private var shortcuts = ""
 
     var body: some View { main }
 
@@ -76,7 +77,7 @@ struct RootView: View {
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass")
                     Text("Buscar")
-                    Keycap("⌘K")
+                    Keycap(ShortcutMap(stored: shortcuts).combo(.palette).display)
                 }
                 .font(.system(size: 12, weight: .medium))
                 .padding(.leading, 10)
@@ -231,7 +232,7 @@ struct RootView: View {
             } else if let folder = studio.openFolder {
                 CollectionView(studio: studio, host: model, folder: folder, trailing: TLLayout.scrollGutter).id(folder)
             } else {
-                Text("Escolha um arquivo ou uma pasta na barra lateral, ou use ⌘K.")
+                Text("Escolha um arquivo ou uma pasta na barra lateral, ou use " + ShortcutMap(stored: shortcuts).combo(.palette).display + ".")
                     .foregroundStyle(TLColor.muted)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -291,6 +292,7 @@ struct Sidebar: View {
     @EnvironmentObject private var model: AppModel
     @ObservedObject var studio: StudioModel
     @Binding var collapsed: Bool
+    @AppStorage(ShortcutMap.key) private var shortcuts = ""
     @ObservedObject var github: GitHubSync
     @Environment(\.accessibilityReduceTransparency) private var reduce
 
@@ -364,11 +366,12 @@ struct Sidebar: View {
                 .accessibilityHint("Dados de exemplo, só neste Mac")
         }
         Rectangle().fill(TLColor.line).frame(height: 1).padding(.vertical, 4)
-        row("Configurações", "gearshape", hint: "⌘,", active: studio.settingsOpen) { studio.settingsOpen = true }
+        row("Configurações", "gearshape", hint: ShortcutMap(stored: shortcuts).combo(.settings).display, active: studio.settingsOpen) { studio.settingsOpen = true }
         let tools = Group {
             small("Nova tarefa (N)", "plus.circle") { model.openCapture() }
-            small("Claro ↔ Escuro (⌘⇧L)", "circle.lefthalf.filled") { model.toggleScheme() }
-            small(collapsed ? "Abrir barra (⌘\\)" : "Recolher (⌘\\)", "sidebar.left") { collapsed.toggle() }
+            small("Claro ↔ Escuro (" + ShortcutMap(stored: shortcuts).combo(.toggleScheme).display + ")", "circle.lefthalf.filled") { model.toggleScheme() }
+            small((collapsed ? "Abrir barra (" : "Recolher (") + ShortcutMap(stored: shortcuts).combo(.toggleSidebar).display + ")",
+                  "sidebar.left") { withAnimation(.easeInOut(duration: 0.2)) { collapsed.toggle() } }
         }
         if collapsed {
             VStack(spacing: 2) { tools }.frame(maxWidth: .infinity)

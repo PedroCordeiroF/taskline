@@ -5,6 +5,8 @@ struct RootView: View {
     @EnvironmentObject private var model: AppModel
     @ObservedObject var studio: StudioModel
     @State private var typing = false
+    @AppStorage(ShortcutMap.key) private var shortcuts = ""
+    @ObservedObject private var recording = ShortcutRecording.shared
     /// Fim do título grande na tela: quando ele sobe, o nome aparece na barra.
     @State private var titleBottom = CGFloat.greatestFiniteMagnitude
     @State private var barBottom: CGFloat = 0
@@ -36,6 +38,7 @@ struct RootView: View {
             ToastView()
             CaptureLayer()
         }
+        .background { hardwareKeys }
         // redesenha quando o tema ou o vidro mudam
         .id(studio.stamp)
         .background(TLColor.bg.ignoresSafeArea().id(studio.stamp))
@@ -83,6 +86,42 @@ struct RootView: View {
                 model.toast = Toast(text: text)
                 studio.message = ""
             }
+        }
+    }
+
+    /// Atalhos de teclado físico (iPad ou iPhone). O toque continua igual.
+    private var hardwareKeys: some View {
+        let map = ShortcutMap(stored: shortcuts)
+        return ZStack {
+            ForEach(ShortcutAction.allCases.filter { $0.onPhone && $0 != .closeTab && $0 != .nextTab && $0 != .previousTab }) { action in
+                Button(action.title) { run(action) }.kShortcut(action, map)
+            }
+        }
+        .disabled(recording.action != nil)
+        .opacity(0)
+        .frame(width: 0, height: 0)
+        .accessibilityHidden(true)
+    }
+
+    private func run(_ action: ShortcutAction) {
+        switch action {
+        case .palette: studio.paletteOpen.toggle()
+        case .newTask: model.captureOpen = true
+        case .newNote: studio.newNote(today: model.today)
+        case .settings: studio.settingsOpen = true
+        case .toggleScheme: model.toggleScheme()
+        case .themes:
+            studio.settingsTab = "aparencia"
+            studio.settingsOpen = true
+        case .home: model.go(.home)
+        case .agenda: model.go(.agenda)
+        case .tasks: model.go(.tasks)
+        case .map, .graph: model.go(.map)
+        case .changes: model.go(.changes)
+        case .daily: studio.daily(host: model)
+        case .properties: studio.showProperties.toggle()
+        // abas ficam na barra de abas; barra lateral e atualizar são do Mac
+        case .closeTab, .nextTab, .previousTab, .toggleSidebar, .refresh: break
         }
     }
 

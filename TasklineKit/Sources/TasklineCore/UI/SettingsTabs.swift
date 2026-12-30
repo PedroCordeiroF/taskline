@@ -252,7 +252,9 @@ public struct AppearanceSettings<Host: StudioHost>: View {
                 .padding(12)
             }
             FontSettings(studio: studio)
+            #if os(macOS)
             VimSettings()
+            #endif
         }
     }
 }
@@ -293,6 +295,7 @@ private struct FontSettings: View {
     }
 }
 
+#if os(macOS)
 private struct VimSettings: View {
     @AppStorage(VimState.key) private var vim = false
 
@@ -306,6 +309,7 @@ private struct VimSettings: View {
         }
     }
 }
+#endif
 
 /// Opções que quase ninguém precisa, fechadas por padrão (M05).
 public struct AdvancedSection<Content: View>: View {
@@ -453,39 +457,126 @@ public struct AgentSettings: View {
 public struct ShortcutSettings: View {
     private let test: () -> Void
 
+    @AppStorage(ShortcutMap.key) private var stored = ""
+    @ObservedObject private var recording = ShortcutRecording.shared
+    @State private var warning: (action: ShortcutAction, text: String)?
+
     public init(test: @escaping () -> Void) { self.test = test }
 
-    private static let sections: [(String, [(String, String)])] = [
-        ("Global", [("⌘⇧L", "Alternar Claro / Escuro"), ("⌘K", "Buscar ou agir"), ("⌘⇧T", "Temas e aparência"),
-                    ("⌘,", "Configurações"), ("⌘\\", "Recolher a barra lateral"), ("⌘1", "Início"), ("⌘2", "Agenda"),
-                    ("⌘3", "Tarefas"), ("⌘4", "Mapa Geral"), ("⌘5", "Changes"), ("⌘N", "Nova tarefa"), ("N", "Capturar (fora de texto)"),
-                    ("1 2 3", "Hoje, Semana, Mês (na Agenda)")]),
-        ("Nota .md", [("⌘⇧D", "Diário de hoje"), ("⌘⇧P", "Propriedades da nota"), ("⌘⇧H", "Marca-texto no trecho")]),
-        ("Abas", [("⌘W", "Fechar a aba"), ("⌘⇧]", "Próxima aba"), ("⌘⇧[", "Aba anterior")]),
-        ("Modo Vim (opcional)", [("Esc", "Volta ao Normal"), ("i a o", "Começar a escrever"), ("h j k l", "Mover"),
-                                 ("x dd yy p", "Apagar, copiar e colar"), ("u", "Desfazer"), (":w", "Salvar")]),
-        ("Grafo", [("⌘⇧G", "Abrir o grafo")]),
+    /// Fixos: não se remapeiam.
+    private static var fixed: [(String, [(String, String)])] {
+        var out = [
+            ("Fixos", [("N", "Capturar (fora de texto)"), ("1 2 3", "Hoje, Semana, Mês (na Agenda)"),
+                       ("⌘⇧H", "Marca-texto no trecho")]),
+        ]
+        #if os(macOS)
+        out.append(("Modo Vim (opcional)", [("Esc", "Volta ao Normal"), ("i a o", "Começar a escrever"),
+                                            ("h j k l", "Mover"), ("x dd yy p", "Apagar, copiar e colar"),
+                                            ("u", "Desfazer"), (":w", "Salvar")]))
+        #endif
+        return out
+    }
+
+    private static let groups: [(String, [ShortcutAction])] = [
+        ("Global", [.toggleScheme, .palette, .toggleSidebar, .newTask, .newNote, .themes, .settings, .refresh]),
+        ("Ir para", [.home, .agenda, .tasks, .map, .changes, .graph, .daily]),
+        ("Notas e abas", [.properties, .closeTab, .nextTab, .previousTab]),
     ]
 
     public var body: some View {
+        let map = ShortcutMap(stored: stored)
         VStack(alignment: .leading, spacing: 16) {
-            ForEach(Self.sections, id: \.0) { title, rows in
+            #if os(iOS)
+            Text("Valem com teclado físico (iPad ou iPhone).").font(.caption).foregroundStyle(TLColor.muted)
+            #else
+            Text("Clique numa combinação para trocar. Esc cancela.").font(.caption).foregroundStyle(TLColor.muted)
+            #endif
+            ForEach(Self.groups, id: \.0) { title, actions in
+                let rows = actions.filter { Self.available($0) }
+                SettingGroup(title) {
+                    ForEach(rows) { action in
+                        editable(action, map, divider: action != rows.last)
+                    }
+                }
+            }
+            if !map.isStandard {
+                Button("Restaurar padrão") {
+                    stored = ""
+                    warning = nil
+                    recording.action = nil
+                }
+                .buttonStyle(AeliraButtonStyle())
+            }
+            ForEach(Self.fixed, id: \.0) { title, rows in
                 SettingGroup(title) {
                     ForEach(rows.indices, id: \.self) { i in
-                        row(rows[i].0, rows[i].1, featured: title == "Global" && i == 0, divider: i < rows.count - 1)
+                        VStack(spacing: 0) {
+                            HStack(spacing: 10) {
+                                Text(rows[i].1).font(.callout)
+                                Spacer(minLength: 8)
+                                Keycap(rows[i].0)
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            if i < rows.count - 1 { Rectangle().fill(TLColor.line).frame(height: 1).padding(.leading, 12) }
+                        }
                     }
                 }
             }
         }
+        .onDisappear { recording.action = nil }
     }
 
-    private func row(_ keys: String, _ what: String, featured: Bool, divider: Bool) -> some View {
-        VStack(spacing: 0) {
+    private static func available(_ action: ShortcutAction) -> Bool {
+        #if os(macOS)
+        return true
+        #else
+        return action.onPhone
+        #endif
+    }
+
+    private func editable(_ action: ShortcutAction, _ map: ShortcutMap, divider: Bool) -> some View {
+        let featured = action == .toggleScheme
+        let listening = recording.action == action
+        return VStack(spacing: 0) {
             HStack(spacing: 10) {
-                Text(what).font(.callout.weight(featured ? .bold : .regular))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(action.title).font(.callout.weight(featured ? .bold : .regular))
+                    if let warning, warning.action == action {
+                        Text(warning.text).font(.caption).foregroundStyle(TLColor.warn)
+                    }
+                }
                 Spacer(minLength: 8)
                 if featured { Button("Testar", action: test).buttonStyle(AeliraButtonStyle(filled: true)) }
-                Keycap(keys)
+                if map.isCustom(action) {
+                    Button {
+                        var changed = map
+                        warning = changed.reset(action).map { (action, $0.message) }
+                        stored = changed.stored
+                    } label: {
+                        Image(systemName: "arrow.uturn.backward").foregroundStyle(TLColor.muted)
+                            .frame(width: 28, height: 28).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Restaurar padrão de \(action.title)")
+                }
+                Button {
+                    warning = nil
+                    recording.action = listening ? nil : action
+                } label: {
+                    Keycap(listening ? "Tecle…" : map.combo(action).display)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Atalho de \(action.title): \(map.combo(action).display). Tocar para trocar.")
+                if listening {
+                    KeyRecorder { combo in
+                        recording.action = nil
+                        guard let combo else { return }
+                        var changed = map
+                        warning = changed.set(combo, for: action).map { (action, $0.message) }
+                        stored = changed.stored
+                    }
+                }
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)

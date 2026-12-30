@@ -30,12 +30,19 @@ final class HotKey {
     private static var themeAction: (() -> Void)?
     private var themeReference: EventHotKeyRef?
 
-    /// ⌘⇧L: claro ↔ escuro de qualquer lugar. Chamar depois de `register`.
-    func registerThemeToggle(_ action: @escaping () -> Void) {
+    /// Claro ↔ escuro de qualquer lugar, na combinação escolhida (padrão ⌘⇧L). Chamar depois de `register`.
+    func registerThemeToggle(_ combo: KeyCombo, action: @escaping () -> Void) {
         HotKey.themeAction = action
-        guard themeReference == nil else { return }
+        if let themeReference { UnregisterEventHotKey(themeReference) }
+        themeReference = nil
+        guard let code = combo.keyCode else { return }
+        var modifiers = 0
+        if combo.command { modifiers |= cmdKey }
+        if combo.shift { modifiers |= shiftKey }
+        if combo.option { modifiers |= optionKey }
+        if combo.control { modifiers |= controlKey }
         let id = EventHotKeyID(signature: OSType(0x544C_4E45), id: 2)
-        RegisterEventHotKey(UInt32(kVK_ANSI_L), UInt32(cmdKey | shiftKey), id, GetApplicationEventTarget(), 0, &themeReference)
+        RegisterEventHotKey(UInt32(code), UInt32(modifiers), id, GetApplicationEventTarget(), 0, &themeReference)
     }
 
     func register(_ choice: HotKeyChoice, action: @escaping () -> Void) {
