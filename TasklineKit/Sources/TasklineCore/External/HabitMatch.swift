@@ -7,22 +7,62 @@ public enum HabitMatch {
                                   "onze": "11", "doze": "12"]
     private static let filler: Set<String> = ["o", "a", "do", "da", "de", "meu", "minha", "habito"]
 
-    static func key(_ text: String) -> String {
+    /// Palavras comparáveis: "Omega3", "ômega-3" e "ômega três" viram ["omega", "3"].
+    static func words(_ text: String) -> [String] {
         let folded = text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "pt_BR"))
-        let words = folded.lowercased().split { !$0.isLetter && !$0.isNumber }.map { numbers[String($0)] ?? String($0) }
-        let useful = words.filter { !filler.contains($0) }
-        return (useful.isEmpty ? words : useful).joined()
+        let all = pieces(folded.lowercased()).map { numbers[$0] ?? $0 }
+        let useful = all.filter { !filler.contains($0) }
+        return useful.isEmpty ? all : useful
     }
 
-    /// Nome igual vence; sem isso, vale um conter o outro (mínimo de 3 letras).
+    /// Separa por espaço e pontuação, e também letra de número.
+    private static func pieces(_ text: String) -> [String] {
+        var result: [String] = [], current = "", digits = false
+        for character in text {
+            let word = character.isLetter || character.isNumber
+            if !current.isEmpty, !word || character.isNumber != digits {
+                result.append(current)
+                current = ""
+            }
+            if word {
+                current.append(character)
+                digits = character.isNumber
+            }
+        }
+        if !current.isEmpty { result.append(current) }
+        return result
+    }
+
+    /// Outras formas de falar o nome, entregues à Siri como sinônimos.
+    public static func spokenNames(_ name: String) -> [String] {
+        let spaced = pieces(name)
+        let spelled = spaced.map { piece in spokenNumbers[piece] ?? piece }
+        var result: [String] = []
+        for option in [spaced.joined(separator: " "), spelled.joined(separator: " "), spaced.joined()]
+        where !option.isEmpty && option != name && !result.contains(option) {
+            result.append(option)
+        }
+        return result
+    }
+
+    private static let spokenNumbers = ["1": "um", "2": "dois", "3": "três", "4": "quatro", "5": "cinco", "6": "seis",
+                                        "7": "sete", "8": "oito", "9": "nove", "10": "dez", "11": "onze", "12": "doze"]
+
+    /// Trecho contado em palavras inteiras: "ler" não casa dentro de "alergia".
+    private static func has(_ part: [String], in whole: [String]) -> Bool {
+        guard !part.isEmpty, part.count <= whole.count else { return false }
+        return (0...(whole.count - part.count)).contains { Array(whole[$0..<($0 + part.count)]) == part }
+    }
+
+    /// Nome igual vence; sem isso, vale um conter o outro em palavras inteiras.
     public static func find(_ spoken: String, in habits: [Habit]) -> [Habit] {
-        let wanted = key(spoken)
+        let wanted = words(spoken)
         guard !wanted.isEmpty else { return [] }
-        let exact = habits.filter { key($0.name) == wanted }
+        let exact = habits.filter { words($0.name).joined() == wanted.joined() }
         if !exact.isEmpty { return exact }
         return habits.filter {
-            let name = key($0.name)
-            return (wanted.count >= 3 && name.contains(wanted)) || (name.count >= 3 && wanted.contains(name))
+            let name = words($0.name)
+            return has(wanted, in: name) || has(name, in: wanted)
         }
     }
 }
