@@ -283,7 +283,30 @@ public struct NoteView<Host: StudioHost>: View {
                 Text("Escreva aqui. Digite / para títulos, listas, tabelas e mais.")
                     .font(.callout).foregroundStyle(TLColor.faint)
             }
-            MarkdownBody(studio: studio, host: host, doc: doc, previewsOnly: true)
+            linkedTasks(doc)
+        }
+    }
+
+    /// Itens que viraram tarefa e tarefas ligadas por `[[…]]`.
+    @ViewBuilder private func linkedTasks(_ doc: StudioDoc) -> some View {
+        let others = studio.linkedTasks(doc, host: host)
+        if !others.isEmpty || !Markdown.taskLinks(doc.body).isEmpty {
+            Label("Tarefas ligadas", systemImage: "link")
+                .font(.caption.weight(.bold)).foregroundStyle(TLColor.muted).padding(.top, 6)
+        }
+        MarkdownBody(studio: studio, host: host, doc: doc, previewsOnly: true)
+        ForEach(others) { task in
+            Button { host.showTask(task.id) } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: task.status == .done ? "checkmark.circle.fill" : "circle")
+                        .foregroundStyle(task.status == .done ? TLColor.ok : TLColor.muted)
+                    Text(task.title).strikethrough(task.status == .done).multilineTextAlignment(.leading)
+                    Spacer(minLength: 4)
+                    Chip(task.status == .done ? "Feito" : "Tarefa", symbol: "link")
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
         }
     }
 
@@ -305,7 +328,7 @@ public struct NoteView<Host: StudioHost>: View {
         LiveEditorActions(
             link: { name in
                 flush()
-                if let target = studio.doc(titled: name) { studio.open(target.id) }
+                studio.follow(name, host: host)
             },
             box: { line in toggle(first + line) },
             cursor: { line in
@@ -532,9 +555,7 @@ public struct MarkdownBody<Host: StudioHost>: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
             .environment(\.openURL, OpenURLAction { url in
-                if url.scheme == "aelira", let name = url.host(percentEncoded: false), let target = studio.doc(titled: name) {
-                    studio.open(target.id)
-                }
+                if url.scheme == "aelira", let name = url.host(percentEncoded: false) { studio.follow(name, host: host) }
                 return .handled
             })
             .contextMenu {

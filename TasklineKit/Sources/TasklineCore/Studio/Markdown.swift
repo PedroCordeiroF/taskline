@@ -167,8 +167,13 @@ public enum Markdown {
 
     /// Títulos citados com `[[...]]` (tarefas promovidas ficam de fora).
     public static func links(_ body: String) -> [String] {
-        body.components(separatedBy: "\n").flatMap { segments($0).compactMap(\.link) }
-            .filter { !$0.hasPrefix("task:") }
+        var fenced = false
+        return body.components(separatedBy: "\n").flatMap { line -> [String] in
+            // exemplo dentro de bloco de código não é link
+            if line.trimmingCharacters(in: .whitespaces).hasPrefix("```") { fenced.toggle() }
+            return fenced ? [] : segments(line).compactMap(\.link)
+        }
+        .filter { !$0.hasPrefix("task:") }
     }
 
     public static func taskLinks(_ body: String) -> [(line: Int, slug: String, done: Bool, title: String)] {

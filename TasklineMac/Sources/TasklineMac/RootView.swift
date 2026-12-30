@@ -310,8 +310,12 @@ struct Sidebar: View {
                 ScrollView {
                     FolderTree(studio: studio, host: model).padding(.top, 10).padding(.bottom, 24)
                 }
+                // sem barra nem trilho, mesmo com "Mostrar barras de rolagem: Sempre"
+                .scrollIndicators(.never)
                 .mask {
                     VStack(spacing: 0) {
+                        // só o respiro do topo quando parada; rolando, os itens somem aos poucos
+                        LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 10)
                         Color.black
                         LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 24)
                     }

@@ -56,6 +56,8 @@ public final class StudioModel: ObservableObject {
     @Published public var agendaTab: AgendaTab = .today
     @Published public private(set) var docs: [StudioDoc] = []
     @Published public private(set) var proposals: [Proposal] = []
+    /// O que cada arquivo de tarefa cita com `[[…]]`.
+    @Published public private(set) var taskRefs: [UUID: [String]] = [:]
     /// Documento aberto no Estúdio.
     @Published public var openDoc: String? {
         didSet { if let openDoc { tabs.open(openDoc, after: oldValue) } }
@@ -177,6 +179,7 @@ public final class StudioModel: ObservableObject {
         folders = vault.directories()
         projectFolders = vault.projects()
         proposals = vault.proposals()
+        taskRefs = vault.taskReferences()
         onFilesChanged?()
     }
 
@@ -192,6 +195,8 @@ public final class StudioModel: ObservableObject {
     /// Tarefas citadas em notas aparecem iguais nas notas.
     public func sync(_ snapshot: Snapshot, demo: Bool) {
         guard vault.root == Self.root(demo: demo) else { return }
+        let refs = vault.taskReferences()
+        if refs != taskRefs { taskRefs = refs }
         mirror(snapshot.tasks)
     }
 
@@ -384,6 +389,36 @@ public final class StudioModel: ObservableObject {
             reload()
         }
         open(path)
+    }
+
+    /// `[[…]]` tocado: abre a nota ou, se não houver, a tarefa com esse título.
+    public func follow<H: StudioHost>(_ name: String, host: H) {
+        if name.hasPrefix("task:") {
+            if let task = task(slug: String(name.dropFirst(5)), host: host) { host.showTask(task.id) }
+        } else if let target = Wikilink.resolve(name, in: Wikilink.index(docs)).flatMap(doc) {
+            open(target.id)
+        } else {
+            let key = Wikilink.key(name)
+            let found = host.snapshot.tasks.filter { $0.deletedAt == nil && $0.archivedAt == nil && StudioDoc.slug($0.title) == key }
+            if let task = found.first(where: \.isOpen) ?? found.first {
+                host.showTask(task.id)
+            } else if let template = doc(titled: name) {
+                open(template.id)
+            }
+        }
+    }
+
+    /// Tarefas ligadas à nota por `[[…]]`, de um lado ou de outro. As promovidas do checklist ficam de fora.
+    public func linkedTasks<H: StudioHost>(_ doc: StudioDoc, host: H) -> [TaskItem] {
+        let promoted = Set(Markdown.taskLinks(doc.body).map(\.slug))
+        // o que a nota cita e não é outra nota
+        let index = Wikilink.index(docs)
+        let named = Set(Markdown.links(doc.body).filter { Wikilink.resolve($0, in: index) == nil }.compactMap(Wikilink.key))
+        return host.snapshot.liveTasks.filter { task in
+            guard task.archivedAt == nil, task.externalRef.map(promoted.contains) != true else { return false }
+            return named.contains(StudioDoc.slug(task.title))
+                || Wikilink.notes(of: task, refs: taskRefs[task.id] ?? [], docs: docs).contains { $0.id == doc.id }
+        }
     }
 
     // MARK: tarefas promovidas

@@ -26,6 +26,19 @@ public struct Vault: Sendable {
 
     public func read(_ path: String) -> StudioDoc? { source(path).map { StudioDoc(path: path, source: $0) } }
 
+    /// O que cada arquivo de tarefa cita com `[[…]]`: no cabeçalho (`links:`), na descrição ou no checklist.
+    public func taskReferences() -> [UUID: [String]] {
+        let base = root.appendingPathComponent("tasks")
+        var out: [UUID: [String]] = [:]
+        for name in (try? fm.contentsOfDirectory(atPath: base.path)) ?? [] where name.hasSuffix(".md") {
+            guard let source = source("tasks/" + name), source.contains("[["),
+                  let id = Frontmatter.parse(source).0.text("id").flatMap(UUID.init(uuidString:)) else { continue }
+            let names = Wikilink.targets(source)
+            if !names.isEmpty { out[id] = names }
+        }
+        return out
+    }
+
     /// Notas do Estúdio. O `_project.md` fica de fora: ele é a ficha do projeto, lida por `projects()`.
     public func docs() -> [StudioDoc] {
         let names = Dictionary(projects().map { (String($0.folder.dropFirst("projects/".count)), $0.project.name) },

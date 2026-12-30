@@ -12,9 +12,19 @@ struct DetailView: View {
                        checklist: model.snapshot.checklist(of: taskID),
                        links: model.snapshot.links(of: taskID),
                        today: model.today,
+                       notes: notes,
                        actions: actions) {
             EmptyView()
         }
+    }
+
+    private var notes: TaskNoteLinks {
+        let model = model
+        return TaskNoteLinks(docs: model.studio.docs, refs: model.studio.taskRefs[taskID] ?? [],
+            open: {
+                model.studio.open($0)
+                model.inspected = nil
+            })
     }
 
     private var actions: TaskDetailActions {

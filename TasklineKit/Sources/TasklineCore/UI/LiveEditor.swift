@@ -113,9 +113,19 @@ private enum LiveStyle {
                     // a referência à tarefa não precisa aparecer na leitura
                     hide(NSRange(location: range.location, length: range.length))
                     // e o espaço depois do "]]", que recuava a linha
-                    let after = NSMaxRange(range) + 2
+                    var after = NSMaxRange(range) + 2
                     if after < storage.length, (storage.string as NSString).substring(with: NSRange(location: after, length: 1)) == " " {
                         hide(NSRange(location: after, length: 1))
+                        after += 1
+                    }
+                    // o título fica sublinhado, para o item ligado não parecer um item comum
+                    let line = ns.lineRange(for: range)
+                    var end = NSMaxRange(line)
+                    if end > line.location, ns.substring(with: NSRange(location: end - 1, length: 1)) == "\n" { end -= 1 }
+                    if end > after {
+                        storage.addAttributes([.underlineStyle: NSUnderlineStyle.single.rawValue | NSUnderlineStyle.patternDot.rawValue,
+                                               .underlineColor: PlatformColor(TLColor.accentText)],
+                                              range: NSRange(location: after, length: end - after))
                     }
                 } else {
                     storage.addAttributes([.foregroundColor: PlatformColor(TLColor.accentText), .aeliraLink: name], range: range)
