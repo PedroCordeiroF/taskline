@@ -261,17 +261,16 @@ public struct NoteView<Host: StudioHost>: View {
                 }
                 .fixedSize()
             }
-            ScrollView(.horizontal, showsIndicators: false) {
-                Button { studio.showProperties.toggle() } label: { chips(doc) }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(studio.showProperties ? "Fechar propriedades" : "Abrir propriedades")
-            }
+            Button { studio.showProperties.toggle() } label: { chips(doc) }
+                .buttonStyle(.plain)
+                .accessibilityLabel(studio.showProperties ? "Fechar propriedades" : "Abrir propriedades")
             if studio.showProperties { PropertiesEditor(studio: studio, doc: doc, flush: flush).id(doc.id) }
         }
     }
 
     private func chips(_ doc: StudioDoc) -> some View {
-        HStack(spacing: 6) {
+        // quebra de linha: nenhuma pílula fica cortada na borda
+        TLChipFlow(spacing: 6) {
             Chip(doc.kind.title, symbol: doc.kind.symbol)
             if doc.isPrivate { Chip("Privado", symbol: "lock") }
             if let scope = doc.scope.first { Chip(scope) }
