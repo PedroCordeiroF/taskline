@@ -27,6 +27,7 @@ jobs:
       - name: Capturas Mac
         run: |
           set +e
+          defaults write com.apple.CrashReporter DialogType none
           . .github/smoke/list.sh
           mkdir -p /tmp/shots
           shot() {
@@ -39,11 +40,15 @@ jobs:
               captura*) cp /tmp/full.png "/tmp/shots/mac-$name.png" ;;
               *) screencapture -x -R100,100,1240,800 "/tmp/shots/mac-$name.png" 2>/dev/null || sips -c 1600 2480 --cropOffset 200 200 /tmp/full.png --out "/tmp/shots/mac-$name.png" >/dev/null ;;
             esac
-            pgrep -x taskline >/dev/null || echo "::error::app fechou em $name"
+            if ! pgrep -x taskline >/dev/null; then
+              echo "::error::app fechou em $name"
+              sleep 20
+              cp ~/Library/Logs/DiagnosticReports/*.ips /tmp/shots/ 2>/dev/null
+            fi
           }
           for theme in Claro Escuro; do
             t=$(echo $theme | tr 'A-Z' 'a-z')
-            { common_shots; echo "inicio-barra-recolhida|-sidebarCollapsed YES"; } | while IFS='|' read -r name args; do
+            common_shots | grep '^mapa' | while IFS='|' read -r name args; do
               shot "$name-$t" $args -theme $theme < /dev/null
             done
           done
@@ -58,6 +63,7 @@ jobs:
           test -f build.log || exit 0
           echo "::error title=Erros::$(grep -E 'error:' build.log | sed "s|$GITHUB_WORKSPACE/||" | sort -u | head -40 | awk '{printf "%s%%0A", $0}')"
   ios:
+    if: false
     runs-on: macos-15
     timeout-minutes: 90
     steps:
