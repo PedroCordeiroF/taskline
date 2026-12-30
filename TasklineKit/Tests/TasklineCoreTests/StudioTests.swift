@@ -117,6 +117,19 @@ final class StudioTests: XCTestCase {
         XCTAssertEqual(Wikilink.targets("- [ ] [[task:x]] a [[b]] [[ c [[d]]"), ["b", "d"])
     }
 
+    func testPromotedTaskShowsItsNote() {
+        let docs = [
+            StudioDoc(path: "projects/k/origem.md", source: "# Origem\n\n- [ ] [[task:conta]] Confirmar conta\n"),
+            StudioDoc(path: "templates/modelo.md", source: "# Modelo\n\n- [ ] [[task:conta]] Confirmar conta\n"),
+        ]
+        var task = TaskItem(title: "Confirmar conta")
+        XCTAssertTrue(Wikilink.notes(of: task, refs: [], docs: docs).isEmpty)
+        task.externalRef = "conta"
+        XCTAssertEqual(Wikilink.notes(of: task, refs: [], docs: docs).map(\.id), ["projects/k/origem.md"])
+        task.description = "[[Origem]]"
+        XCTAssertEqual(Wikilink.notes(of: task, refs: [], docs: docs).map(\.id), ["projects/k/origem.md"])
+    }
+
     func testTemplatesAndRepeatedTitles() {
         let docs = [
             StudioDoc(path: "projects/a/resumo.md", source: "# Resumo\n"),

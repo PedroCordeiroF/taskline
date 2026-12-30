@@ -49,12 +49,19 @@ public enum Wikilink {
         return out
     }
 
-    /// As notas que a tarefa cita: na descrição ou em qualquer parte do arquivo dela (`refs`).
+    /// As notas da tarefa: as que ela cita na descrição ou no arquivo dela (`refs`)
+    /// e a nota de onde ela saiu (`[[task:…]]` no checklist).
     public static func notes(of task: TaskItem, refs: [String], docs: [StudioDoc]) -> [StudioDoc] {
         let index = index(docs)
         var ids: [String] = []
         for name in targets(task.description) + refs {
             if let id = resolve(name, in: index), !ids.contains(id) { ids.append(id) }
+        }
+        if let ref = task.externalRef {
+            for doc in docs where doc.folder != .templates && !ids.contains(doc.id)
+                && Markdown.taskLinks(doc.body).contains(where: { $0.slug == ref }) {
+                ids.append(doc.id)
+            }
         }
         return ids.compactMap { id in docs.first { $0.id == id } }
     }
