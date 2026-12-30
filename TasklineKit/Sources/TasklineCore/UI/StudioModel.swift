@@ -259,7 +259,7 @@ public final class StudioModel: ObservableObject {
         UserDefaults.standard.set(colors.values, forKey: isDemoVault ? "kuroe.colors.demo" : "kuroe.colors")
     }
 
-    public func toggleFavorite(_ id: String) {
+    public func toggleStar(_ id: String) {
         guard var changed = doc(id) else { return }
         changed.meta["favorite"] = changed.isFavorite ? nil : .text("true")
         save(changed)

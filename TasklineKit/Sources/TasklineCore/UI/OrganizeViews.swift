@@ -51,7 +51,7 @@ struct FavoriteStrip: View {
                 .contentShape(shape)
             }
             .buttonStyle(.plain)
-            Button { studio.toggleFavorite(doc.id) } label: {
+            Button { studio.toggleStar(doc.id) } label: {
                 Image(systemName: "star.fill").foregroundStyle(TLColor.accentText)
                     .frame(width: 36, height: 36).contentShape(Rectangle())
             }
@@ -94,7 +94,7 @@ struct DocRow: View {
             }
             .buttonStyle(.plain)
             #if os(macOS)
-            Button { studio.toggleFavorite(doc.id) } label: {
+            Button { studio.toggleStar(doc.id) } label: {
                 Image(systemName: doc.isFavorite ? "star.fill" : "star")
                     .foregroundStyle(doc.isFavorite ? TLColor.accentText : TLColor.faint)
                     .frame(width: 28, height: 28).contentShape(Rectangle())
@@ -111,7 +111,7 @@ struct DocRow: View {
         .onHover { hovering = $0 }
         .contextMenu {
             Button(doc.isFavorite ? "Tirar das favoritas" : "Favoritar",
-                   systemImage: doc.isFavorite ? "star.slash" : "star") { studio.toggleFavorite(doc.id) }
+                   systemImage: doc.isFavorite ? "star.slash" : "star") { studio.toggleStar(doc.id) }
         }
     }
 }
