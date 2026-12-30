@@ -125,6 +125,9 @@ final class AppModel: ObservableObject, StudioHost {
             if false { await setUpCalendar() }
             refresh()
             try? await Task.sleep(nanoseconds: 3_000_000_000)
+            if let ref = UserDefaults.standard.string(forKey: "smokeTask") {
+                inspected = snapshot.tasks.first { $0.externalRef == ref }?.id
+            }
             if UserDefaults.standard.bool(forKey: "smokeThemes") { studio.openThemeHud("", host: self) }
             if UserDefaults.standard.bool(forKey: "smokeCapture") { startNewTask() }
         }

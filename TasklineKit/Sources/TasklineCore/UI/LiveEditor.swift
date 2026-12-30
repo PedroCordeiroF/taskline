@@ -184,6 +184,8 @@ private func textWidth(_ container: NSTextContainer) -> CGFloat {
 }
 
 /// Desenha as caixas de checklist por cima do texto, sem mexer no Markdown.
+@MainActor private enum SmokeSlash { static var done = false }
+
 private final class LiveLayoutManager: NSLayoutManager {
     override func drawGlyphs(forGlyphRange glyphsToShow: NSRange, at origin: CGPoint) {
         super.drawGlyphs(forGlyphRange: glyphsToShow, at: origin)
@@ -645,6 +647,14 @@ extension LiveEditor: NSViewRepresentable {
             view.map { coordinator.vimKey(event, in: $0) } ?? false
         }
         context.coordinator.restyle(view)
+        if UserDefaults.standard.bool(forKey: "smokeSlash"), !SmokeSlash.done {
+            SmokeSlash.done = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak view] in
+                guard let view else { return }
+                view.window?.makeFirstResponder(view)
+                view.insertText("\n/", replacementRange: NSRange(location: (view.string as NSString).length, length: 0))
+            }
+        }
         slash.apply = { [weak view, coordinator = context.coordinator] command in
             if let view { coordinator.run(command, in: view) }
         }
@@ -837,6 +847,15 @@ extension LiveEditor: UIViewRepresentable {
         tap.delegate = context.coordinator
         view.addGestureRecognizer(tap)
         context.coordinator.restyle(view)
+        if UserDefaults.standard.bool(forKey: "smokeSlash"), !SmokeSlash.done {
+            SmokeSlash.done = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak view] in
+                guard let view else { return }
+                view.becomeFirstResponder()
+                view.selectedRange = NSRange(location: (view.text as NSString).length, length: 0)
+                view.insertText("\n/")
+            }
+        }
         slash.apply = { [weak view, coordinator = context.coordinator] command in
             if let view { coordinator.run(command, in: view) }
         }

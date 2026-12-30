@@ -154,18 +154,7 @@ public final class StudioModel: ObservableObject {
                 open(note)
             }
         }
-        // só nas capturas: várias abas e uma imagem colada de exemplo
-        if d.bool(forKey: "smokeTabs") {
-            open("projects/kuroe/diagrama-de-release.md")
-            open("projects/kuroe/atualizacao-mac-e-iphone.md")
-        }
-        if d.bool(forKey: "smokeImage"), let data = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAeAAAADICAIAAAC/PqUtAAAElUlEQVR4nO3ay00rQRCG0eGKEBwDpAOREo9jgCDuwpLFwzbGnsdf1eesYaZ686lo5uHp5X0CIM+/rQcA4DSBBggl0AChBBoglEADhBJogFACDRBKoAFCCTRAKIEGCCXQAKEEGiCUQAOEEmiAUAINEEqgAUIJNEAogQYIJdAAoQQaIJRAA4QSaIBQAg0QSqABQgk0QCiBBggl0AChBBoglEADhHpc7tH7t91yDwfI8fz6scRjbdAAoQQaIJRAA4QSaIBQAg0QasGvOH5a6B+dAGta7RM1GzRAKIEGCCXQAKEEGiCUQAOEEmiAUAINEEqgAUIJNEAogQYIJdAAoQQaIJRAA4QSaIBQAg0QSqABQgk0QCiBBggl0AChBBoglEADhBJogFACDRDqcesBcu3fdtf82PPrx9KTAGMS6C+ujPK5XxFrYEYCPU03dfnyc5QauN/QgZ6ryxeerNTAzQYN9HJpPvkimQZuMFygV0vzz5fKNPAnY31mt0mdQ94OlDPKBh0SR6s0cL0hNuiQOh+lzQNk6h/ozBpmTgVE6XzFER5B1x3AZW036PA6H1WZE1hfz0DXql6taYHVNAx0xd5VnBlYWsNAA/TQLdB1V9G6kwMLaRXo6o2rPj8wrz6B7lG3HqcAZtEn0ADNNAl0p8Wz01mAe3QIdL+i9TsRcIMOgQZoqXyguy6bXc8FXK98oAG6qh3o3mtm79MBv6odaIDGBBogVOFAj3ADMMIZgXMKBxqgN4EGCFU10OP87T/OSYFvqgYaoD2BBggl0AChSgZ6tGvZ0c4LHJQMNMAIBBoglEADhBJogFACDRBKoAFCCTRAKIEGCCXQAKEEGiCUQAOEEmiAUCUD/fz6sfUIqxrtvMBByUADjECgAUIJNECoqoEe51p2nJMC31QNNEB7Ag0QqnCgR/jbf4QzAucUDjRAbwINEKp2oHvfAPQ+HfCr2oEGaKx8oLuumV3PBVyvfKABuuoQ6H7LZr8TATfoEOipV9E6nQW4R5NAA/TTJ9A9Fs8epwBm0SfQU/26VZ8fmFerQE+VG1d3cmAh3QIN0EbDQFdcRSvODCytYaCnar2rNS2wmp6BnupUr8qcwPoetx5gQYf27d92Ww9ymjQDl7XdoI8yO5g5FRClf6CnvBqmzQNk6nzF8VnIdYc0A9cbYoM+2raP6gz8ySgb9NEmq7Q0AzcYLtAHq2VamoGbDRrog2M9Zy+1LgP3GzrQR3OVWpeBGQn0F58Le2WsRRlYiECfpbzAtsb6zA6gEIEGCCXQAKEEGiCUQAOEEmiAUAINEEqgAUIJNEAogQYIJdAAoQQaIJRAA4QSaIBQAg0QSqABQgk0QCiBBggl0AChBBoglEADhBJogFACDRDqcc2X7d92a74OoDQbNEAogQYIJdAAoQQaIJRAA4R6eHp533oGAE6wQQOEEmiAUAINEEqgAUIJNEAogQYIJdAAoQQaIJRAA4QSaIBQAg0QSqABQgk0QCiBBggl0AChBBoglEADhBJogFACDRBKoAFCCTRAKIEGCCXQAKEEGiCUQAOEEmiAUAINEEqgAUL9BwKcr3c9DFRRAAAAAElFTkSuQmCC"),
-           var note = self.doc("projects/kuroe/diagrama-de-release.md"),
-           let link = try? vault.addImage(data, ext: "png", for: note.id) {
-            note.body = "![](\(link))\n\n" + note.body
-            save(note)
-            open(note.id)
-        }
+        if d.bool(forKey: "smokeVimInsert") { VimState.shared.engine.toggleMode() }
         if d.bool(forKey: "smokeProps") { showProperties = true }
         if let v = d.string(forKey: "smokeGraph").flatMap(GraphMode.init(rawValue:)) { graphMode = v }
         if let v = d.string(forKey: "smokeSelect") { graphSelection = v }
