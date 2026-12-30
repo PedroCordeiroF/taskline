@@ -27,6 +27,11 @@ public struct NoteView<Host: StudioHost>: View {
     /// Padrão de todas as notas; cada nota pode ter o seu em `width:`.
     @AppStorage("note.fullWidth") private var fullByDefault = false
     @AppStorage(VimState.key) private var vim = false
+    #if os(iOS)
+    private let vimEdge = VerticalEdge.top
+    #else
+    private let vimEdge = VerticalEdge.bottom
+    #endif
     @State private var sending = false
     @State private var history = false
     @FocusState private var titleFocused: Bool
@@ -92,7 +97,8 @@ public struct NoteView<Host: StudioHost>: View {
             }
             #endif
         }
-        .safeAreaInset(edge: .bottom, alignment: .trailing, spacing: 0) { if vim { VimIndicator() } }
+        // no iPhone a barra flutuante cobre o rodapé: o indicador fica no alto
+        .safeAreaInset(edge: vimEdge, alignment: .trailing, spacing: 0) { if vim { VimIndicator() } }
         #if os(iOS)
         .toolbar {
             if studio.tabs.ids.count > 1 {
