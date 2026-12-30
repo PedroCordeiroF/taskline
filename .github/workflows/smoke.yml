@@ -108,7 +108,7 @@ jobs:
             name=$1; shift
             xcrun simctl terminate booted app.taskline.ios >/dev/null 2>&1 || true
             xcrun simctl launch booted app.taskline.ios -prefersDemo YES -aelira.onboarded YES "$@" >/dev/null
-            sleep 12
+            sleep 30
             xcrun simctl io booted screenshot "/tmp/shots/iphone-$name.png"
             xcrun simctl spawn booted launchctl list | grep -q taskline || echo "::error::app fechou em $name"
           }
