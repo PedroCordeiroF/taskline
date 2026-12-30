@@ -47,3 +47,4 @@ Atualizado automaticamente por `.github/workflows/ci-metrics.yml` a cada execuç
 | 2026-12-30T19:24:39Z | [Release](https://github.com/PedroCordeiroF/taskline/actions/runs/52820341538) | `v0.6.0` `b6335e6` | failure | `macos-15` | 1s | 15m00s | **15m02s** | — |
 | 2026-12-30T19:24:43Z | [iOS](https://github.com/PedroCordeiroF/taskline/actions/runs/52820355363) | `main` `bb9096d` | failure | `macos-15` | 0s | 15m01s | **15m01s** | — |
 | 2026-12-30T19:26:26Z | [Banco e scripts](https://github.com/PedroCordeiroF/taskline/actions/runs/52823200534) | `v0.6.0` `6b6552f` | success | `ubuntu-latest` | 7s | 10s | **18s** | test:Run npm ci && npm test (3s); test:Set up job (1s); test:Run actions/setup-node@v4 (1s) |
+| 2026-12-30T19:28:43Z | [iOS](https://github.com/PedroCordeiroF/taskline/actions/runs/52823195525) | `main` `6b6552f` | success | `macos-15` | 3s | 2m34s | **2m37s** | build:Compilar para o simulador (2m15s); build:Versões (5s); build:Empacotar (3s) |
