@@ -19,7 +19,7 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin" "$app/Contents/MacOS/taskline"
 
 # Ícone Selo · Capuz. O nome do arquivo mudou de propósito: avisos usavam o ícone antigo guardado pelo macOS.
-iconutil -c icns assets/icon/AppIcon.iconset -o "$app/Contents/Resources/KuroeIcon.icns"
+iconutil -c icns assets/icon/AppIcon.iconset -o "$app/Contents/Resources/KuroeIcon2.icns"
 # Fontes abertas embutidas (com as licenças).
 cp -R assets/fonts "$app/Contents/Resources/fonts"
 
@@ -28,7 +28,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
   <key>CFBundleExecutable</key><string>taskline</string>
-  <key>CFBundleIconFile</key><string>KuroeIcon</string>
+  <key>CFBundleIconFile</key><string>KuroeIcon2</string>
   <key>CFBundleURLTypes</key>
   <array><dict>
     <key>CFBundleURLName</key><string>app.taskline.mac</string>
