@@ -12,8 +12,8 @@ permissions:
 jobs:
   release:
     # Se a fila do Apple Silicon estiver cheia, troque por macos-15-intel (o app continua sendo arm64).
-    runs-on: macos-15
-    timeout-minutes: 25
+    runs-on: macos-15-intel
+    timeout-minutes: 40
     permissions:
       contents: write
     steps:
