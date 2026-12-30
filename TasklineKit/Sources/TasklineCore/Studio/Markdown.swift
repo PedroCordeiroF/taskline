@@ -94,10 +94,9 @@ public enum Markdown {
                     rows.append(lines[i].trimmingCharacters(in: .whitespaces))
                     i += 1
                 }
-                let cells = rows.map { row in
-                    row.trimmingCharacters(in: CharacterSet(charactersIn: "|")).components(separatedBy: "|")
-                        .map { $0.trimmingCharacters(in: .whitespaces) }
-                }.filter { row in !row.allSatisfy { !$0.isEmpty && $0.allSatisfy { "-:".contains($0) } } }
+                let cells = rows.enumerated()
+                    .filter { !($0.offset == 1 && NoteParts.isDivider($0.element)) }
+                    .map { MarkdownTable.split($0.element).map(MarkdownTable.shown) }
                 out.append(Block(id: start, kind: .table(cells), text: ""))
             } else if t == "/tabela" || t == "/board" {
                 out.append(Block(id: start, kind: .tasks(board: t == "/board"), text: ""))

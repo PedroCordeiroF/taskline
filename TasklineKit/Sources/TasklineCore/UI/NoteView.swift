@@ -246,6 +246,7 @@ public struct NoteView<Host: StudioHost>: View {
                          setWidth(nil)
                      },
                      KItem("Colar imagem") { pasteImage() },
+                     KItem("Colar CSV/TSV como tabela") { pasteTable() },
                      KItem("Inserir tabela de tarefas") { insert("/tabela") },
                      KItem("Inserir board de tarefas") { insert("/board") },
                      KItem("Versões anteriores") { flush(); history = true }
@@ -489,19 +490,32 @@ public struct NoteView<Host: StudioHost>: View {
         if let link = save(image: data) { insert("![](\(link))") }
     }
 
-    /// Tabela desenhada no lugar; o texto só aparece enquanto a pessoa edita.
+    /// Tabela editada no lugar; o Markdown só aparece se a pessoa pedir.
     @ViewBuilder private func tableBlock(_ doc: StudioDoc, index: Int, part: NoteParts.Part) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            if editingTable == part.line {
+        if editingTable == part.line {
+            VStack(alignment: .leading, spacing: 4) {
                 NoteEditor(text: partText(index), minHeight: 80, actions: editorActions(line: part.line))
-            } else if case .table(let rows)? = Markdown.blocks(part.text).first?.kind {
-                NoteTable(rows: rows)
+                Button("Voltar à tabela") { editingTable = nil }
+                    .buttonStyle(.plain).font(.caption).foregroundStyle(TLColor.accentText)
             }
-            Button(editingTable == part.line ? "Pronto" : "Editar tabela") {
-                editingTable = editingTable == part.line ? nil : part.line
-            }
-            .buttonStyle(.plain).font(.caption).foregroundStyle(TLColor.accentText)
+        } else {
+            TableEditor(source: partText(index), key: tableKey(doc, part)) { editingTable = part.line }
+                .id(part.line)
         }
+    }
+
+    /// Preferência de largura: nota + cabeçalho, para não se perder quando o texto acima cresce.
+    private func tableKey(_ doc: StudioDoc, _ part: NoteParts.Part) -> String {
+        let header = part.text.components(separatedBy: "\n").first ?? ""
+        return "kuroe.table.\(host.isDemo ? "demo." : "")\(doc.id)#\(header)"
+    }
+
+    private func pasteTable() {
+        guard let text = TableCellField.clipboard, let rows = MarkdownTable.delimited(text, lenient: true) else {
+            studio.message = "Copie uma planilha ou um CSV antes."
+            return
+        }
+        insert(MarkdownTable(cells: rows).markdown)
     }
 
     /// Imagem, desenho ou diagrama no lugar em que está escrito.
