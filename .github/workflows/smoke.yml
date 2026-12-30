@@ -120,7 +120,7 @@ jobs:
             rm -f /tmp/kuroe-ready
             open -n "$PWD/dist/Kuroe.app" --args -prefersDemo YES -aelira.onboarded YES -smokeMode YES -smokeReady /tmp/kuroe-ready -smokeWindow YES -sidebarCollapsed NO "$@"
             wait_ready /tmp/kuroe-ready 15
-            sleep 0.3
+            sleep 1.5  # o sinal chega antes de o texto terminar de desenhar
             screencapture -x /tmp/full.png
             case $name in
               captura*) cp /tmp/full.png "/tmp/shots/mac-$name.png" ;;
@@ -224,7 +224,7 @@ jobs:
             mkdir -p "$DATA_DIR/tmp"
             xcrun simctl launch booted app.taskline.ios -prefersDemo YES -aelira.onboarded YES -smokeMode YES -smokeReady kuroe-ready "$@" >/dev/null
             wait_ready "${WAIT_SEC:-15}"
-            sleep 0.3
+            sleep 1.5  # o sinal chega antes de o texto terminar de desenhar
             xcrun simctl io booted screenshot "/tmp/shots/iphone-$name.png"
             xcrun simctl spawn booted launchctl list | grep -q taskline || echo "::error::app fechou em $name"
           }
