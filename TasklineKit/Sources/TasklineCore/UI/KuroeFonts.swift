@@ -66,11 +66,21 @@ public enum KuroeFonts {
     static func font(_ id: String, size: CGFloat, weight: KuroeFont.Weight = .regular) -> KuroeFont {
         let system = KuroeFont.systemFont(ofSize: size, weight: weight)
         guard id != "system", let choice = choices.first(where: { $0.id == id }) else { return system }
-        // a OpenDyslexic é bem mais larga que as outras no mesmo tamanho
-        let scaled = id == "opendyslexic" ? size * 0.9 : size
-        var name = choice.postScript
-        if weight == .bold { name = name.replacingOccurrences(of: "-Regular", with: "-Bold") }
-        return KuroeFont(name: name, size: scaled) ?? system
+        let scaled = size * CGFloat(FontCatalog.scale(id))
+        guard let regular = KuroeFont(name: choice.postScript, size: scaled) else { return system }
+        guard weight == .bold else { return regular }
+        let name = choice.postScript.replacingOccurrences(of: "-Regular", with: "-Bold")
+        if name != choice.postScript, let bold = KuroeFont(name: name, size: scaled) { return bold }
+        return bold(regular) ?? regular
+    }
+
+    /// Fonte fora do padrão `-Regular`/`-Bold`: pede o negrito da mesma família, se houver.
+    private static func bold(_ font: KuroeFont) -> KuroeFont? {
+        #if os(macOS)
+        return NSFont(descriptor: font.fontDescriptor.withSymbolicTraits(.bold), size: font.pointSize)
+        #else
+        return font.fontDescriptor.withSymbolicTraits(.traitBold).map { UIFont(descriptor: $0, size: font.pointSize) }
+        #endif
     }
 
     static func title(_ id: String) -> Font {
@@ -88,7 +98,7 @@ struct NoteTitleFont: ViewModifier {
     @AppStorage(KuroeFonts.key) private var font = "system"
 
     func body(content: Content) -> some View {
-        if font == "system" { content.serifTitle() } else { content.font(KuroeFonts.title(font)) }
+        if FontCatalog.inTitle(font) { content.font(KuroeFonts.title(font)) } else { content.serifTitle() }
     }
 }
 

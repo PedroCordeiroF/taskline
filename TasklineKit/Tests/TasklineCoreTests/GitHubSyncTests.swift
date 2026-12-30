@@ -242,6 +242,60 @@ final class GitHubSyncTests: XCTestCase {
         } catch { XCTAssertEqual(error as? GitHubError, .forbidden) }
     }
 
+    /// Texto com cara de token, inventado.
+    private let fake = "token ghp_" + String(repeating: "a", count: 36) + "\n"
+
+    func testAutomaticSendHoldsWhatLooksSecret() async throws {
+        let (mac, macSync) = device("Mac")
+        server.commit(["human/a.md": "base\n"])
+        _ = try await macSync.sync()
+        try mac.write("projects/chave.md", fake)
+        try mac.write("projects/ok.md", "nada demais\n")
+        let outcome = try await macSync.sync()
+        XCTAssertEqual(outcome.held, ["projects/chave.md"])
+        XCTAssertEqual(outcome.pushed, 1)
+        XCTAssertNil(server.files["projects/chave.md"])
+        XCTAssertEqual(server.files["projects/ok.md"], "nada demais\n")
+        let suspects = await macSync.suspects()
+        XCTAssertEqual(suspects, ["projects/chave.md"])
+        // só o retido: nenhum commit vazio
+        let commits = server.messages.count
+        let again = try await macSync.sync()
+        XCTAssertEqual(again.held, ["projects/chave.md"])
+        XCTAssertEqual(server.messages.count, commits)
+        // Commit & Push sem confirmar continua segurando; confirmado, sobe
+        let unconfirmed = try await macSync.sync(message: "envio")
+        XCTAssertEqual(unconfirmed.held, ["projects/chave.md"])
+        let confirmed = try await macSync.sync(message: "envio", approved: ["projects/chave.md"])
+        XCTAssertEqual(confirmed.held, [])
+        XCTAssertEqual(server.files["projects/chave.md"], fake)
+    }
+
+    func testEmptyRepositoryNeverStartsWithAHeldFile() async throws {
+        let (mac, macSync) = device("Mac")
+        try mac.write("human/a.md", fake)
+        try mac.write("tasks/t.md", "tarefa\n")
+        let outcome = try await macSync.sync()
+        XCTAssertEqual(outcome.held, ["human/a.md"])
+        XCTAssertEqual(server.files, ["tasks/t.md": "tarefa\n"])
+    }
+
+    func testPrivateNotesStayMarkedInChanges() async throws {
+        let (mac, macSync) = device("Mac")
+        let secret = "---\nvisibility: private\n---\n\npessoal\n"
+        server.commit(["projects/some.md": secret, "projects/vira-publica.md": secret, "projects/aberta.md": "aberta\n"])
+        _ = try await macSync.sync()
+        try mac.remove("projects/some.md")
+        try mac.write("projects/vira-publica.md", "sem o campo\n")
+        try mac.write("projects/aberta.md", "editada\n")
+        try mac.write("projects/nova.md", secret)
+        try mac.write("human/diario.md", "meu\n")
+        let changes = await macSync.changes()
+        XCTAssertEqual(changes.filter(\.isPrivate).map(\.path),
+                       ["human/diario.md", "projects/nova.md", "projects/some.md", "projects/vira-publica.md"])
+        XCTAssertEqual(changes.filter { !$0.isPrivate }.map(\.path), ["projects/aberta.md"])
+    }
+
     func testTokenNeverReachesTheFolder() async throws {
         let (mac, macSync) = device("Mac")
         try mac.write("human/a.md", "um\n")

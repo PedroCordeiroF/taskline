@@ -8,6 +8,8 @@ public final class GitHubSync: ObservableObject {
         case off, saved, sending, offline, conflict
         /// Há mudanças esperando o Commit & Push.
         case waiting
+        /// Há arquivo parado porque parece ter chave ou senha.
+        case held
         case failed(String)
 
         public var title: String {
@@ -15,6 +17,7 @@ public final class GitHubSync: ObservableObject {
             case .off: return "Só neste aparelho"
             case .saved: return "Salvo"
             case .waiting: return "Por enviar"
+            case .held: return "Para revisar"
             case .sending: return "Enviando"
             case .offline: return "Sem rede"
             case .conflict: return "Conflito"
@@ -27,6 +30,7 @@ public final class GitHubSync: ObservableObject {
             case .off: return "internaldrive"
             case .saved: return "checkmark.circle"
             case .waiting: return "circle.dashed"
+            case .held: return "exclamationmark.shield"
             case .sending: return "arrow.up.circle"
             case .offline: return "wifi.slash"
             case .conflict: return "exclamationmark.triangle"
@@ -41,6 +45,10 @@ public final class GitHubSync: ObservableObject {
     @Published public private(set) var status: Status = .off
     @Published public private(set) var repo: String? = UserDefaults.standard.string(forKey: GitHubSync.repoKey)
     @Published public private(set) var conflicts: [String] = []
+    /// Arquivos que não subiram porque parecem ter chave ou senha. Só os nomes, nunca o trecho.
+    @Published public private(set) var held: [String] = []
+    /// Avisa quando um arquivo novo fica retido.
+    public var onHeld: ((String) -> Void)?
     /// Há repositório escolhido, mas o token desta sessão ainda não foi informado.
     @Published public private(set) var needsToken = false
     /// Código para digitar no GitHub enquanto a entrada por código espera.
@@ -114,6 +122,7 @@ public final class GitHubSync: ObservableObject {
     private func rebuild() {
         engine = nil
         pending = []
+        held = []
         needsToken = false
         guard let root, let repo, let ref = RepoRef(repo) else {
             status = .off
@@ -237,6 +246,9 @@ public final class GitHubSync: ObservableObject {
         let found = await engine.changes()
         guard engine === self.engine else { return }
         pending = found
+        // apagou o arquivo retido: o aviso sai junto
+        held = held.filter { path in found.contains { $0.path == path } }
+        if status == .held, held.isEmpty { status = .saved }
         if status == .saved, reviewBeforeSending, !found.isEmpty { status = .waiting }
         if status == .waiting, found.isEmpty { status = .saved }
     }
@@ -251,22 +263,32 @@ public final class GitHubSync: ObservableObject {
         _ = await run(message: nil)
     }
 
-    /// Commit & Push com a mensagem da pessoa. `true` quando subiu.
-    public func commit(message: String) async -> Bool {
-        await run(message: message)
+    /// Commit & Push com a mensagem da pessoa. `true` quando a rodada terminou; o que ficou retido está em `held`.
+    public func commit(message: String, approved: Set<String> = []) async -> Bool {
+        await run(message: message, approved: approved)
     }
 
-    private func run(message: String?) async -> Bool {
+    /// O que parece ter chave ou senha entre o que ainda não subiu.
+    public func suspects() async -> [String] {
+        await engine?.suspects() ?? []
+    }
+
+    private func run(message: String?, approved: Set<String> = []) async -> Bool {
         guard let engine, Date() >= notBefore else { return false }
         firstChange = nil
         let push = message != nil || !reviewBeforeSending
         if push, await engine.pending() > 0 { status = .sending }
         var done = false
         do {
-            let outcome = try await engine.sync(push: push, message: message)
+            let outcome = try await engine.sync(push: push, message: message, approved: approved)
             guard engine === self.engine else { return false }
             conflicts += outcome.conflicts.filter { !conflicts.contains($0) }
-            status = conflicts.isEmpty ? .saved : .conflict
+            let new = outcome.held.filter { !held.contains($0) }
+            held = outcome.held
+            status = !conflicts.isEmpty ? .conflict : held.isEmpty ? .saved : .held
+            if !new.isEmpty {
+                onHeld?("Não enviei \(new.count == 1 ? "1 arquivo" : "\(new.count) arquivos"): parece haver uma chave ou senha. Veja em Changes.")
+            }
             if outcome.pulled > 0 || !outcome.conflicts.isEmpty { onPulled?() }
             done = true
         } catch GitHubError.offline {
@@ -287,7 +309,7 @@ public final class GitHubSync: ObservableObject {
     /// A pessoa viu o aviso de conflito.
     public func clearConflicts() {
         conflicts = []
-        if status == .conflict { status = .saved }
+        if status == .conflict { status = held.isEmpty ? .saved : .held }
     }
 }
 
@@ -307,7 +329,7 @@ public struct SyncBadge: View {
                 Label(sync.needsToken ? "Entrar no GitHub" : sync.status.title,
                       systemImage: sync.needsToken ? "key" : sync.status.symbol)
                     .font(.caption)
-                    .foregroundStyle(sync.status == .conflict ? TLColor.warn : TLColor.faint)
+                    .foregroundStyle(sync.status == .conflict || sync.status == .held ? TLColor.warn : TLColor.faint)
                     .lineLimit(1)
                     .frame(minHeight: 24)
                     .contentShape(Rectangle())

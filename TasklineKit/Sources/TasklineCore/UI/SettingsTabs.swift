@@ -402,6 +402,10 @@ private struct GitHubSection: View {
                     if case .failed(let message) = sync.status {
                         Text(message).font(.callout).foregroundStyle(TLColor.warn)
                     }
+                    if !sync.held.isEmpty {
+                        Text("Não enviados, porque parecem ter uma chave ou senha. Revise em Changes:\n" + sync.held.joined(separator: "\n"))
+                            .font(.callout).foregroundStyle(TLColor.warn).textSelection(.enabled)
+                    }
                     if !sync.conflicts.isEmpty {
                         Text("Os dois lados mudaram. As duas versões foram guardadas:\n" + sync.conflicts.joined(separator: "\n"))
                             .font(.callout).foregroundStyle(TLColor.warn).textSelection(.enabled)

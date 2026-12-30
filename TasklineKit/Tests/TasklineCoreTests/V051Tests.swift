@@ -34,6 +34,14 @@ final class V051Tests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("assets").path))
     }
 
+    func testImagePathNeverClimbsOutOfTheVault() throws {
+        let vault = Vault(root: FileManager.default.temporaryDirectory.appendingPathComponent("img-" + UUID().uuidString))
+        let link = try vault.addImage(Data([1]), ext: "png", for: "projects/nota.md")
+        XCTAssertNotNil(vault.image("../" + link, from: "projects/nota.md"))
+        XCTAssertNil(vault.image("../../" + link, from: "projects/nota.md"))
+        XCTAssertNil(vault.image("../../../etc/hosts", from: "projects/nota.md"))
+    }
+
     func testImageLineInsertionAndRemoval() {
         XCTAssertEqual(NoteAssets.insertion("assets/a.png", into: "oi", at: 2), "\n![](assets/a.png)\n")
         XCTAssertEqual(NoteAssets.insertion("assets/a.png", into: "oi\n", at: 3), "![](assets/a.png)\n")
@@ -62,6 +70,14 @@ final class V051Tests: XCTestCase {
         XCTAssertEqual(tabs.ids.last, "19")
     }
 
+    func testOpenDyslexicIsSmallerAndStaysOutOfTheTitle() {
+        XCTAssertEqual(FontCatalog.scale("opendyslexic"), 0.8)
+        XCTAssertFalse(FontCatalog.inTitle("opendyslexic"))
+        XCTAssertFalse(FontCatalog.inTitle("system"))
+        XCTAssertTrue(FontCatalog.inTitle("atkinson"))
+        XCTAssertEqual(FontCatalog.scale("atkinson"), 1)
+    }
+
     func testDeepLink() {
         XCTAssertEqual(DeepLink.note(URL(string: "kuroe://open?note=projects%2Fa.md")!), "projects/a.md")
         XCTAssertNil(DeepLink.note(URL(string: "kuroe://delete?note=a")!))
@@ -73,9 +89,14 @@ final class V051Tests: XCTestCase {
     func testCommitMessageAndSecretScan() {
         XCTAssertEqual(CommitMessage.suggest([FileChange(path: "projects/a.md", kind: .added)]), "Adiciona a.md")
         XCTAssertEqual(CommitMessage.suggest([FileChange(path: "a.md", kind: .modified),
-                                              FileChange(path: "b.md", kind: .removed)]), "Atualiza 1, remove 1 arquivos")
+                                              FileChange(path: "b.md", kind: .removed)]), "2 arquivos: 1 atualizado, 1 removido")
+        XCTAssertEqual(CommitMessage.suggest([FileChange(path: "a.md", kind: .modified), FileChange(path: "b.md", kind: .added),
+                                              FileChange(path: "c.md", kind: .added), FileChange(path: "d.md", kind: .removed),
+                                              FileChange(path: "e.md", kind: .removed)]),
+                       "5 arquivos: 1 atualizado, 2 novos, 2 removidos")
         XCTAssertTrue(SecretScan.looksSecret("token ghp_" + String(repeating: "a", count: 36)))
         XCTAssertFalse(SecretScan.looksSecret("uma nota sobre tasks-do-dia e sk-curto"))
+        XCTAssertFalse(SecretScan.looksSecret("[[task-planejar-as-metas-do-primeiro-trimestre]]"))
     }
 
     func testDiffKeepsOnlyHunks() {

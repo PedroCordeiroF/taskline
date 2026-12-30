@@ -43,6 +43,10 @@ public struct ChangesView: View {
                 old: "", new: "# Ideias de abas\n\nAbrir o link da nota numa aba nova.\n"),
         Example(change: FileChange(path: "templates/rascunho-antigo.md", kind: .removed),
                 old: "# Rascunho antigo\n\nNão é mais usado.\n", new: ""),
+        // inventado, só para mostrar o selo
+        Example(change: FileChange(path: "projects/kuroe/exemplo-privado.md", kind: .modified, isPrivate: true),
+                old: "---\nvisibility: private\n---\n# Exemplo privado\n",
+                new: "---\nvisibility: private\n---\n# Exemplo privado\n\nTexto inventado para o Demo.\n"),
     ]
 
     private var connected: Bool { sync.repo != nil && !sync.needsToken }
@@ -85,6 +89,10 @@ public struct ChangesView: View {
              ? "Nada sobe sozinho: o envio só acontece no botão abaixo."
              : "O envio automático está ligado: as mudanças sobem sozinhas em alguns segundos.")
             .font(.caption).foregroundStyle(TLColor.muted)
+        if !sync.held.isEmpty, secrets.isEmpty, !isDemo {
+            note("Não enviados, porque parecem ter uma chave ou senha: \(sync.held.joined(separator: ", ")). Apague o trecho ou, se for engano, use o Commit & Push para confirmar.",
+                 symbol: "exclamationmark.shield")
+        }
         if changes.isEmpty {
             note("Tudo enviado. Nenhuma mudança por aqui.", symbol: "checkmark.circle")
         } else {
@@ -122,24 +130,28 @@ public struct ChangesView: View {
 
     private func send() {
         let text = message.trimmingCharacters(in: .whitespacesAndNewlines)
-        let found = changes.filter { change in
-            !change.isImage && current(change).map(SecretScan.looksSecret) == true
-        }.map(\.path)
-        if !found.isEmpty, secrets != found {
-            secrets = found
-            return
-        }
         busy = true
         Task {
-            if await sync.commit(message: text.isEmpty ? suggestion : text) {
-                message = ""
-                secrets = []
-                opened = []
-                published = [:]
-                studio.message = "Enviado para o GitHub."
+            defer { busy = false }
+            // o primeiro toque só avisa; o segundo confirma exatamente os arquivos avisados
+            let found = await sync.suspects()
+            if !found.isEmpty, secrets != found {
+                secrets = found
+                return
             }
-            busy = false
+            guard await sync.commit(message: text.isEmpty ? suggestion : text, approved: Set(found)) else { return }
+            opened = []
+            published = [:]
+            secrets = sync.held
+            guard sync.held.isEmpty else { return }
+            message = ""
+            studio.message = "Enviado para o GitHub."
         }
+    }
+
+    /// Vale o que está aqui e a versão já enviada, que aparece na diferença.
+    private func isPrivate(_ change: FileChange) -> Bool {
+        change.isPrivate || published[change.path].map { FileChange.isPrivate(change.path, $0) } == true
     }
 
     private func row(_ change: FileChange) -> some View {
@@ -154,7 +166,7 @@ public struct ChangesView: View {
                             .font(.caption).foregroundStyle(TLColor.muted).lineLimit(1)
                     }
                     Spacer(minLength: 4)
-                    if change.isPrivate { Chip("Privado", symbol: "lock") }
+                    if isPrivate(change) { Chip("Privado", symbol: "lock") }
                     Image(systemName: open ? "chevron.up" : "chevron.down").font(.caption).foregroundStyle(TLColor.faint)
                 }
                 .padding(.horizontal, 12)

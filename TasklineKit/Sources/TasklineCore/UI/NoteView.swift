@@ -27,11 +27,6 @@ public struct NoteView<Host: StudioHost>: View {
     /// Padrão de todas as notas; cada nota pode ter o seu em `width:`.
     @AppStorage("note.fullWidth") private var fullByDefault = false
     @AppStorage(VimState.key) private var vim = false
-    #if os(iOS)
-    private let vimEdge = VerticalEdge.top
-    #else
-    private let vimEdge = VerticalEdge.bottom
-    #endif
     @State private var sending = false
     @State private var history = false
     @FocusState private var titleFocused: Bool
@@ -97,14 +92,16 @@ public struct NoteView<Host: StudioHost>: View {
             }
             #endif
         }
-        // no iPhone a barra flutuante cobre o rodapé: o indicador fica no alto
-        .safeAreaInset(edge: vimEdge, alignment: .trailing, spacing: 0) { if vim { VimIndicator() } }
         #if os(iOS)
+        // no iPhone a barra flutuante cobre o rodapé: o indicador fica na barra do alto
         .toolbar {
-            if studio.tabs.ids.count > 1 {
-                ToolbarItem(placement: .topBarTrailing) { NoteTabsMenu(studio: studio) }
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                if vim { VimIndicator() }
+                if studio.tabs.ids.count > 1 { NoteTabsMenu(studio: studio) }
             }
         }
+        #else
+        .safeAreaInset(edge: .bottom, alignment: .trailing, spacing: 0) { if vim { VimIndicator() } }
         #endif
         #if os(macOS)
         .background(GeometryReader { geo in
@@ -444,9 +441,15 @@ struct VimIndicator: View {
                 .frame(minHeight: 24)
                 .background(TLColor.card, in: Capsule())
                 .overlay(Capsule().strokeBorder(TLColor.edge))
+                #if os(iOS)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+                #endif
         }
         .buttonStyle(.plain)
+        #if os(macOS)
         .padding(8)
+        #endif
         .accessibilityLabel("Modo Vim: \(vim.engine.indicator). Tocar para trocar.")
     }
 }
