@@ -2,27 +2,39 @@ name: iOS
 
 on:
   push:
+    branches-ignore: ["tmp/**"]
+    paths-ignore: ["**/*.md", "supabase/**"]
   pull_request:
+    paths-ignore: ["**/*.md", "supabase/**"]
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
-    runs-on: macos-15-intel
-    timeout-minutes: 30
+    # Fallback se a fila ARM encher: macos-15-intel
+    runs-on: macos-15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - name: Versões
         run: |
           swift --version
           xcodebuild -version
-      - name: Testes do TasklineKit
-        shell: bash
-        run: swift test --package-path TasklineKit 2>&1 | tee build.log
       - name: XcodeGen
-        run: command -v xcodegen || brew install xcodegen
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            curl -fsSL https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip -o "$RUNNER_TEMP/xcodegen.zip"
+            unzip -q -o "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+            mkdir -p "$RUNNER_TEMP/xcodegen-prefix"
+            bash "$RUNNER_TEMP/xcodegen/install.sh" "$RUNNER_TEMP/xcodegen-prefix"
+            echo "$RUNNER_TEMP/xcodegen-prefix/bin" >> "$GITHUB_PATH"
+          fi
       - name: Gerar o projeto
         run: cd TasklineIOS && xcodegen generate
       - name: Compilar para o simulador

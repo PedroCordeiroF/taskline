@@ -2,20 +2,35 @@ name: macOS
 
 on:
   push:
+    branches-ignore: ["tmp/**"]
+    paths-ignore: ["**/*.md", "supabase/**"]
   pull_request:
+    paths-ignore: ["**/*.md", "supabase/**"]
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
-    runs-on: macos-15-intel
-    timeout-minutes: 30
+    # Fallback se a fila ARM encher: macos-15-intel
+    runs-on: macos-15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - name: Versões
         run: swift --version
+      - name: Cache do TasklineKit
+        uses: actions/cache@v4
+        with:
+          path: TasklineKit/.build
+          key: macos-15-tasklinekit-${{ hashFiles('TasklineKit/Package.swift', 'TasklineKit/Sources/**/*.swift', 'TasklineKit/Tests/**/*.swift') }}
+          restore-keys: |
+            macos-15-tasklinekit-
       - name: Testes do TasklineKit
         shell: bash
         run: swift test --package-path TasklineKit 2>&1 | tee build.log
