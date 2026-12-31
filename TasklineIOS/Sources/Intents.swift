@@ -57,11 +57,10 @@ func indexHabits() {
         await previous?.value
         guard !Task.isCancelled else { return }
         do {
-            let habits = try await HabitQuery().suggestedEntities()
             let index = CSSearchableIndex(name: "KuroeHabits")
-            // apagar e gravar andam juntos: não cancelar no meio deixa o índice vazio
+            // apaga antes de ler: no Demo a leitura falha e nada antigo pode sobrar no índice
             try await index.deleteAppEntities(ofType: HabitEntity.self)
-            try await index.indexAppEntities(habits)
+            try await index.indexAppEntities(try await HabitQuery().suggestedEntities())
         } catch {
             Logger(subsystem: "app.taskline.ios", category: "siri").error("Índice de hábitos: \(error.localizedDescription)")
         }
