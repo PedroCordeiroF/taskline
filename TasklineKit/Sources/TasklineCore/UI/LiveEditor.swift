@@ -641,6 +641,30 @@ final class LiveTextView: NSTextView {
         container.containerSize = NSSize(width: frame.width, height: .greatestFiniteMagnitude)
     }
 
+    private var probes: [(layout: NSLayoutManager, container: NSTextContainer)] = []
+
+    /// Altura do texto numa largura. Outra que não a da tela é medida à parte, num layout que
+    /// fica guardado e só refaz o parágrafo editado.
+    func textHeight(width: CGFloat) -> CGFloat? {
+        guard let layout = layoutManager, let container = textContainer, let storage = textStorage else { return nil }
+        if container.containerSize.width == width {
+            layout.ensureLayout(for: container)
+            return layout.usedRect(for: container).height
+        }
+        if let probe = probes.first(where: { $0.container.containerSize.width == width }) {
+            probe.layout.ensureLayout(for: probe.container)
+            return probe.layout.usedRect(for: probe.container).height
+        }
+        if probes.count == 2 { storage.removeLayoutManager(probes.removeFirst().layout) }
+        let probe = (layout: NSLayoutManager(), container: NSTextContainer(size: NSSize(width: width, height: .greatestFiniteMagnitude)))
+        probe.container.lineFragmentPadding = container.lineFragmentPadding
+        probe.layout.addTextContainer(probe.container)
+        storage.addLayoutManager(probe.layout)
+        probes.append(probe)
+        probe.layout.ensureLayout(for: probe.container)
+        return probe.layout.usedRect(for: probe.container).height
+    }
+
     override func becomeFirstResponder() -> Bool {
         let ok = super.becomeFirstResponder()
         DispatchQueue.main.async { [weak self] in self?.onFocus?() }
@@ -870,11 +894,13 @@ extension LiveEditor: NSViewRepresentable {
         if width == 0 { return CGSize(width: 0, height: minHeight) }
         if !width.isFinite || width <= 0 { width = now }
         guard let layout = nsView.layoutManager, let container = nsView.textContainer else { return nil }
-        container.containerSize = NSSize(width: width, height: .greatestFiniteMagnitude)
-        layout.ensureLayout(for: container)
-        let used = layout.usedRect(for: container).height + nsView.textContainerInset.height * 2 + 24
-        // o SwiftUI sonda larguras que não vai usar: o texto volta à largura real
-        (nsView as? LiveTextView)?.fitContainer()
+        // o SwiftUI sonda larguras que não vai usar: mudar a do texto na tela refaria tudo duas vezes por tecla
+        let measured = (nsView as? LiveTextView)?.textHeight(width: width) ?? {
+            container.containerSize = NSSize(width: width, height: .greatestFiniteMagnitude)
+            layout.ensureLayout(for: container)
+            return layout.usedRect(for: container).height
+        }()
+        let used = measured + nsView.textContainerInset.height * 2 + 24
         return CGSize(width: width, height: max(minHeight, used))
     }
 
