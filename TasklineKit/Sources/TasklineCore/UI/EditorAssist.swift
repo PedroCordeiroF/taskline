@@ -263,6 +263,11 @@ struct SelectionBar: View {
         HStack(spacing: 6) {
             ScrollView(.horizontal) { buttons.padding(.horizontal, 6) }
                 .scrollIndicators(.never)
+                // some aos poucos na borda, em vez de cortar um ícone ao meio
+                .mask(HStack(spacing: 0) {
+                    Color.black
+                    LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing).frame(width: 20)
+                })
                 .floating(Capsule())
             if tasks > 0 { taskButton }
         }
@@ -331,15 +336,20 @@ struct SelectionBar: View {
     @ViewBuilder private var inline: some View {
         icon("bold", "Negrito") { controller.wrap("**", "**") }
         icon("italic", "Itálico") { controller.wrap("*", "*") }
+        #if os(iOS)
+        // link e marca-texto primeiro: o fim da barra fica atrás de "Virar tarefa" até rolar
+        link
+        icon("highlighter", "Marca-texto") { controller.wrap("=={\(Highlight.focus.rawValue)}", "==") }
+        #endif
         icon("strikethrough", "Riscado") { controller.wrap("~~", "~~") }
         icon("chevron.left.forwardslash.chevron.right", "Código") { controller.wrap("`", "`") }
-        #if os(iOS)
-        icon("highlighter", "Marca-texto") { controller.wrap("=={\(Highlight.focus.rawValue)}", "==") }
-        #else
+        #if os(macOS)
         icon("highlighter", "Marca-texto") { page = .marks }
+        link
         #endif
-        icon("link", "Link para nota") { controller.wrap("[[", "]]") }
     }
+
+    private var link: some View { icon("link", "Link para nota") { controller.wrap("[[", "]]") } }
 
     private var back: some View { icon("chevron.left", "Voltar") { page = .main } }
 

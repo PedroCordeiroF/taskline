@@ -75,11 +75,10 @@ struct RootView: View {
             GeometryReader { geo in
                 ZStack {
                     Color.black.opacity(0.4).onTapGesture { studio.settingsOpen = false }
-                    // 760×690; em tela grande cresce até 880×720, em tela baixa a página rola
-                    let large = geo.size.width >= 1400
+                    // 840×690; em janela menor encolhe e a página rola
                     SettingsView(studio: studio)
-                        .frame(width: max(min(large ? 880 : 760, geo.size.width - 48), 320),
-                               height: max(min(large ? 720 : 690, geo.size.height - 48), 320))
+                        .frame(width: max(min(840, geo.size.width - 48), 320),
+                               height: max(min(690, geo.size.height - 48), 320))
                         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
                         .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(TLColor.edge))
                         .shadow(color: .black.opacity(0.3), radius: 24, y: 10)
@@ -113,12 +112,14 @@ struct RootView: View {
         }
     }
 
-    /// O leque de temas fica na borda direita; clicar fora aplica.
+    /// O leque de temas abre ao lado do rodapé da barra lateral; clicar fora desfaz.
     @ViewBuilder private var themeOverlay: some View {
         if studio.themeHudOpen {
-            ZStack(alignment: .trailing) {
-                Color.clear.contentShape(Rectangle()).onTapGesture { studio.closeThemeHud(apply: true) }
-                ThemeHud(studio: studio, host: model).padding(.trailing, 16)
+            ZStack(alignment: .bottomLeading) {
+                Color.clear.contentShape(Rectangle()).onTapGesture { studio.closeThemeHud(apply: false) }
+                ThemeHud(studio: studio, host: model)
+                    .padding(.leading, (collapsed ? TLLayout.dockWidth : 240) + 8)
+                    .padding(.bottom, 10)
             }
         }
     }
@@ -308,6 +309,7 @@ struct Sidebar: View {
         let tools = Group {
             small("Nova tarefa (N)", "plus.circle") { model.openCapture() }
             small("Claro ↔ Escuro (" + ShortcutMap(stored: shortcuts).combo(.toggleScheme).display + ")", "circle.lefthalf.filled") { model.toggleScheme() }
+            small("Tema do Kuroe", "paintpalette") { studio.openThemeHud("", host: model) }
             small((collapsed ? "Abrir barra (" : "Recolher (") + ShortcutMap(stored: shortcuts).combo(.toggleSidebar).display + ")",
                   "sidebar.left") { withAnimation(.easeInOut(duration: 0.2)) { collapsed.toggle() } }
         }

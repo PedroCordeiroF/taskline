@@ -44,7 +44,10 @@ public struct CollectionView<Host: StudioHost>: View {
                 #endif
                 Text(title).screenTitle()
                 Text("\(docs.count) \(docs.count == 1 ? "arquivo" : "arquivos") · \(tasks.count) \(tasks.count == 1 ? "tarefa" : "tarefas")").font(.callout).foregroundStyle(TLColor.muted)
-                FavoriteStrip(studio: studio, docs: docs.filter(\.isFavorite), color: project?.color)
+                if project != nil || docs.contains(where: \.isFavorite) {
+                    FavoriteSection(studio: studio, docs: docs.filter(\.isFavorite), color: project?.color)
+                        .padding(.vertical, 10)
+                }
                 controls
                 FilterChips(setup: filtering)
                 content

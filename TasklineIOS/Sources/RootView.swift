@@ -46,8 +46,7 @@ struct RootView: View {
         .background {
             Color.clear.sheet(isPresented: themeShown) {
                 ThemeHud(studio: studio, host: model)
-                    // na meia altura o leque ficava cortado
-                    .presentationDetents([.height(600), .large])
+                    .presentationDetents([.height(580), .large])
                     .presentationDragIndicator(.visible)
             }
         }
@@ -168,9 +167,9 @@ struct RootView: View {
         Binding(get: { model.inspected != nil }, set: { if !$0 { model.inspected = nil } })
     }
 
-    /// Arrastar a folha para baixo aplica o tema que está na tela.
+    /// Arrastar a folha para baixo cancela a prévia.
     private var themeShown: Binding<Bool> {
-        Binding(get: { studio.themeHudOpen }, set: { if !$0 { studio.closeThemeHud(apply: true) } })
+        Binding(get: { studio.themeHudOpen }, set: { if !$0 { studio.closeThemeHud(apply: false) } })
     }
 
     private var meetingShown: Binding<MeetingDetail?> {

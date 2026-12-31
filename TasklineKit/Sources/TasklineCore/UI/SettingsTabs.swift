@@ -56,7 +56,7 @@ public struct SettingsShell<Page: View>: View {
             .onDisappear { studio.applyLook() }
     }
 
-    /// Sem faixa de cabeçalho: o título mora na coluna das abas e o fechar flutua.
+    /// No Mac o fechar mora num cabeçalho fixo da coluna da direita, fora da rolagem dos cartões.
     @ViewBuilder private var frame: some View {
         #if os(macOS)
         HStack(spacing: 0) {
@@ -75,9 +75,20 @@ public struct SettingsShell<Page: View>: View {
             .padding(.vertical, 24)
             .frame(width: 208)
             Rectangle().fill(TLColor.line).frame(width: 1)
-            scroller
+            VStack(spacing: 0) {
+                HStack {
+                    Text(current.title).font(.system(size: 17, weight: .bold)).lineLimit(1)
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: 8)
+                    closeButton
+                }
+                .padding(.leading, 32)
+                .padding(.trailing, 16)
+                .frame(height: 64)
+                Rectangle().fill(TLColor.line).frame(height: 1)
+                scroller
+            }
         }
-        .overlay(alignment: .topTrailing) { closeButton.padding(16) }
         #else
         VStack(spacing: 0) {
             HStack {
@@ -130,7 +141,7 @@ public struct SettingsShell<Page: View>: View {
         ScrollView {
             page(current)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.vertical, pageMargin)
+                .padding(.vertical, verticalMargin)
                 .padding(.horizontal, pageMargin)
                 // redesenha quando o tema muda, sem perder a rolagem
                 .id(studio.stamp)
@@ -145,9 +156,11 @@ public struct SettingsShell<Page: View>: View {
 
     #if os(macOS)
     private var pageMargin: CGFloat { 32 }
-    private var closeSize: CGFloat { 28 }
+    private var verticalMargin: CGFloat { 20 }
+    private var closeSize: CGFloat { 32 }
     #else
     private var pageMargin: CGFloat { 18 }
+    private var verticalMargin: CGFloat { 18 }
     private var closeSize: CGFloat { 44 }
     #endif
 
@@ -263,10 +276,11 @@ public struct AppearanceSettings<Host: StudioHost>: View {
                         .toggleStyle(.kuroeHidden)
                 }
             }
-            FontSettings(studio: studio)
             SettingGroup("Temas") {
                 VStack(alignment: .leading, spacing: 12) {
                     deck
+                        .frame(maxWidth: 320)
+                        .frame(maxWidth: .infinity)
                     HStack(spacing: 8) {
                         // as setas valem no teclado sem ocupar a tela
                         HStack(spacing: 0) {
@@ -288,11 +302,12 @@ public struct AppearanceSettings<Host: StudioHost>: View {
                         }
                     }
                     #if os(macOS)
-                    Text("↑↓ navegar · Enter aplica · Esc cancela").font(.caption2).foregroundStyle(TLColor.faint)
+                    Text("↑↓ navegar · ↩ aplica · esc desfaz").font(.caption2).foregroundStyle(TLColor.faint)
                     #endif
                 }
                 .padding(12)
             }
+            FontSettings(studio: studio)
             #if os(macOS)
             VimSettings()
             #endif
@@ -319,16 +334,7 @@ private struct FontSettings: View {
                               font: preview(choice.id, size: 14)) { font = choice.id }
                     }
                 }) {
-                    HStack(spacing: 8) {
-                        Text(current.title).font(.callout.weight(.semibold)).lineLimit(1)
-                        Spacer(minLength: 4)
-                        Image(systemName: "chevron.down").imageScale(.small).foregroundStyle(TLColor.muted)
-                    }
-                    .padding(.horizontal, 16)
-                    .frame(width: 190)
-                    .frame(minHeight: KMetrics.control)
-                    .background(TLColor.card2, in: Capsule())
-                    .overlay(Capsule().strokeBorder(TLColor.edge))
+                    KCapsule(current.title)
                 }
                 .fixedSize()
                 .accessibilityValue(current.title)

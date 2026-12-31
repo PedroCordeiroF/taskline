@@ -52,7 +52,8 @@ final class V070BlockBTests: XCTestCase {
     }
 
     func testSavedFiltersFromBeforeAreMigrated() throws {
-        let old = #"{"filters":{"tag":["mac"]},"group":"Status"}"#
+        // o v0.6 gravava o dicionário de enum como lista: chave, valores
+        let old = #"{"filters":["Tag",["mac"]],"group":"Status"}"#
         let prefs = try JSONDecoder().decode(CollectionPrefs.self, from: Data(old.utf8))
         XCTAssertEqual(prefs.filter.values("tag"), ["mac"])
         XCTAssertEqual(prefs.group, .status)
