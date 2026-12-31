@@ -33,7 +33,7 @@ struct ScrollMemory: NSViewRepresentable {
         private var note: String
         private var observers: [NSObjectProtocol] = []
         private var restoring = false
-        private weak var scroll: NSScrollView?
+        private weak var outer: NSScrollView?
 
         init(note: String) {
             self.note = note
@@ -66,7 +66,7 @@ struct ScrollMemory: NSViewRepresentable {
 
         private func start() {
             guard observers.isEmpty, window != nil, let scroll = enclosingScrollView else { return }
-            self.scroll = scroll
+            self.outer = scroll
             scroll.contentView.postsBoundsChangedNotifications = true
             let center = NotificationCenter.default
             observers = [
@@ -84,14 +84,14 @@ struct ScrollMemory: NSViewRepresentable {
         }
 
         private func keepScroll() {
-            guard !restoring, window != nil, let scroll else { return }
+            guard !restoring, window != nil, let scroll = outer else { return }
             var place = PlaceStore.all[note] ?? NotePlace(offset: 0)
             place.offset = scroll.contentView.bounds.origin.y
             PlaceStore.all[note] = place
         }
 
         private func keepCaret(_ view: NSTextView?) {
-            guard !restoring, let view, window?.firstResponder === view, let scroll,
+            guard !restoring, let view, window?.firstResponder === view, let scroll = outer,
                   let index = editors(in: scroll).firstIndex(where: { $0 === view }) else { return }
             var place = PlaceStore.all[note] ?? NotePlace(offset: scroll.contentView.bounds.origin.y)
             place.editor = index
@@ -117,7 +117,7 @@ struct ScrollMemory: NSViewRepresentable {
             var focused = false
             for (step, delay) in retries.enumerated() {
                 DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-                    guard let self, self.note == target, !done, let scroll = self.scroll,
+                    guard let self, self.note == target, !done, let scroll = self.outer,
                           let document = scroll.documentView else { return }
                     if !focused, let index = place.editor, let caret = place.caret {
                         let found = self.editors(in: scroll)
@@ -152,7 +152,7 @@ struct ScrollMemory: UIViewRepresentable {
         private var note: String
         private var observation: NSKeyValueObservation?
         private var restoring = false
-        private weak var scroll: UIScrollView?
+        private weak var outer: UIScrollView?
 
         init(note: String) {
             self.note = note
@@ -188,7 +188,7 @@ struct ScrollMemory: UIViewRepresentable {
             var parent = superview
             while let view = parent, !(view is UIScrollView) { parent = view.superview }
             guard let scroll = parent as? UIScrollView else { return }
-            self.scroll = scroll
+            self.outer = scroll
             observation = scroll.observe(\.contentOffset) { [weak self] scroll, _ in
                 MainActor.assumeIsolated {
                     guard let self, !self.restoring, self.window != nil else { return }
@@ -208,7 +208,7 @@ struct ScrollMemory: UIViewRepresentable {
             var done = false
             for (step, delay) in retries.enumerated() {
                 DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-                    guard let self, self.note == target, !done, let scroll = self.scroll else { return }
+                    guard let self, self.note == target, !done, let scroll = self.outer else { return }
                     let inset = scroll.adjustedContentInset
                     let room = max(0, scroll.contentSize.height + inset.top + inset.bottom - scroll.bounds.height)
                     // a pessoa já está arrastando: não puxar a tela da mão dela
