@@ -13,7 +13,9 @@ private enum PillMetrics {
     static let height: CGFloat = 24
     static let row: CGFloat = 28
     static let inset: CGFloat = 12
-    
+    #endif
+}
+
 /// Escolha de responsável: "Eu" esconde o que está com os agentes.
 public struct AssigneePill: View {
     private let tasks: [TaskItem]
@@ -34,8 +36,6 @@ public struct AssigneePill: View {
                       KOption<AssigneeScope>($0, $0 == .all ? "Todos os responsáveis" : $0 == .mine ? "Só minhas" : $0.title)
                   })
     }
-}
-#endif
 }
 
 /// Escolha única entre poucas opções. `expands` divide a largura toda (iPhone).
