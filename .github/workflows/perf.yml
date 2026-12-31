@@ -23,7 +23,7 @@ jobs:
           gh run download $run -n taskline-macos -D /tmp/art
           ditto -x -k /tmp/art/*.zip /tmp/apps/correcao
       - name: Medir cenas
-        run: python3 .github/perf/scenarios.py v0.7.0 correcao
+        run: python3 .github/perf/scenarios.py correcao
       - uses: actions/upload-artifact@v4
         if: always()
         with:
