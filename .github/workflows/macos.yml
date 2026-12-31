@@ -4,8 +4,6 @@ on:
   push:
     branches-ignore: ["tmp/**", "ci-metrics"]
     paths-ignore: ["**/*.md", "supabase/**"]
-  pull_request:
-    paths-ignore: ["**/*.md", "supabase/**"]
   workflow_dispatch:
     inputs:
       runner:
@@ -24,7 +22,7 @@ concurrency:
 jobs:
   build:
     # Testes do TasklineKit rodam em paralelo no ubuntu-latest (kit-tests.yml) e na tag (release.yml).
-    # Intel por padrão enquanto a fila ARM recusa jobs; workflow_dispatch permite testar macos-15.
+    # Intel por padrão enquanto a fila ARM recusa jobs; sem pull_request para evitar run duplicado no mesmo commit.
     runs-on: ${{ inputs.runner || 'macos-15-intel' }}
     timeout-minutes: 20
     steps:

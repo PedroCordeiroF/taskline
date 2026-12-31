@@ -4,15 +4,13 @@ on:
   push:
     branches-ignore: ["tmp/**", "ci-metrics"]
     paths-ignore: ["**/*.md", "supabase/**"]
-  pull_request:
-    paths-ignore: ["**/*.md", "supabase/**"]
   workflow_dispatch:
     inputs:
       runner:
-        description: "Runner (macos-15 padrão; macos-15-intel se a fila ARM encher)"
+        description: "Runner (macos-15-intel padrão enquanto ARM recusa jobs; macos-15 quando normalizar)"
         type: choice
-        options: [macos-15, macos-15-intel]
-        default: macos-15
+        options: [macos-15-intel, macos-15]
+        default: macos-15-intel
 
 permissions:
   contents: read
@@ -23,7 +21,8 @@ concurrency:
 
 jobs:
   build:
-    # Intel por padrão enquanto a fila ARM recusa jobs (como no macos.yml); workflow_dispatch permite macos-15.
+    # Intel por padrão enquanto a fila ARM recusa jobs; workflow_dispatch permite macos-15.
+    # Sem trigger pull_request para evitar rodar 2x no mesmo commit (push já cobre branches).
     runs-on: ${{ inputs.runner || 'macos-15-intel' }}
     timeout-minutes: 20
     steps:

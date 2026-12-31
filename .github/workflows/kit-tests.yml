@@ -4,8 +4,6 @@ on:
   push:
     branches-ignore: ["tmp/**", "ci-metrics"]
     paths: ["TasklineKit/**", ".github/workflows/kit-tests.yml"]
-  pull_request:
-    paths: ["TasklineKit/**", ".github/workflows/kit-tests.yml"]
   workflow_dispatch:
 
 permissions:
@@ -19,6 +17,7 @@ jobs:
   test:
     runs-on: ubuntu-latest
     # imagem oficial: o setup-swift não reconhece o Ubuntu atual do runner
+    # sem pull_request para evitar run duplicado no mesmo commit (push já cobre branches)
     container: swift:6.1-jammy
     timeout-minutes: 10
     steps:
