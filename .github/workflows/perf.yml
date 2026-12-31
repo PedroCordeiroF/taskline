@@ -1,0 +1,29 @@
+name: Desempenho (temporario)
+on:
+  push:
+    branches: [tmp/perf-kuroe]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Baixar versoes publicadas
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for v in v0.6.0 v0.7.0; do
+            mkdir -p /tmp/apps/$v
+            gh release download $v -p 'taskline-macos.zip' -D /tmp/apps/$v || gh release download $v -p '*.zip' -D /tmp/apps/$v
+            ditto -x -k /tmp/apps/$v/*.zip /tmp/apps/$v
+          done
+      - name: Medir
+        run: python3 .github/perf/measure.py v0.6.0 v0.7.0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: perf
+          path: /tmp/perf
