@@ -92,16 +92,23 @@ def typing(version, app, doc):
     time.sleep(3)
     sampler.wait(timeout=60)
     after = mem(pid)
-    saved = open(os.path.join(SUPPORT, "Estudio-demo/projects/perf", doc + ".md")).read()
+    target = os.path.join(SUPPORT, "Estudio-demo/projects/perf", doc + ".md")
+    size0 = len(body(2 if doc == "pequena" else 60))
+    t0 = time.time()
+    while time.time() - t0 < 30 and "aaaaaaaaaa" not in open(target).read():
+        time.sleep(1)
+    waited = time.time() - t0
+    saved = open(target).read()
+    front = sh("osascript -e 'tell application \"System Events\" to get name of first process whose frontmost is true'").strip()
     typed = len(max(re.findall(r"a{2,}", saved) or [""], key=len))
     sh(f"screencapture -x {OUT}/{version}-{doc}.png")
     sh(f"footprint {pid} > {OUT}/{version}-{doc}.footprint.txt")
     note(f"{version} digitar {doc}",
-         f"cpu parado {idle:.0f}% | 200 teclas em {elapsed:.1f}s, cpu {used:.2f}s ({used * 5:.1f} ms/tecla) | gravadas {typed} | antes {before} | depois {after} | erro {r.stderr.strip()[:200]}")
+         f"cpu parado {idle:.0f}% | 200 teclas em {elapsed:.1f}s, cpu {used:.2f}s ({used * 5:.1f} ms/tecla) | gravadas {typed} (espera {waited:.0f}s, arquivo {len(saved) - size0:+d} car., frente {front}) | antes {before} | depois {after} | erro {r.stderr.strip()[:200]}")
     if os.path.exists(path):
         best = top(path).most_common(30)
         names = demangle([s for s, _ in best])
-        note(f"{version} pilha {doc}", "\n".join(f"{n} {name[:110]}" for (_, n), name in zip(best, names)))
+        print(f"{version} pilha {doc}", "\n".join(f"{n} {name[:110]}" for (_, n), name in zip(best, names)))
 
 def memory(version, app, notes):
     vault("Estudio", notes)
@@ -117,5 +124,6 @@ def memory(version, app, notes):
 apps = {v: glob.glob(f"/tmp/apps/{v}/**/Kuroe.app", recursive=True)[0] for v in sys.argv[1:]}
 for v, app in apps.items():
     sh(f"xattr -dr com.apple.quarantine '{app}'")
-    typing(v, app, "grande")
+    for doc in ("pequena", "grande", "grande"):
+        typing(v, app, doc)
 sh("pkill -x taskline")
