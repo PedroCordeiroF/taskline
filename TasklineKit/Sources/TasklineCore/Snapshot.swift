@@ -39,4 +39,17 @@ public struct Snapshot: Codable, Sendable {
         let blocks = liveTasks.compactMap { AgendaItem(task: $0) }.filter { $0.start >= start && $0.start < end }
         return meetings + blocks
     }
+
+    /// O mesmo que `agenda(on:)` para vários dias, convertendo cada tarefa e reunião uma vez só.
+    public func agendas(on days: [Day]) -> [Day: [AgendaItem]] {
+        let meetings = events.filter { !$0.allDay }
+            .map { AgendaItem(id: "event:" + $0.eventKey, kind: .meeting, title: $0.title, start: $0.startsAt, end: $0.endsAt) }
+        let blocks = liveTasks.compactMap { AgendaItem(task: $0) }
+        var out: [Day: [AgendaItem]] = [:]
+        for day in days {
+            let start = day.date(), end = day.adding(days: 1).date()
+            out[day] = meetings.filter { $0.start < end && $0.end > start } + blocks.filter { $0.start >= start && $0.start < end }
+        }
+        return out
+    }
 }

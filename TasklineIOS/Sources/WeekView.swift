@@ -33,12 +33,14 @@ struct WeekView: View {
 
     private var week: some View {
         // uma conta por dia e por desenho; a tira e a lista usam o mesmo resultado
-        let agendas = Dictionary(uniqueKeysWithValues: days.map { ($0, model.display.agenda(on: $0) + model.habitBlocks(on: $0)) })
+        let days = self.days
+        let planned = model.display.agendas(on: days)
+        let agendas = Dictionary(uniqueKeysWithValues: days.map { ($0, (planned[$0] ?? []) + model.habitBlocks(on: $0)) })
         let nextID = AgendaItem.nextMeetingID(model.display.agenda(on: model.today), after: model.now)
         let done = Set(model.snapshot.tasks.filter { $0.status == .done }.map { "task:" + $0.id.uuidString })
         return ScrollViewReader { proxy in
             VStack(spacing: 8) {
-                strip(proxy, agendas: agendas)
+                strip(proxy, days: days, agendas: agendas)
                 ScreenScroll {
                     LazyVStack(alignment: .leading, spacing: 10) {
                         ForEach(days, id: \.self) { day in
@@ -53,7 +55,7 @@ struct WeekView: View {
         }
     }
 
-    private func strip(_ proxy: ScrollViewProxy, agendas: [Day: [AgendaItem]]) -> some View {
+    private func strip(_ proxy: ScrollViewProxy, days: [Day], agendas: [Day: [AgendaItem]]) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
                 ForEach(days, id: \.self) { day in chip(day, busy: !(agendas[day] ?? []).isEmpty, proxy: proxy) }

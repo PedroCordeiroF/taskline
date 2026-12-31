@@ -30,7 +30,13 @@ final class AppModel: ObservableObject, StudioHost {
     @Published var habitDismissed = HabitDismissals.load() {
         didSet { HabitDismissals.save(habitDismissed) }
     }
-    @Published var snapshot = Snapshot() { didSet { rebuildDisplay() } }
+    @Published var snapshot = Snapshot() {
+        didSet {
+            checklists = nil
+            rebuildDisplay()
+        }
+    }
+    private var checklists: [UUID: [ChecklistItem]]?
     /// Tela Hábitos, aberta por "Ver todos".
     @Published var showHabits = false
     @Published var inspected: UUID?
@@ -99,6 +105,15 @@ final class AppModel: ObservableObject, StudioHost {
         let info = calendars.first { $0.id == event?.calendarKey }
         return MeetingDetail.make(itemID: id, display: display, event: event,
                                   calendarName: info.map { $0.name + " · " + $0.account })
+    }
+
+    /// Os cartões pedem o checklist a cada desenho: agrupado uma vez por versão dos dados.
+    func checklist(of taskID: UUID) -> [ChecklistItem] {
+        if checklists == nil {
+            checklists = Dictionary(grouping: snapshot.checklist, by: \.taskID)
+                .mapValues { $0.sorted { ($0.position, $0.title) < ($1.position, $1.title) } }
+        }
+        return checklists?[taskID] ?? []
     }
 
     func task(for item: AgendaItem) -> TaskItem? {

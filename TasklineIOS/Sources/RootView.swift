@@ -7,9 +7,20 @@ struct RootView: View {
     @State private var typing = false
     @AppStorage(ShortcutMap.key) private var shortcuts = ""
     @ObservedObject private var recording = ShortcutRecording.shared
-    /// Fim do título grande na tela: quando ele sobe, o nome aparece na barra.
-    @State private var titleBottom = CGFloat.greatestFiniteMagnitude
-    @State private var barBottom: CGFloat = 0
+    /// O título grande subiu: o nome aparece na barra. Só muda ao cruzar o limite.
+    @State private var collapsed = false
+    /// As posições ficam numa caixa: mudam a cada quadro de rolagem e não podem redesenhar a tela.
+    @State private var edges = Edges()
+
+    private final class Edges {
+        var title = CGFloat.greatestFiniteMagnitude
+        var bar: CGFloat = 0
+    }
+
+    private func moved() {
+        let now = edges.title < edges.bar
+        if now != collapsed { collapsed = now }
+    }
 
     var body: some View {
         main.tint(TLColor.text)
@@ -24,7 +35,10 @@ struct RootView: View {
                     .contentShape(Rectangle())
                     // corta em cima e dos lados; embaixo a lista passa por trás da barra
                     .mask(Rectangle().ignoresSafeArea(edges: .bottom))
-                    .onPreferenceChange(ScreenTitleOffset.self) { titleBottom = $0 }
+                    .onPreferenceChange(ScreenTitleOffset.self) {
+                        edges.title = $0
+                        moved()
+                    }
                     // com o teclado aberto a barra sai, para sobrar espaço de escrita
                     .safeAreaInset(edge: .bottom, spacing: 0) {
                         if !typing { FloatingBar(studio: studio) }
@@ -131,8 +145,7 @@ struct RootView: View {
 
     /// O nome da tela aparece quando o título grande sai; + e ajustes à direita.
     private var topBar: some View {
-        let collapsed = titleBottom < barBottom
-        return HStack(spacing: 0) {
+        HStack(spacing: 0) {
             Text(studio.section.title)
                 .font(.headline)
                 .foregroundStyle(TLColor.text)
@@ -149,8 +162,14 @@ struct RootView: View {
         .overlay(alignment: .bottom) { if collapsed { Hairline() } }
         .background(GeometryReader { geo in
             Color.clear
-                .onAppear { barBottom = geo.frame(in: .global).maxY }
-                .onChange(of: geo.frame(in: .global).maxY) { _, value in barBottom = value }
+                .onAppear {
+                    edges.bar = geo.frame(in: .global).maxY
+                    moved()
+                }
+                .onChange(of: geo.frame(in: .global).maxY) { _, value in
+                    edges.bar = value
+                    moved()
+                }
         })
         .animation(.easeOut(duration: 0.15), value: collapsed)
     }

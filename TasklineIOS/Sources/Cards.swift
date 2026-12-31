@@ -9,7 +9,7 @@ struct TaskCard: View {
 
     private var living: Bool { model.livingCards && !forceSimple }
     private var color: Color { TLColor.project(model.snapshot.project(task.projectID)?.color) }
-    private var items: [ChecklistItem] { model.snapshot.checklist(of: task.id) }
+    private var items: [ChecklistItem] { model.checklist(of: task.id) }
 
     var body: some View {
         card.contextMenu { TaskActions(task: task) }
@@ -68,6 +68,7 @@ struct TaskCard: View {
     }
 
     @ViewBuilder private var progress: some View {
+        let items = self.items
         if !items.isEmpty {
             let done = items.filter(\.done).count
             let fraction = Double(done) / Double(items.count)

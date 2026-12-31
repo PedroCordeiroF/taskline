@@ -76,4 +76,13 @@ final class TypingCostTests: XCTestCase {
         XCTAssertFalse(table.isCurrent(index, tasks: tasks, refs: [named.id: ["b"]]))
         XCTAssertFalse(table.isCurrent(LinkIndex([docs[1]]), tasks: tasks, refs: [:]))
     }
+
+    func testAgendasMatchesAgendaDayByDay() {
+        let today = Day(date: Date())
+        let snapshot = Demo.snapshot(today: today)
+        let days = (-7..<14).map { today.adding(days: $0) }
+        let all = snapshot.agendas(on: days)
+        for day in days { XCTAssertEqual(all[day], snapshot.agenda(on: day)) }
+        XCTAssertFalse(days.allSatisfy { all[$0]?.isEmpty ?? true })
+    }
 }
