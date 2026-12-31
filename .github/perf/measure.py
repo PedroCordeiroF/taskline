@@ -124,6 +124,6 @@ def memory(version, app, notes):
 apps = {v: glob.glob(f"/tmp/apps/{v}/**/Kuroe.app", recursive=True)[0] for v in sys.argv[1:]}
 for v, app in apps.items():
     sh(f"xattr -dr com.apple.quarantine '{app}'")
-    for doc in ("pequena", "grande", "grande"):
+    for doc in ("pequena",) * 3 + ("grande",) * 3:
         typing(v, app, doc)
 sh("pkill -x taskline")
