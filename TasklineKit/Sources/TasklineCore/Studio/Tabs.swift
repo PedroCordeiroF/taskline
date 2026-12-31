@@ -186,7 +186,14 @@ public struct NoteTabs: Codable, Equatable, Sendable {
         var number = groups.count + 1
         // depois de desfazer um grupo, a contagem repetiria um nome que ainda existe
         while groups.contains(where: { $0.name == "Grupo \(number)" }) { number += 1 }
-        let group = TabGroup(name: name ?? "Grupo \(number)", color: color)
+        var title = name ?? "Grupo \(number)"
+        var copy = 2
+        // nome pedido que já existe ganha um número
+        while groups.contains(where: { $0.name == title }) {
+            title = "\(name ?? "Grupo") \(copy)"
+            copy += 1
+        }
+        let group = TabGroup(name: title, color: color)
         ungroup(id)
         groups.append(group)
         membership[id] = group.id

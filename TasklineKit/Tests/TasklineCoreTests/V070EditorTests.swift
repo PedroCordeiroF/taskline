@@ -47,6 +47,14 @@ final class V070EditorTests: XCTestCase {
         XCTAssertEqual(tabs.ids, ["a", "b", "c"])
     }
 
+    func testAskedGroupNameAndHighNumbersDoNotCollide() {
+        var tabs = NoteTabs(["a", "b"])
+        tabs.newGroup(for: "a", name: "Release")
+        tabs.newGroup(for: "b", name: "Release")
+        XCTAssertEqual(tabs.groups.map(\.name), ["Release", "Release 2"])
+        XCTAssertEqual(HabitMatch.words("vitamina quinze"), HabitMatch.words("Vitamina 15"))
+    }
+
     func testPlacesKeepOnlyTheLatestNotes() {
         var places = NotePlaces()
         for i in 0...NotePlaces.limit { places["\(i)"] = NotePlace(offset: Double(i)) }

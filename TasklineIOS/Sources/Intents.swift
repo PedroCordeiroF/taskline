@@ -130,7 +130,7 @@ struct HelpIntent: AppIntent {
     static var title: LocalizedStringResource = "O que posso fazer"
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        .result(dialog: "Você pode dizer: capturar no Kuroe, marcar hábito no Kuroe, abrir o Diário no Kuroe ou guardar imagem no Kuroe.")
+        .result(dialog: "Você pode dizer: capturar no Kuroe, marcar hábito no Kuroe, abrir o Diário no Kuroe ou guardar imagem no Kuroe. Para um hábito direto, diga: marcar Leitura no Kuroe.")
     }
 }
 
