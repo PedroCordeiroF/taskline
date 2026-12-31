@@ -106,6 +106,18 @@ def floor():
             p.kill(); p.wait()
             res.append(used * 5); print(f"piso {doc} rodada {i}: gravou {typed}", flush=True)
         med(f"piso NSTextView puro {doc} digitar", res, "ms/tecla")
+    res = []
+    for i in range(3):
+        open("/tmp/floor.md", "w").write(body(60))
+        p = subprocess.Popen(["/tmp/floor", "/tmp/floor.md"]); time.sleep(6)
+        pos = sh("osascript -e 'tell application \"System Events\" to tell process \"floor\" to get {position, size} of window 1'").strip()
+        x, y, w, h = [float(n) for n in pos.split(",")]
+        a = cpu(p.pid)
+        sh(f"/tmp/scroll {x + w * 0.55} {y + h * 0.55} -20 150"); time.sleep(1)
+        sh(f"/tmp/scroll {x + w * 0.55} {y + h * 0.55} 20 150"); time.sleep(2)
+        res.append((cpu(p.pid) - a) / 300 * 1000)
+        p.kill(); p.wait()
+    med("piso NSTextView puro grande rolagem", res, "ms/passo")
 
 apps = {v: glob.glob(f"/tmp/apps/{v}/**/Kuroe.app", recursive=True)[0] for v in sys.argv[1:]}
 floor()
@@ -133,9 +145,12 @@ for v, app in apps.items():
         time.sleep(8); front()
         before = shot(f"{v}-troca-antes"); key(30, "command down, shift down", 1); time.sleep(1)
         moved.append(shot(f"{v}-troca-depois") != before)
+        if i == 2:
+            subprocess.Popen(["sample", pid, "10", "-file", f"{OUT}/{v}-troca.sample.txt"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         a = cpu(pid); key(30, "command down, shift down", 20); time.sleep(3)
         per.append((cpu(pid) - a) / 20 * 1000)
     med(f"{v} troca de nota cpu (tela mudou {sum(moved)}/3)", per, "ms/troca")
+    time.sleep(5); stacks(v, "troca")
 
     total, moved = [], []
     for i in range(3):
@@ -157,10 +172,23 @@ for v, app in apps.items():
     best = top(f"{OUT}/{v}-rolagem.sample.txt").most_common(12)
     print(f"{v} pilha rolagem", "\n".join(f"{n} {s[:110]}" for (_, n), s in zip(best, demangle([s for s, _ in best]))), flush=True)
 
+    for doc in ("pequena", "grande"):
+        for i in range(3):
+            typing(v, app, doc)
+
     g = globals()
     for doc in ("pequena", "grande"):
         for i in range(3):
             g["vault"] = lambda root, notes: seed(root, 500, 1000)
             typing(v + "-muitas-tarefas", app, doc)
             g["vault"] = BASE
+# "antes" do cofre com muitas tarefas
+old = glob.glob("/tmp/apps/v0.7.0/**/Kuroe.app", recursive=True)[0]
+sh(f"xattr -dr com.apple.quarantine '{old}'")
+g = globals()
+for doc in ("pequena", "grande"):
+    for i in range(3):
+        g["vault"] = lambda root, notes: seed(root, 500, 1000)
+        typing("v0.7.0-muitas-tarefas", old, doc)
+        g["vault"] = BASE
 sh("pkill -x taskline")

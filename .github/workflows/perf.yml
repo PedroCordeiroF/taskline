@@ -29,3 +29,26 @@ jobs:
         with:
           name: perf-cenas
           path: /tmp/perf
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Baixar versoes (sem compilar)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p /tmp/apps/correcao /tmp/art
+          run=$(gh run list -w iOS -b fix/kuroe-v071-desempenho -L 1 --json databaseId -q '.[0].databaseId')
+          gh run watch $run --exit-status > /dev/null
+          gh run download $run -n taskline-ios-simulator -D /tmp/art
+          ditto -x -k /tmp/art/*.zip /tmp/apps/correcao
+          old=$(gh run list -w iOS -c bdeb283 -L 1 --json databaseId -q '.[0].databaseId' || true)
+          if [ -n "$old" ]; then mkdir -p /tmp/apps/v0.7.0 /tmp/old; gh run download $old -n taskline-ios-simulator -D /tmp/old && ditto -x -k /tmp/old/*.zip /tmp/apps/v0.7.0 || echo "sem app iOS da v0.7.0"; fi
+      - name: Medir iPhone (simulador)
+        run: python3 .github/perf/ios.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: perf-ios
+          path: /tmp/perf
