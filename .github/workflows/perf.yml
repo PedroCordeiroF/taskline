@@ -11,27 +11,21 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - name: Baixar versoes publicadas
+      - name: Baixar versoes (sem compilar)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          for v in v0.6.0 v0.7.0; do
-            mkdir -p /tmp/apps/$v
-            gh release download $v -p 'taskline-macos.zip' -D /tmp/apps/$v || gh release download $v -p '*.zip' -D /tmp/apps/$v
-            ditto -x -k /tmp/apps/$v/*.zip /tmp/apps/$v
-          done
-      - uses: actions/checkout@v4
-        with:
-          ref: fix/kuroe-v071-desempenho
-          path: fix
-      - name: Compilar a correcao
-        run: |
-          bash fix/scripts/make_app.sh
-          mkdir -p /tmp/apps/correcao && ditto -x -k fix/dist/taskline-macos.zip /tmp/apps/correcao
-      - name: Medir
-        run: python3 .github/perf/measure.py v0.7.0 correcao
+          mkdir -p /tmp/apps/v0.7.0 /tmp/apps/correcao /tmp/art
+          gh release download v0.7.0 -p 'taskline-macos.zip' -D /tmp/apps/v0.7.0
+          ditto -x -k /tmp/apps/v0.7.0/*.zip /tmp/apps/v0.7.0
+          run=$(gh run list -w macOS -b fix/kuroe-v071-desempenho -L 1 --json databaseId -q '.[0].databaseId')
+          gh run watch $run --exit-status > /dev/null
+          gh run download $run -n taskline-macos -D /tmp/art
+          ditto -x -k /tmp/art/*.zip /tmp/apps/correcao
+      - name: Medir cenas
+        run: python3 .github/perf/scenarios.py v0.7.0 correcao
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: perf
+          name: perf-cenas
           path: /tmp/perf
