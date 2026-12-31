@@ -1217,8 +1217,16 @@ extension LiveEditor: UIViewRepresentable {
     public func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextView, context: Context) -> CGSize? {
         var width = proposal.width ?? 360
         if !width.isFinite || width <= 0 { width = 360 }
-        let fit = uiView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
-        return CGSize(width: width, height: max(minHeight, fit.height))
+        // na largura da tela o texto já está quase todo pronto: só o parágrafo editado é refeito
+        let height: CGFloat
+        if abs(uiView.textContainer.size.width - width) < 0.5 {
+            uiView.layoutManager.ensureLayout(for: uiView.textContainer)
+            let inset = uiView.textContainerInset
+            height = ceil(uiView.layoutManager.usedRect(for: uiView.textContainer).height + inset.top + inset.bottom)
+        } else {
+            height = uiView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
+        }
+        return CGSize(width: width, height: max(minHeight, height))
     }
 
     @MainActor
