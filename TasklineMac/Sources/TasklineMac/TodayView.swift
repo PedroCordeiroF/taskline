@@ -169,9 +169,13 @@ struct TodayView: View {
 
     private var noTimeSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            SectionTitle(text: "Sem hora hoje", count: noTime.count)
-            AssigneePill(tasks: unscheduled, stored: $assignee, fallback: .mine)
-            if noTime.isEmpty { EmptyNote(text: "Inbox zerada.") }
+            HStack(spacing: 8) {
+                SectionTitle(text: "Sem hora hoje", count: noTime.count)
+                    .fixedSize()
+                Spacer(minLength: 0)
+                AssigneePill(tasks: unscheduled, stored: $assignee, fallback: .mine, shrinks: true)
+            }
+            if noTime.isEmpty { NoTimeNote(tasks: unscheduled, stored: $assignee) }
             ForEach(noTime) { TaskCard(task: $0, forceSimple: true) }
         }
         .contentShape(Rectangle())

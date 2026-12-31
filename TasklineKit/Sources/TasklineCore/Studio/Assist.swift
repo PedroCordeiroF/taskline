@@ -197,9 +197,12 @@ public enum TextFormat {
 public enum LineTasks {
     /// Onde fica "Virar tarefa" no Mac: logo depois do fim do texto da linha, sempre no mesmo lugar.
     /// Sem espaço para o botão inteiro, sobra só o ícone, para não cobrir o que está escrito.
+    /// Lado do botão só com o ícone.
+    public static let compactButton: CGFloat = 28
+
     public static func buttonPlace(textEnd: CGFloat, width: CGFloat, button: CGFloat) -> (x: CGFloat, compact: Bool) {
         if textEnd + 12 + button <= width { return (textEnd + 12, false) }
-        return (min(textEnd + 6, width - 4), true)
+        return (min(textEnd + 6, width - compactButton), true)
     }
 
     /// Itens de checklist com texto e ainda sem tarefa, tocados pela seleção. Números a partir de 0.

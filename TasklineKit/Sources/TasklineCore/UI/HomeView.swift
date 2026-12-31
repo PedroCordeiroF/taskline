@@ -793,10 +793,14 @@ public struct TasksView<Host: StudioHost>: View {
                     #endif
                 }
                 PillSegments("Filtro", selection: $filter, options: Filter.allCases, expands: true) { $0.rawValue }
-                HStack(spacing: 8) {
-                    ProjectPill(projects: host.snapshot.projects, selection: $project)
-                    AssigneePill(tasks: host.snapshot.liveTasks.filter(\.isOpen), stored: $assignee, fallback: .all)
-                    Spacer(minLength: 0)
+                // lado a lado quando cabe; senão empilha e o nome longo trunca
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) {
+                        filterPills
+                        Spacer(minLength: 0)
+                    }
+                    VStack(alignment: .leading, spacing: 8) { filterPills }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 if tasks.isEmpty {
                     Text("Nenhuma tarefa aqui.").foregroundStyle(TLColor.muted).padding(.vertical, 20)
@@ -816,6 +820,14 @@ public struct TasksView<Host: StudioHost>: View {
             .padding(.trailing, trailing)
             .frame(maxWidth: .infinity)
         }
+    }
+
+    @ViewBuilder private var filterPills: some View {
+        ProjectPill(projects: host.snapshot.projects, selection: $project, shrinks: true)
+        // o dropdown mostra o mesmo recorte que a lista usa
+        AssigneePill(tasks: host.snapshot.liveTasks.filter(\.isOpen),
+                     stored: Binding(get: { scope.stored }, set: { assignee = $0 }),
+                     fallback: .all, allowsMine: filter != .agent, shrinks: true)
     }
 
     private func row(_ task: TaskItem) -> some View {

@@ -8,7 +8,14 @@ final class V070EditorTests: XCTestCase {
         XCTAssertFalse(full.compact)
         let tight = LineTasks.buttonPlace(textEnd: 560, width: 600, button: 120)
         XCTAssertTrue(tight.compact)
-        XCTAssertLessThanOrEqual(tight.x, 596)
+        XCTAssertLessThanOrEqual(tight.x + LineTasks.compactButton, 600)
+    }
+
+    func testMoveIsOffAtTheEnds() {
+        let tabs = NoteTabs(["a", "b"])
+        XCTAssertFalse(tabs.canShift("a", by: -1))
+        XCTAssertTrue(tabs.canShift("a", by: 1))
+        XCTAssertFalse(tabs.canShift("b", by: 1))
     }
 
     func testArrowFindsTheNearestBlockInTheSameColumn() {

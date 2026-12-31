@@ -89,11 +89,17 @@ struct WeekView: View {
 
     private var inbox: some View {
         VStack(alignment: .leading, spacing: 8) {
-            SectionTitle(text: "Sem hora", count: noTime.count)
-            AssigneePill(tasks: unscheduled, stored: $assignee, fallback: .mine)
+            HStack(spacing: 8) {
+                SectionTitle(text: "Sem hora", count: noTime.count)
+                    .fixedSize()
+                Spacer(minLength: 0)
+                AssigneePill(tasks: unscheduled, stored: $assignee, fallback: .mine, shrinks: true)
+            }
             ScrollView {
                 VStack(spacing: 8) {
-                    if noTime.isEmpty { EmptyNote(text: "Inbox zerada.") }
+                    if noTime.isEmpty {
+                        NoTimeNote(tasks: unscheduled, stored: $assignee)
+                    }
                     ForEach(noTime) { TaskCard(task: $0, forceSimple: true) }
                 }
                 .padding(.trailing, TLLayout.scrollGutter)
@@ -157,5 +163,23 @@ struct WeekView: View {
         }
         .frame(width: 44, height: CGFloat(14 * 60) * TLLayout.simplePoints, alignment: .topTrailing)
         .overlay(alignment: .top) { NowAnchor(y: nowY) }
+    }
+}
+
+/// Lista "Sem hora" vazia: avisa quando é o filtro que está escondendo tarefas.
+struct NoTimeNote: View {
+    let tasks: [TaskItem]
+    @Binding var stored: String
+
+    var body: some View {
+        if let note = AssigneeScope(stored: stored, fallback: .mine).hiddenNote(tasks) {
+            VStack(alignment: .leading, spacing: 6) {
+                EmptyNote(text: note)
+                Button("Mostrar todas") { stored = AssigneeScope.all.stored }
+                    .buttonStyle(AeliraButtonStyle())
+            }
+        } else {
+            EmptyNote(text: "Inbox zerada.")
+        }
     }
 }

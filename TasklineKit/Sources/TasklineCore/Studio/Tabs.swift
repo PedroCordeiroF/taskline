@@ -167,6 +167,13 @@ public struct NoteTabs: Codable, Equatable, Sendable {
         tidy()
     }
 
+    /// Se "mover" muda alguma coisa (nas pontas não muda).
+    public func canShift(_ id: String, by step: Int) -> Bool {
+        var moved = self
+        moved.shift(id, by: step)
+        return moved != self
+    }
+
     /// Soltar uma aba em cima de outra: entra no grupo dela, ou cria um com as duas.
     public mutating func join(_ id: String, with target: String) {
         guard id != target, ids.contains(id), ids.contains(target) else { return }

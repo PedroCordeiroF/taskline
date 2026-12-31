@@ -172,7 +172,10 @@ private struct FreeRow: View {
             Spacer()
             KMenu("Encaixar tarefa") {
                 let mine = AssigneeScope(stored: assignee, fallback: .mine) == .mine
-                let tasks = candidates.isEmpty ? [KItem("Nenhuma tarefa sem hora") {}]
+                let unscheduled = model.snapshot.tasks.filter { $0.isOpen && $0.scheduledAt == nil }
+                let empty = AssigneeScope(stored: assignee, fallback: .mine).hiddenNote(unscheduled)
+                    ?? "Nenhuma tarefa sem hora"
+                let tasks = candidates.isEmpty ? [KItem(empty, id: "empty") {}]
                     : candidates.map { task in
                         KItem(task.title, id: task.id.uuidString) { model.schedule(task.id, at: max(gap.start, roundedNow)) }
                     }

@@ -405,11 +405,12 @@ struct LineTaskButton: View {
                 }
             }
             .font(.system(size: 13, weight: .semibold))
-            .padding(.horizontal, compact ? 6 : 12)
+            .padding(.horizontal, compact ? 0 : 12)
             #if os(iOS)
             .frame(height: 44)
             #else
-            .frame(height: 28)
+            // 24 pt para não encostar na linha de cima
+            .frame(width: compact ? LineTasks.compactButton : nil, height: 24)
             #endif
             .floating(Capsule())
         }
@@ -459,7 +460,7 @@ struct AssistOverlay: View {
                 let place = LineTasks.buttonPlace(textEnd: line.rect.maxX, width: width, button: taskWidth)
                 LineTaskButton(compact: place.compact) { assist.promote?([line.line]) }
                     .fixedSize()
-                    .offset(x: place.x, y: line.rect.midY - 14)
+                    .offset(x: place.x, y: line.rect.midY - 12)
                     .background {
                         LineTaskButton {}.fixedSize().hidden().accessibilityHidden(true)
                             .background(GeometryReader { geo in

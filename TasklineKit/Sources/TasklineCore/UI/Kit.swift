@@ -391,7 +391,11 @@ public struct KDropdown<Value: Hashable>: View {
     private let options: [KOption<Value>]
     @Binding private var selection: Value
 
-    public init(_ label: String, selection: Binding<Value>, options: [KOption<Value>]) {
+    /// `shrinks` deixa o rótulo truncar quando a largura acaba.
+    private let shrinks: Bool
+
+    public init(_ label: String, selection: Binding<Value>, options: [KOption<Value>], shrinks: Bool = false) {
+        self.shrinks = shrinks
         self.label = label
         self._selection = selection
         self.options = options
@@ -408,7 +412,7 @@ public struct KDropdown<Value: Hashable>: View {
         } label: {
             KCapsule(current?.title ?? label, dot: current?.dot)
         }
-        .fixedSize()
+        .fixedSize(horizontal: !shrinks, vertical: true)
         .accessibilityValue(current?.title ?? "")
     }
 }
