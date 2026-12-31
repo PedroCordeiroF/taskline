@@ -99,3 +99,32 @@ public struct LinkIndex: Sendable {
         return ids
     }
 }
+
+/// Que tarefas citam cada nota. Percorre todas uma vez; quem escreve consulta a cada tecla.
+struct TaskLinkTable: Sendable {
+    private let names: [String: String]
+    private let promoted: [String: [String]]
+    private let tasks: [TaskItem]
+    private let refs: [UUID: [String]]
+    private var byNote: [String: [Int]] = [:]
+    private var byTitle: [String: [Int]] = [:]
+
+    init(_ index: LinkIndex, tasks: [TaskItem], refs: [UUID: [String]]) {
+        (names, promoted, self.tasks, self.refs) = (index.names, index.promoted, tasks, refs)
+        for (position, task) in tasks.enumerated() where task.deletedAt == nil && task.archivedAt == nil {
+            byTitle[StudioDoc.slug(task.title), default: []].append(position)
+            for id in index.notes(of: task, refs: refs[task.id] ?? []) { byNote[id, default: []].append(position) }
+        }
+    }
+
+    func isCurrent(_ index: LinkIndex, tasks: [TaskItem], refs: [UUID: [String]]) -> Bool {
+        self.tasks == tasks && self.refs == refs && names == index.names && promoted == index.promoted
+    }
+
+    /// Na ordem das tarefas: as que citam a nota e as que a nota cita pelo título.
+    func linked(note: String, named: Set<String>) -> [TaskItem] {
+        var positions = Set(byNote[note] ?? [])
+        for name in named { positions.formUnion(byTitle[name] ?? []) }
+        return positions.sorted().map { tasks[$0] }
+    }
+}

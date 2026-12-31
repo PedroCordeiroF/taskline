@@ -59,4 +59,21 @@ final class TypingCostTests: XCTestCase {
         _ = StudioGraph(docs: docs, tasks: tasks)
         print("LinkIndex + 300 tarefas + mapa: \(Date().timeIntervalSince(start)) s")
     }
+
+    func testTaskLinkTableKeepsOrderAndNoticesChanges() {
+        let docs = [StudioDoc(id: "projects/p/a.md", body: "# A\n- [ ] [[task:x]] item\n"), StudioDoc(id: "projects/p/b.md", body: "# B\n")]
+        var cites = TaskItem(title: "Cita"); cites.description = "ver [[a]]"
+        var promoted = TaskItem(title: "Promovida"); promoted.externalRef = "x"
+        var gone = cites; gone.id = UUID(); gone.deletedAt = Date()
+        let named = TaskItem(title: "Pelo Título")
+        let tasks = [named, cites, gone, promoted]
+        let index = LinkIndex(docs)
+        let table = TaskLinkTable(index, tasks: tasks, refs: [:])
+        XCTAssertEqual(table.linked(note: "projects/p/a.md", named: ["pelo-titulo"]).map(\.title), ["Pelo Título", "Cita", "Promovida"])
+        XCTAssertEqual(table.linked(note: "projects/p/b.md", named: []), [])
+        XCTAssertTrue(table.isCurrent(LinkIndex(docs), tasks: tasks, refs: [:]))
+        XCTAssertFalse(table.isCurrent(index, tasks: [named], refs: [:]))
+        XCTAssertFalse(table.isCurrent(index, tasks: tasks, refs: [named.id: ["b"]]))
+        XCTAssertFalse(table.isCurrent(LinkIndex([docs[1]]), tasks: tasks, refs: [:]))
+    }
 }

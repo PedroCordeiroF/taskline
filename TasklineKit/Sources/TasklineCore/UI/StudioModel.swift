@@ -65,6 +65,7 @@ public final class StudioModel: ObservableObject {
     private var searchTasks: [TaskItem] = []
     private var searchPass: Task<Void, Never>?
     private var linkCache: LinkIndex?
+    private var taskLinkCache: TaskLinkTable?
     private var graphCache: (projects: [Project], tasks: [TaskItem], refs: [UUID: [String]], graph: StudioGraph)?
 
     var links: LinkIndex {
@@ -652,11 +653,11 @@ public final class StudioModel: ObservableObject {
         // o que a nota cita e não é outra nota
         let index = links
         let named = Set(Markdown.links(doc.body).filter { Wikilink.resolve($0, in: index.names) == nil }.compactMap(Wikilink.key))
-        return host.snapshot.liveTasks.filter { task in
-            guard task.archivedAt == nil, task.externalRef.map(promoted.contains) != true else { return false }
-            return named.contains(StudioDoc.slug(task.title))
-                || index.notes(of: task, refs: taskRefs[task.id] ?? []).contains(doc.id)
-        }
+        let tasks = host.snapshot.tasks, refs = taskRefs
+        let table = taskLinkCache.flatMap { $0.isCurrent(index, tasks: tasks, refs: refs) ? $0 : nil }
+            ?? TaskLinkTable(index, tasks: tasks, refs: refs)
+        taskLinkCache = table
+        return table.linked(note: doc.id, named: named).filter { $0.externalRef.map(promoted.contains) != true }
     }
 
     // MARK: tarefas promovidas
