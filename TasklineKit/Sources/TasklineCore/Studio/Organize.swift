@@ -86,6 +86,60 @@ public enum Assignee {
     }
 }
 
+/// De quem é a tarefa que aparece: minhas, de um agente específico ou todas. Guardado neste aparelho.
+public enum AssigneeScope: Hashable, Sendable {
+    case all, mine
+    case agent(String)
+
+    public var stored: String {
+        switch self {
+        case .all: return "todos"
+        case .mine: return Assignee.me
+        case .agent(let name): return "agente:" + name
+        }
+    }
+
+    public init(stored: String, fallback: AssigneeScope) {
+        if stored == "todos" { self = .all }
+        else if stored == Assignee.me { self = .mine }
+        else if stored.hasPrefix("agente:") { self = .agent(String(stored.dropFirst(7))) }
+        else { self = fallback }
+    }
+
+    public var title: String {
+        switch self {
+        case .all: return "Todos"
+        case .mine: return "Eu"
+        case .agent(let name): return name
+        }
+    }
+
+    public func includes(_ task: TaskItem) -> Bool {
+        switch self {
+        case .all: return true
+        case .mine: return task.holder == nil
+        case .agent(let name): return task.holder?.lowercased() == name.lowercased()
+        }
+    }
+
+    /// "Todos", "Eu" e quem mais tem tarefa na lista (o escolhido não some do menu quando zera).
+    public static func options(_ tasks: [TaskItem], selected: AssigneeScope = .all) -> [AssigneeScope] {
+        var names: [String: String] = [:]
+        for name in tasks.compactMap(\.holder) { names[name.lowercased()] = names[name.lowercased()] ?? name }
+        if case .agent(let name) = selected { names[name.lowercased()] = names[name.lowercased()] ?? name }
+        return [.all, .mine] + names.sorted { $0.key < $1.key }.map { .agent($0.value) }
+    }
+}
+
+extension TaskItem {
+    /// Quem está com a tarefa, quando não sou eu. Sem responsável nem agente, é minha.
+    public var holder: String? {
+        if let assignee, !assignee.isEmpty { return assignee.lowercased() == Assignee.me ? nil : assignee }
+        guard let agentName, !agentName.isEmpty, agentState != .mine else { return nil }
+        return agentName
+    }
+}
+
 public enum FilterField: String, CaseIterable, Codable, Sendable {
     case status = "Status", priority = "Prioridade", assignee = "Responsável", tag = "Tag", type = "Tipo"
     case visibility = "Visibilidade"

@@ -94,6 +94,16 @@ public enum SlashMenu {
 }
 
 /// A nota em pedaços: texto que se escreve e mídia (imagem, desenho, diagrama) que se vê no lugar.
+/// A nota com imagem ou tabela tem um editor para cada trecho de texto: as setas passam de um para o outro.
+public enum EditorNeighbor {
+    /// Índice do editor logo abaixo (ou acima) de `from`, na mesma coluna. Coordenadas com o y crescendo para baixo.
+    public static func pick(from: CGRect, among frames: [CGRect], down: Bool) -> Int? {
+        let column = frames.indices.filter { frames[$0].minX < from.maxX && frames[$0].maxX > from.minX }
+        if down { return column.filter { frames[$0].minY > from.minY + 1 }.min { frames[$0].minY < frames[$1].minY } }
+        return column.filter { frames[$0].minY < from.minY - 1 }.max { frames[$0].minY < frames[$1].minY }
+    }
+}
+
 public enum NoteParts {
     public struct Part: Equatable, Sendable {
         public var text: String

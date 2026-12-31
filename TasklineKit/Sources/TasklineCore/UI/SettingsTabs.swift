@@ -555,7 +555,7 @@ public struct ShortcutSettings: View {
     private static let groups: [(String, [ShortcutAction])] = [
         ("Global", [.toggleScheme, .palette, .toggleSidebar, .newTask, .newNote, .themes, .settings, .refresh]),
         ("Ir para", [.home, .agenda, .tasks, .map, .changes, .graph, .daily]),
-        ("Notas e abas", [.properties, .closeTab, .nextTab, .previousTab]),
+        ("Notas e abas", [.properties, .closeTab, .nextTab, .previousTab, .moveTabLeft, .moveTabRight]),
     ]
 
     public var body: some View {

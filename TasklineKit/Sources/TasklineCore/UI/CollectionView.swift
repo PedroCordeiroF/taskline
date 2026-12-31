@@ -311,7 +311,9 @@ struct ProjectTasks<Host: StudioHost>: View {
 
     private func add(to project: Project) {
         let text = title.trimmingCharacters(in: .whitespaces)
-        guard !text.isEmpty, let mutation = Mutation.add(.tasks, TaskItem(title: text, projectID: project.id)) else { return }
+        var task = TaskItem(title: text, projectID: project.id)
+        task.assignee = Assignee.me
+        guard !text.isEmpty, let mutation = Mutation.add(.tasks, task) else { return }
         host.perform([mutation])
         title = ""
     }

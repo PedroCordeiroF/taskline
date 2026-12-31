@@ -27,6 +27,8 @@ public enum QuickCapture {
         /// Data com hora vira bloco; `até` e data sem hora viram prazo.
         public func task(id: UUID = UUID(), today: Day, now: Date = Date(), timeZone: TimeZone = .app) -> TaskItem {
             var task = TaskItem(id: id, title: title, priority: priority ?? .medium, projectID: projectID)
+            // o que eu capturo é meu, inclusive pela Siri e pelo Botão de Ação
+            task.assignee = Assignee.me
             if let minute {
                 task.scheduledAt = (day ?? today).date(minute: minute, timeZone: timeZone)
                 task.durationMin = durationMin ?? AgendaItem.defaultTaskMinutes

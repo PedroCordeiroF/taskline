@@ -195,6 +195,13 @@ public enum TextFormat {
 
 /// Que linhas do texto podem virar tarefa.
 public enum LineTasks {
+    /// Onde fica "Virar tarefa" no Mac: logo depois do fim do texto da linha, sempre no mesmo lugar.
+    /// Sem espaço para o botão inteiro, sobra só o ícone, para não cobrir o que está escrito.
+    public static func buttonPlace(textEnd: CGFloat, width: CGFloat, button: CGFloat) -> (x: CGFloat, compact: Bool) {
+        if textEnd + 12 + button <= width { return (textEnd + 12, false) }
+        return (min(textEnd + 6, width - 4), true)
+    }
+
     /// Itens de checklist com texto e ainda sem tarefa, tocados pela seleção. Números a partir de 0.
     public static func eligible(_ text: String, _ range: NSRange) -> [Int] {
         let ns = text as NSString
