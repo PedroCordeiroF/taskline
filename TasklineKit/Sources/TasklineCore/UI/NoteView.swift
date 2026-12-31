@@ -782,7 +782,10 @@ public struct MarkdownBody<Host: StudioHost>: View {
             for run in part.runs where run.inlinePresentationIntent?.contains(.strikethrough) == true {
                 part[run.range].strikethroughStyle = .single
             }
-            if let kind = segment.highlight { part.backgroundColor = TLColor.highlight(kind) }
+            if let kind = segment.highlight {
+                part.backgroundColor = TLColor.highlight(kind)
+                part.underlineStyle = Text.LineStyle(color: TLColor.highlightStripe(kind))
+            }
             if let link = segment.link {
                 let encoded = link.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
                 part.link = URL(string: "aelira://" + encoded)

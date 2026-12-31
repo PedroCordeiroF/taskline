@@ -79,13 +79,12 @@ public enum TLColor {
     public static var shadow: Color { tl(RGBA(0x00000000), RGBA(0x0000000F)) }
 
     public static func highlight(_ kind: Highlight) -> Color {
-        switch kind {
-        // o padrão é lima pastel: na cor de destaque parecia texto selecionado
-        case .focus: return tagFill("lime")
-        case .attention: return theme { $0.hlW }
-        case .positive: return theme { $0.hlP }
-        case .note: return theme { $0.hlN }
-        }
+        tl(Appearance.theme.dark.highlightFill(kind, dark: true),
+           Appearance.theme.light.highlightFill(kind, dark: false))
+    }
+
+    public static func highlightStripe(_ kind: Highlight) -> Color {
+        tl(Appearance.theme.dark.highlightStripe(kind), Appearance.theme.light.highlightStripe(kind))
     }
 
     /// Fundo da tag: a cor nomeada misturada com a superfície do tema (42% no claro, 20% no escuro).

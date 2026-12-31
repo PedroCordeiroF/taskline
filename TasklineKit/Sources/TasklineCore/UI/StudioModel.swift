@@ -82,6 +82,7 @@ public final class StudioModel: ObservableObject {
     }
     @Published public var collectionLens: CollectionLens = .list
     @Published public private(set) var colors = PropertyColors()
+    @Published public private(set) var propertyRules = PropertyRules()
     /// Abrir o ⌘K com o painel de temas na tela desfaz a prévia.
     @Published public var paletteOpen = false { didSet { if paletteOpen, themeHudOpen { closeThemeHud(apply: false) } } }
     /// Fechar as Configurações (fora do Esc) guarda o que está na tela.
@@ -149,6 +150,7 @@ public final class StudioModel: ObservableObject {
         searchTasks = []
         tabs = Self.storedTabs(demo: demo)
         loadColors()
+        loadRules()
         reload()
         if demo && SmokeHarness.active {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in self?.smoke() }
@@ -286,6 +288,19 @@ public final class StudioModel: ObservableObject {
         let seed = isDemoVault ? ["tag:release": "blue", "tag:mac": "coral", "tag:ci": "aqua", "tag:apple": "lilac",
                                   "tag:decisões": "pink"] : [:]
         colors = PropertyColors(seed.merging(saved as? [String: String] ?? [:]) { _, chosen in chosen })
+    }
+
+    private var rulesKey: String { isDemoVault ? "kuroe.propertyRules.demo" : "kuroe.propertyRules" }
+
+    /// Regras de ocultar propriedades: só neste aparelho, nada vai para o arquivo.
+    private func loadRules() {
+        propertyRules = UserDefaults.standard.data(forKey: rulesKey)
+            .flatMap { try? JSONDecoder().decode(PropertyRules.self, from: $0) } ?? PropertyRules()
+    }
+
+    public func setRule(_ visibility: PropertyVisibility, key: String, type: String) {
+        propertyRules.set(visibility, key, type: type)
+        if let data = try? JSONEncoder().encode(propertyRules) { UserDefaults.standard.set(data, forKey: rulesKey) }
     }
 
     public func setColor(_ color: String?, property: String, value: String) {

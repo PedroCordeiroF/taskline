@@ -1,48 +1,72 @@
 #if canImport(SwiftUI)
 import SwiftUI
 
-/// Favoritas do projeto: mini-cartões com título em serifa e a cor do projeto como identidade.
-struct FavoriteStrip: View {
+/// Favoritas do projeto: grade no Mac, lista no iPhone, com a cor do projeto como identidade.
+struct FavoriteSection: View {
     @ObservedObject var studio: StudioModel
     let docs: [StudioDoc]
     let color: String?
+    @State private var all = false
+
+    private var tint: Color { TLColor.project(color) }
+
+    #if os(iOS)
+    private static let limit = 4
+    #else
+    private static let limit = 6
+    #endif
 
     var body: some View {
-        if !docs.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("FAVORITAS").font(.caption.weight(.bold)).foregroundStyle(TLColor.muted)
-                    .accessibilityAddTraits(.isHeader)
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 12) {
-                        ForEach(docs.prefix(6)) { doc in card(doc) }
-                        if docs.count > 6 {
-                            Text("+\(docs.count - 6)").font(.callout.weight(.semibold)).foregroundStyle(TLColor.muted)
-                        }
-                    }
-                    .padding(.vertical, 2)
+        VStack(alignment: .leading, spacing: 10) {
+            if docs.isEmpty {
+                HStack(spacing: 10) {
+                    KuroeMark(size: 24).foregroundStyle(TLColor.faint)
+                    Text("Marque uma nota com a estrela para ela ficar aqui.")
+                        .font(.footnote).foregroundStyle(TLColor.muted)
+                }
+            } else {
+                HStack(spacing: 6) {
+                    Image(systemName: "star.fill").foregroundStyle(tint)
+                    Text("Favoritas · \(docs.count)")
+                }
+                .font(.callout.weight(.bold))
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isHeader)
+                list(all ? docs : Array(docs.prefix(Self.limit)))
+                if docs.count > Self.limit {
+                    Button(all ? "Ver menos" : "Ver todas (\(docs.count))") { all.toggle() }
+                        .buttonStyle(AeliraButtonStyle(.quiet))
                 }
             }
         }
     }
 
+    #if os(macOS)
+    private func list(_ docs: [StudioDoc]) -> some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 12)], alignment: .leading, spacing: 12) {
+            ForEach(docs) { doc in card(doc) }
+        }
+    }
+
     private func card(_ doc: StudioDoc) -> some View {
-        let shape = RoundedRectangle(cornerRadius: TLShape.card, style: .continuous)
-        let tint = TLColor.project(color)
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
         return ZStack(alignment: .topTrailing) {
             Button { studio.open(doc.id) } label: {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(doc.title).font(.system(.title3, design: .serif).weight(.semibold))
+                    Text(doc.title).font(.system(size: 17, weight: .semibold, design: .serif))
                         .lineLimit(2).multilineTextAlignment(.leading)
                         .padding(.trailing, 28)
-                    Text(detail(doc)).font(.caption).foregroundStyle(TLColor.muted).lineLimit(1)
+                    Text(Self.snippet(doc)).font(.system(size: 12)).foregroundStyle(TLColor.muted)
+                        .lineLimit(2).multilineTextAlignment(.leading)
+                    Spacer(minLength: 0)
+                    Text(detail(doc)).font(.caption2).foregroundStyle(TLColor.muted).lineLimit(1)
                 }
-                .padding(.leading, 18).padding([.vertical, .trailing], 14)
-                .frame(maxWidth: .infinity, minHeight: 92, alignment: .topLeading)
+                .padding(.leading, 16).padding([.vertical, .trailing], 12)
+                .frame(maxWidth: .infinity, minHeight: 128, maxHeight: 128, alignment: .topLeading)
                 .background {
                     ZStack(alignment: .leading) {
                         TLColor.card
-                        LinearGradient(colors: [tint.opacity(0.22), tint.opacity(0.02)],
-                                       startPoint: .leading, endPoint: .trailing)
+                        tint.opacity(0.16)
                         tint.frame(width: 3)
                     }
                 }
@@ -53,25 +77,99 @@ struct FavoriteStrip: View {
             .buttonStyle(.plain)
             Button { studio.toggleStar(doc.id) } label: {
                 Image(systemName: "star.fill").foregroundStyle(TLColor.accentText)
-                    .frame(width: 36, height: 36).contentShape(Rectangle())
+                    .frame(width: 32, height: 32).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .padding(4)
             .accessibilityLabel("Tirar \(doc.title) das favoritas")
         }
-        #if os(iOS)
-        .frame(width: 200)
-        #else
-        .frame(width: 250)
-        #endif
     }
 
     private func detail(_ doc: StudioDoc) -> String {
-        let links = Markdown.links(doc.body).count
         let kind = doc.isPrivate ? "Só você" : doc.kind.title
-        return links == 0 ? kind : "\(kind) · \(links) \(links == 1 ? "link" : "links")"
+        guard let date = doc.meta.text("updated").flatMap({ Day(String($0.prefix(10))).readable }) else { return kind }
+        return date + " · " + kind
+    }
+    #else
+    private func list(_ docs: [StudioDoc]) -> some View {
+        VStack(spacing: 0) {
+            ForEach(docs) { doc in
+                SwipeToUnfavorite(remove: { studio.toggleStar(doc.id) }) { row(doc) }
+                if doc.id != docs.last?.id { Divider() }
+            }
+        }
+        .glass()
+    }
+
+    private func row(_ doc: StudioDoc) -> some View {
+        Button { studio.open(doc.id) } label: {
+            HStack(spacing: 10) {
+                tint.frame(width: 3, height: 44).clipShape(Capsule())
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(doc.title).font(.system(.body, design: .serif, weight: .semibold)).lineLimit(1)
+                    Text(Self.snippet(doc)).font(.caption).foregroundStyle(TLColor.muted).lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right").font(.caption).foregroundStyle(TLColor.muted)
+            }
+            .padding(.horizontal, 12)
+            .frame(minHeight: 68)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            Button("Tirar das favoritas", systemImage: "star.slash") { studio.toggleStar(doc.id) }
+        }
+        .accessibilityAction(named: "Tirar das favoritas") { studio.toggleStar(doc.id) }
+    }
+    #endif
+
+    /// Primeiro texto corrido da nota.
+    private static func snippet(_ doc: StudioDoc) -> String {
+        for line in doc.body.components(separatedBy: "\n") where !line.hasPrefix("#") {
+            let text = Markdown.plain(line.trimmingCharacters(in: CharacterSet(charactersIn: ">-* \t")))
+            if !text.isEmpty { return String(text.prefix(160)) }
+        }
+        return ""
     }
 }
+
+#if os(iOS)
+/// Deslizar para a esquerda mostra "Tirar" (a lista mora dentro de uma rolagem, sem `List`).
+private struct SwipeToUnfavorite<Content: View>: View {
+    let remove: () -> Void
+    @ViewBuilder let content: () -> Content
+    @State private var open = false
+
+    var body: some View {
+        HStack(spacing: 0) {
+            content().frame(maxWidth: .infinity)
+            if open {
+                Button {
+                    open = false
+                    remove()
+                } label: {
+                    Label("Tirar", systemImage: "star.slash").labelStyle(.iconOnly)
+                        .foregroundStyle(TLColor.bg)
+                        .frame(width: 72)
+                        .frame(maxHeight: .infinity)
+                        .background(TLColor.text)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Tirar das favoritas")
+                .transition(.move(edge: .trailing))
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .clipped()
+        .simultaneousGesture(DragGesture(minimumDistance: 24).onEnded { value in
+            let x = value.translation.width
+            guard abs(x) > abs(value.translation.height) * 2 else { return }
+            withAnimation(.snappy) { open = x < 0 }
+        })
+    }
+}
+#endif
 
 /// Linha de nota com a estrela de favorita no ponteiro.
 struct DocRow: View {
@@ -113,87 +211,6 @@ struct DocRow: View {
             Button(doc.isFavorite ? "Tirar das favoritas" : "Favoritar",
                    systemImage: doc.isFavorite ? "star.slash" : "star") { studio.toggleStar(doc.id) }
         }
-    }
-}
-
-/// Cápsula de controle da linha de visões.
-struct ControlPill: View {
-    let text: String
-    var symbol: String? = nil
-    var active = false
-    var chevron = true
-
-    var body: some View {
-        HStack(spacing: 6) {
-            if let symbol { Image(systemName: symbol) }
-            Text(text).lineLimit(1)
-            if chevron { Image(systemName: "chevron.down").font(.caption2) }
-        }
-        .font(.footnote.weight(.semibold))
-        .foregroundStyle(TLColor.text)
-        .padding(.horizontal, 12)
-        #if os(iOS)
-        .frame(minHeight: 36)
-        #else
-        .frame(minHeight: 28)
-        #endif
-        .background(active ? TLColor.accentSoft : TLColor.card2, in: Capsule())
-        .overlay(Capsule().strokeBorder(TLColor.edge))
-        .contentShape(Capsule())
-    }
-}
-
-/// Escolha dos filtros; no iPhone também o agrupamento.
-struct FilterPanel: View {
-    @Binding var prefs: CollectionPrefs
-    let facts: [ItemFacts]
-    var grouping = false
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                if grouping {
-                    section("Agrupar") {
-                        ForEach(GroupField.allCases, id: \.self) { field in
-                            choice(field.rawValue, on: prefs.group == field) { prefs.group = field }
-                        }
-                    }
-                }
-                ForEach(FilterField.allCases, id: \.self) { field in
-                    let values = options(field)
-                    if !values.isEmpty {
-                        section(field.rawValue) {
-                            ForEach(values, id: \.self) { value in
-                                choice(value, on: prefs.filters[field]?.contains(value) == true) {
-                                    prefs.toggle(field, value)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .foregroundStyle(TLColor.text)
-    }
-
-    /// O que existe no projeto, mais o que já está marcado.
-    private func options(_ field: FilterField) -> [String] {
-        Array(Set(facts.flatMap(field.values)).union(prefs.filters[field] ?? [])).sorted()
-    }
-
-    private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.caption.weight(.bold)).foregroundStyle(TLColor.muted).accessibilityAddTraits(.isHeader)
-            TLChipFlow { content() }
-        }
-    }
-
-    private func choice(_ title: String, on: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) { ControlPill(text: title, symbol: on ? "checkmark" : nil, active: on, chevron: false) }
-            .buttonStyle(.plain)
-            .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 

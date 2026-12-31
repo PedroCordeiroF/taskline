@@ -229,8 +229,8 @@ struct TableEditor: View {
         let position = selected ?? MarkdownTable.Cell(0, 0)
         return ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 4) {
-                Menu { rowItems(table, position) } label: { pill("Linha", "rectangle.split.1x2") }
-                Menu { columnItems(table, position.column) } label: { pill("Coluna", "rectangle.split.2x1") }
+                KMenu("Linha", items: { rowChoices(table, position) }) { pill("Linha", "rectangle.split.1x2") }
+                KMenu("Coluna", items: { columnChoices(table, position.column) }) { pill("Coluna", "rectangle.split.2x1") }
                 Button {
                     scroll.toggle()
                     savePrefs()
@@ -255,8 +255,6 @@ struct TableEditor: View {
                 } label: { pill("Pronto", "checkmark") }
             }
             .buttonStyle(.plain)
-            .menuStyle(.button)
-            .menuIndicator(.hidden)
             .padding(3)
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -268,6 +266,34 @@ struct TableEditor: View {
             .lineLimit(1).fixedSize()
             .padding(.horizontal, 10).frame(height: target)
             .contentShape(Capsule())
+    }
+
+    private func rowChoices(_ table: MarkdownTable, _ position: MarkdownTable.Cell) -> [KItem] {
+        var items: [KItem] = []
+        if position.row > 0 { items.append(KItem("Inserir linha acima") { change { $0.insertRow(at: position.row) } }) }
+        items.append(KItem("Inserir linha abaixo") { change { $0.insertRow(at: position.row + 1) } })
+        if position.row > 0, table.rowCount > 2 {
+            items.append(KItem("Excluir linha", destructive: true, separated: true) { change { $0.removeRow(position.row) } })
+        }
+        return items
+    }
+
+    private func columnChoices(_ table: MarkdownTable, _ column: Int) -> [KItem] {
+        var items = [
+            KItem("Inserir coluna à esquerda") { change { $0.insertColumn(at: column) } },
+            KItem("Inserir coluna à direita") { change { $0.insertColumn(at: column + 1) } },
+            KItem("Alinhar à esquerda", separated: true) { change { $0.setAlign(.left, column: column) } },
+            KItem("Centralizar") { change { $0.setAlign(.center, column: column) } },
+            KItem("Alinhar à direita") { change { $0.setAlign(.right, column: column) } },
+            KItem("Ordenar A → Z", separated: true) { change { $0.sort(column: column, ascending: true) } },
+            KItem("Ordenar Z → A") { change { $0.sort(column: column, ascending: false) } },
+            KItem("Coluna mais larga") { nudge(table, column, by: 40) },
+            KItem("Coluna mais estreita") { nudge(table, column, by: -40) },
+        ]
+        if table.columnCount > 1 {
+            items.append(KItem("Excluir coluna", destructive: true, separated: true) { change { $0.removeColumn(column) } })
+        }
+        return items
     }
 
     @ViewBuilder private func rowItems(_ table: MarkdownTable, _ position: MarkdownTable.Cell) -> some View {

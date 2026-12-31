@@ -110,6 +110,8 @@ private enum LiveStyle {
                 storage.addAttribute(.foregroundColor, value: PlatformColor(TLColor.muted), range: range)
             case .highlight(let kind):
                 storage.addAttribute(.backgroundColor, value: PlatformColor(TLColor.highlight(kind)), range: range)
+                storage.addAttribute(.underlineStyle, value: NSUnderlineStyle.thick.rawValue, range: range)
+                storage.addAttribute(.underlineColor, value: PlatformColor(TLColor.highlightStripe(kind)), range: range)
             case .link(let name):
                 if name.hasPrefix("task:") {
                     // a referência à tarefa não precisa aparecer na leitura

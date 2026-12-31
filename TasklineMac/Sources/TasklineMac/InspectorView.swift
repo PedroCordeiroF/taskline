@@ -14,6 +14,7 @@ struct InspectorView: View {
                        today: model.today,
                        trailingSpace: TLLayout.scrollGutter,
                        notes: notes,
+                       people: model.snapshot.liveTasks.compactMap(\.holder),
                        actions: actions) {
             Button { model.detailPresentation = model.detailPresentation.other } label: {
                 Label(popup ? "Fixar na lateral" : "Abrir como popup",
