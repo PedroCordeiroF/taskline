@@ -571,7 +571,7 @@ public struct KColorDropdown: View {
                     ForEach(TLPalette.names, id: \.self) { name in
                         Button { selection = name; close() } label: { swatch(name) }
                             .buttonStyle(.plain)
-                            .accessibilityLabel("Cor " + name)
+                            .accessibilityLabel("Cor " + TLPalette.title(name))
                             .accessibilityAddTraits(selection == name ? .isSelected : [])
                     }
                 }
@@ -595,18 +595,18 @@ public struct KColorDropdown: View {
             .frame(width: 292)
             #endif
         } label: {
-            KCapsule(selection ?? "Definir", dot: selection.map { TLColor.project($0) }, empty: selection == nil,
+            KCapsule(selection.map(TLPalette.title) ?? "Definir", dot: selection.map { TLColor.project($0) }, empty: selection == nil,
                      style: style)
         }
         .fixedSize()
-        .accessibilityValue(selection ?? "Sem cor")
+        .accessibilityValue(selection.map(TLPalette.title) ?? "Sem cor")
     }
 
     private func swatch(_ name: String) -> some View {
         VStack(spacing: 4) {
             Circle().fill(TLColor.project(name)).frame(width: 26, height: 26)
                 .overlay(Circle().strokeBorder(TLColor.text, lineWidth: selection == name ? 2 : 0))
-            Text(name).font(.caption2).lineLimit(1).minimumScaleFactor(0.8)
+            Text(TLPalette.title(name)).font(.caption2).lineLimit(1).minimumScaleFactor(0.8)
                 .foregroundStyle(selection == name ? TLColor.text : TLColor.muted)
         }
         .frame(maxWidth: .infinity, minHeight: 48)

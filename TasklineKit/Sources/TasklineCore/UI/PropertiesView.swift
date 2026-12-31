@@ -113,6 +113,7 @@ struct PropertiesEditor: View {
     @State private var revealed: Set<String> = []
     /// "Mostrar ocultas": vale só enquanto a nota está aberta.
     @State private var showingHidden = false
+    @State private var pickingStatusColor = false
 
     private static let standard = ["type", "project", "status", "tags", "scope"]
     private var schema: [String] { PropertyNames.schema(meta.text("type") ?? doc.kind.rawValue) }
@@ -166,8 +167,11 @@ struct PropertiesEditor: View {
     private func visibilityBar(_ count: Int) -> some View {
         HStack(spacing: 16) {
             if count > 0 {
-                Button(showingHidden ? "Recolher ocultas" : "Mostrar ocultas · \(count)") { showingHidden.toggle() }
-                    .buttonStyle(.plain)
+                Button { showingHidden.toggle() } label: {
+                    Text(showingHidden ? "Recolher ocultas" : "Mostrar ocultas · \(count)")
+                        .frame(minHeight: KMetrics.control).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
             KPanel(title: "Gerenciar propriedades", tall: true) { close in
                 PropertyRulesPanel(studio: studio, type: kind, keys: keys, close: close)
@@ -294,21 +298,26 @@ struct PropertiesEditor: View {
                       options: PropertyNames.types.map { KOption($0.0, $0.1) }, style: .inline)
         case "status":
             let status = meta.text("status")
-            HStack(spacing: 6) {
-                if let status { ColorablePill(studio: studio, property: "status", value: status) }
-                KMenu("Status") {
-                    PropertyNames.statuses.map { s in KItem(s, checked: s == status) { meta["status"] = .text(s) } }
-                        + [KItem("Sem status", id: "__none", checked: status == nil) { meta["status"] = nil }]
-                } label: {
-                    if status == nil {
-                        KCapsule("Definir", empty: true, style: .inline)
-                    } else {
-                        Image(systemName: "chevron.down").font(.caption2).foregroundStyle(TLColor.faint)
-                            .frame(minWidth: 28, minHeight: KMetrics.control)
+            let names = PropertyNames.statuses
+                + (status.map { PropertyNames.statuses.contains($0) ? [] : [$0] } ?? [])
+            KDropdown("Status", selection: Binding(get: { status }, set: { meta["status"] = $0.map { .text($0) } }),
+                      options: names.map { s in
+                          KOption<String?>(s, s, dot: studio.colors.color("status", s).map { TLColor.project($0) })
+                      } + [KOption<String?>(nil, "Sem status", unset: true)],
+                      style: .inline)
+                .contextMenu {
+                    if status != nil { Button("Escolher cor") { pickingStatusColor = true } }
+                }
+                .accessibilityAction(named: "Escolher cor") { pickingStatusColor = status != nil }
+                .popover(isPresented: $pickingStatusColor) {
+                    if let status {
+                        ColorSwatches(title: status, selected: studio.colors.color("status", status),
+                                      note: "vale para esta opção, neste aparelho") {
+                            studio.setColor($0, property: "status", value: status)
+                            pickingStatusColor = false
+                        }
                     }
                 }
-                .fixedSize()
-            }
         case "assignee":
             assignee
         case "project":

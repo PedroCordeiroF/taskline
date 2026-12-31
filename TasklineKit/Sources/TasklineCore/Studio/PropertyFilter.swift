@@ -13,6 +13,14 @@ public struct FilterClause: Codable, Equatable, Identifiable, Sendable {
         self.negated = negated
         self.values = values
     }
+
+    public init(from decoder: Decoder) throws {
+        let box = try decoder.container(keyedBy: CodingKeys.self)
+        field = try box.decode(String.self, forKey: .field)
+        negated = try box.decode(Bool.self, forKey: .negated)
+        values = try box.decode(Set<String>.self, forKey: .values)
+        if field == "status" { values = Set(values.map(TaskStatus.canonicalTitle)) }
+    }
 }
 
 /// "Ou" dentro da mesma propriedade, "e" entre propriedades.
@@ -40,6 +48,7 @@ public struct PropertyFilter: Codable, Equatable, Sendable {
     }
 
     public mutating func toggle(_ field: String, _ value: String) {
+        let value = field == "status" ? TaskStatus.canonicalTitle(value) : value
         edit(field) { if $0.values.remove(value) == nil { $0.values.insert(value) } }
     }
 

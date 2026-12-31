@@ -56,7 +56,7 @@ struct FavoriteSection: View {
                     Text(doc.title).font(.system(size: 17, weight: .semibold, design: .serif))
                         .lineLimit(2).multilineTextAlignment(.leading)
                         .padding(.trailing, 28)
-                    Text(Self.snippet(doc)).font(.system(size: 12)).foregroundStyle(TLColor.muted)
+                    Text(Markdown.excerpt(doc.body)).font(.system(size: 12)).foregroundStyle(TLColor.muted)
                         .lineLimit(2).multilineTextAlignment(.leading)
                     Spacer(minLength: 0)
                     Text(detail(doc)).font(.caption2).foregroundStyle(TLColor.muted).lineLimit(1)
@@ -107,7 +107,7 @@ struct FavoriteSection: View {
                 tint.frame(width: 3, height: 44).clipShape(Capsule())
                 VStack(alignment: .leading, spacing: 3) {
                     Text(doc.title).font(.system(.body, design: .serif, weight: .semibold)).lineLimit(1)
-                    Text(Self.snippet(doc)).font(.caption).foregroundStyle(TLColor.muted).lineLimit(1)
+                    Text(Markdown.excerpt(doc.body)).font(.caption).foregroundStyle(TLColor.muted).lineLimit(1)
                 }
                 Spacer(minLength: 8)
                 Image(systemName: "chevron.right").font(.caption).foregroundStyle(TLColor.muted)
@@ -123,15 +123,6 @@ struct FavoriteSection: View {
         .accessibilityAction(named: "Tirar das favoritas") { studio.toggleStar(doc.id) }
     }
     #endif
-
-    /// Primeiro texto corrido da nota.
-    private static func snippet(_ doc: StudioDoc) -> String {
-        for line in doc.body.components(separatedBy: "\n") where !line.hasPrefix("#") {
-            let text = Markdown.plain(line.trimmingCharacters(in: CharacterSet(charactersIn: ">-* \t")))
-            if !text.isEmpty { return String(text.prefix(160)) }
-        }
-        return ""
-    }
 }
 
 #if os(iOS)
