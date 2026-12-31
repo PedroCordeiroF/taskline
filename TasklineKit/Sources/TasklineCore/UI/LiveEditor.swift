@@ -647,11 +647,11 @@ final class LiveTextView: NSTextView {
     /// fica guardado e só refaz o parágrafo editado.
     func textHeight(width: CGFloat) -> CGFloat? {
         guard let layout = layoutManager, let container = textContainer, let storage = textStorage else { return nil }
-        if container.containerSize.width == width {
+        if abs(container.containerSize.width - width) < 0.5 {
             layout.ensureLayout(for: container)
             return layout.usedRect(for: container).height
         }
-        if let probe = probes.first(where: { $0.container.containerSize.width == width }) {
+        if let probe = probes.first(where: { abs($0.container.containerSize.width - width) < 0.5 }) {
             probe.layout.ensureLayout(for: probe.container)
             return probe.layout.usedRect(for: probe.container).height
         }

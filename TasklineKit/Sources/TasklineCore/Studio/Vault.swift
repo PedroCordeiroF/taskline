@@ -26,16 +26,62 @@ public struct Vault: Sendable {
 
     public func read(_ path: String) -> StudioDoc? { source(path).map { StudioDoc(path: path, source: $0) } }
 
+    /// Nome, data e tamanho de cada arquivo da pasta: muda quando algo é gravado, criado ou apagado,
+    /// sem precisar abrir nenhum deles.
+    public func fingerprint() -> Int {
+        let keys: [URLResourceKey] = [.contentModificationDateKey, .fileSizeKey]
+        guard let walk = fm.enumerator(at: root, includingPropertiesForKeys: keys) else { return 0 }
+        var sum = 0
+        for case let file as URL in walk {
+            let values = try? file.resourceValues(forKeys: Set(keys))
+            var hasher = Hasher()
+            hasher.combine(file.path)
+            hasher.combine(values?.contentModificationDate)
+            hasher.combine(values?.fileSize)
+            sum = sum &+ hasher.finalize()
+        }
+        return sum
+    }
+
+    /// O que já foi lido de um arquivo de tarefa; vale enquanto a data e o tamanho não mudarem.
+    public struct TaskRefEntry: Sendable {
+        let modified: Date
+        let size: Int
+        let id: UUID?
+        let names: [String]
+    }
+
     /// O que cada arquivo de tarefa cita com `[[…]]`: no cabeçalho (`links:`), na descrição ou no checklist.
     public func taskReferences() -> [UUID: [String]] {
+        var cache: [String: TaskRefEntry] = [:]
+        return taskReferences(cache: &cache)
+    }
+
+    /// Igual, mas só abre os arquivos que mudaram desde a última vez.
+    public func taskReferences(cache: inout [String: TaskRefEntry]) -> [UUID: [String]] {
         let base = root.appendingPathComponent("tasks")
         var out: [UUID: [String]] = [:]
+        var next: [String: TaskRefEntry] = [:]
         for name in (try? fm.contentsOfDirectory(atPath: base.path)) ?? [] where name.hasSuffix(".md") {
-            guard let source = source("tasks/" + name), source.contains("[["),
-                  let id = Frontmatter.parse(source).0.text("id").flatMap(UUID.init(uuidString:)) else { continue }
-            let names = Wikilink.targets(source)
-            if !names.isEmpty { out[id] = names }
+            let path = base.appendingPathComponent(name).path
+            let attributes = try? fm.attributesOfItem(atPath: path)
+            let modified = attributes?[.modificationDate] as? Date ?? .distantPast
+            let size = (attributes?[.size] as? NSNumber)?.intValue ?? -1
+            let entry: TaskRefEntry
+            if let old = cache[path], old.modified == modified, old.size == size {
+                entry = old
+            } else {
+                var id: UUID?, names: [String] = []
+                if let source = source("tasks/" + name), source.contains("[[") {
+                    id = Frontmatter.parse(source).0.text("id").flatMap(UUID.init(uuidString:))
+                    names = Wikilink.targets(source)
+                }
+                entry = TaskRefEntry(modified: modified, size: size, id: id, names: names)
+            }
+            next[path] = entry
+            if let id = entry.id, !entry.names.isEmpty { out[id] = entry.names }
         }
+        cache = next
         return out
     }
 

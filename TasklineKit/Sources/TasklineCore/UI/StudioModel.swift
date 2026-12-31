@@ -66,6 +66,7 @@ public final class StudioModel: ObservableObject {
     private var searchPass: Task<Void, Never>?
     private var linkCache: LinkIndex?
     private var taskLinkCache: TaskLinkTable?
+    private var refFiles: [String: Vault.TaskRefEntry] = [:]
     private var graphCache: (projects: [Project], tasks: [TaskItem], refs: [UUID: [String]], graph: StudioGraph)?
 
     var links: LinkIndex {
@@ -220,7 +221,7 @@ public final class StudioModel: ObservableObject {
         projectFolders = vault.projects()
         pruneTabs()
         proposals = vault.proposals()
-        taskRefs = vault.taskReferences()
+        taskRefs = vault.taskReferences(cache: &refFiles)
         onFilesChanged?()
     }
 
@@ -236,7 +237,7 @@ public final class StudioModel: ObservableObject {
     /// Tarefas citadas em notas aparecem iguais nas notas.
     public func sync(_ snapshot: Snapshot, demo: Bool) {
         guard vault.root == Self.root(demo: demo) else { return }
-        let refs = vault.taskReferences()
+        let refs = vault.taskReferences(cache: &refFiles)
         if refs != taskRefs { taskRefs = refs }
         revertUndone(snapshot.tasks)
         mirror(snapshot.tasks)

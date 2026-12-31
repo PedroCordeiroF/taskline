@@ -161,8 +161,18 @@ final class AppModel: ObservableObject, StudioHost {
         now = Date()
         if today != before { weekDay = today }
         readCalendar()
-        refresh()
+        // reler e redesenhar tudo a cada minuto travava o toque e a rolagem: só quando um arquivo mudou
+        let mark = studio.vault.fingerprint()
+        if today != before || mark != filesMark {
+            filesMark = mark
+            refresh()
+        } else {
+            runHabitAutoComplete()
+            Task { await github.syncNow() }
+        }
     }
+
+    private var filesMark: Int?
 
     /// Abre a pasta (Demo ou a sua) e lê tudo dos arquivos.
     private func openLibrary() {

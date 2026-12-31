@@ -85,4 +85,22 @@ final class TypingCostTests: XCTestCase {
         for day in days { XCTAssertEqual(all[day], snapshot.agenda(on: day)) }
         XCTAssertFalse(days.allSatisfy { all[$0]?.isEmpty ?? true })
     }
+
+    func testVaultNoticesChangedFiles() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let vault = Vault(root: root)
+        let id = UUID()
+        try vault.write("tasks/a.md", "---\nid: \(id.uuidString)\n---\n\n[[um]]\n")
+        var cache: [String: Vault.TaskRefEntry] = [:]
+        XCTAssertEqual(vault.taskReferences(cache: &cache)[id], ["um"])
+        let mark = vault.fingerprint()
+        XCTAssertEqual(vault.fingerprint(), mark)
+        XCTAssertEqual(vault.taskReferences(cache: &cache)[id], ["um"])
+        try vault.write("tasks/a.md", "---\nid: \(id.uuidString)\n---\n\n[[um]] [[dois]]\n")
+        XCTAssertNotEqual(vault.fingerprint(), mark)
+        XCTAssertEqual(vault.taskReferences(cache: &cache)[id], ["um", "dois"])
+        try FileManager.default.removeItem(at: root.appendingPathComponent("tasks/a.md"))
+        XCTAssertNil(vault.taskReferences(cache: &cache)[id])
+    }
 }
