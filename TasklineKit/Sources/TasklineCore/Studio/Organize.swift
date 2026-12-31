@@ -110,7 +110,17 @@ public enum AssigneeScope: Hashable, Sendable {
         switch self {
         case .all: return "Todos"
         case .mine: return "Eu"
-        case .agent(let name): return name
+        case .agent(let name): return name.prefix(1).uppercased() + name.dropFirst()
+        }
+    }
+
+    /// Aviso para uma lista que o filtro esvaziou. `nil` quando não há nada escondido.
+    public func hiddenNote(_ tasks: [TaskItem]) -> String? {
+        guard !tasks.isEmpty, !tasks.contains(where: includes) else { return nil }
+        switch self {
+        case .all: return nil
+        case .mine: return "Nenhuma sua sem hora · \(tasks.count) de agentes"
+        case .agent: return "Nenhuma de \(title) sem hora · \(tasks.count) de outros"
         }
     }
 

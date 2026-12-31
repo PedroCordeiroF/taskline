@@ -10,9 +10,20 @@ import UIKit
 private enum PlaceStore {
     static let key = "kuroe.places"
     static var all: NotePlaces = UserDefaults.standard.data(forKey: key)
-        .flatMap { try? JSONDecoder().decode(NotePlaces.self, from: $0) } ?? NotePlaces()
+        .flatMap { try? JSONDecoder().decode(NotePlaces.self, from: $0) } ?? NotePlaces() {
+        // grava um segundo depois: fechar o app à força não perde a posição
+        didSet {
+            guard !pending else { return }
+            pending = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                MainActor.assumeIsolated { save() }
+            }
+        }
+    }
+    private static var pending = false
 
     static func save() {
+        pending = false
         if let data = try? JSONEncoder().encode(all) { UserDefaults.standard.set(data, forKey: key) }
     }
 }

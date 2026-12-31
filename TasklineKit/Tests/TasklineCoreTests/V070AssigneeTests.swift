@@ -35,6 +35,15 @@ final class V070AssigneeTests: XCTestCase {
         XCTAssertEqual(AssigneeScope(stored: "?", fallback: .mine), .mine)
     }
 
+    func testEmptyListSaysWhatTheFilterHid() {
+        let theirs = [task(agent: "nira"), task("karus")]
+        XCTAssertEqual(AssigneeScope.mine.hiddenNote(theirs), "Nenhuma sua sem hora · 2 de agentes")
+        XCTAssertEqual(AssigneeScope.agent("cos").hiddenNote(theirs), "Nenhuma de Cos sem hora · 2 de outros")
+        XCTAssertNil(AssigneeScope.mine.hiddenNote([]))
+        XCTAssertNil(AssigneeScope.mine.hiddenNote(theirs + [task("eu")]))
+        XCTAssertNil(AssigneeScope.all.hiddenNote(theirs))
+    }
+
     func testOptionsKeepTheChosenAgent() {
         let options = AssigneeScope.options([task("karus"), task(agent: "Karus")], selected: .agent("nira"))
         XCTAssertEqual(options, [.all, .mine, .agent("karus"), .agent("nira")])

@@ -26,18 +26,25 @@ private struct TabMenu: View {
             }
             Button("Novo grupo", systemImage: "plus") { studio.editTabs { $0.newGroup(for: id) } }
         }
+        Divider()
         #if os(macOS)
-        Button("Mover para a esquerda", systemImage: "arrow.left") { studio.editTabs { $0.shift(id, by: -1) } }
-        Button("Mover para a direita", systemImage: "arrow.right") { studio.editTabs { $0.shift(id, by: 1) } }
+        move("Mover para a esquerda", "arrow.left", -1)
+        move("Mover para a direita", "arrow.right", 1)
         #else
-        Button("Mover para cima", systemImage: "arrow.up") { studio.editTabs { $0.shift(id, by: -1) } }
-        Button("Mover para baixo", systemImage: "arrow.down") { studio.editTabs { $0.shift(id, by: 1) } }
+        move("Mover para cima", "arrow.up", -1)
+        move("Mover para baixo", "arrow.down", 1)
         #endif
+        Divider()
         if current != nil {
             Button("Tirar do grupo", systemImage: "rectangle.badge.minus") { studio.editTabs { $0.ungroup(id) } }
         }
         Divider()
         Button("Fechar aba", systemImage: "xmark", action: close)
+    }
+
+    private func move(_ title: String, _ symbol: String, _ step: Int) -> some View {
+        Button(title, systemImage: symbol) { studio.editTabs { $0.shift(id, by: step) } }
+            .disabled(!studio.tabs.canShift(id, by: step))
     }
 }
 
@@ -81,6 +88,7 @@ public struct NoteTabsBar: View {
     /// Onde a fila começa em relação à área visível (negativo quando rolada).
     @State private var offset: CGFloat = 0
     @State private var hovered: String?
+    @FocusState private var focusedTab: String?
     @State private var renaming: String?
 
     public init(studio: StudioModel, activeTask: UUID?, showTask: @escaping (UUID) -> Void,
@@ -212,6 +220,14 @@ public struct NoteTabsBar: View {
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(active ? [.isButton, .isSelected] : .isButton)
             .accessibilityAction { studio.activate(id, showTask: showTask) }
+            // foco pelo teclado sem roubar o clique nem o arraste
+            .focusable(interactions: .activate)
+            .focused($focusedTab, equals: id)
+            .kFocusRing(Capsule(), focused: focusedTab == id)
+            .onKeyPress(keys: [.return, .space]) { _ in
+                studio.activate(id, showTask: showTask)
+                return .handled
+            }
             Button { close(id) } label: {
                 Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(TLColor.muted)
                     .frame(width: 24, height: 28).contentShape(Rectangle())

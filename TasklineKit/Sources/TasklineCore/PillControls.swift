@@ -22,7 +22,13 @@ public struct AssigneePill: View {
     @Binding private var stored: String
     private let fallback: AssigneeScope
 
-    public init(tasks: [TaskItem], stored: Binding<String>, fallback: AssigneeScope) {
+    private let allowsMine: Bool
+    private let shrinks: Bool
+
+    public init(tasks: [TaskItem], stored: Binding<String>, fallback: AssigneeScope,
+                allowsMine: Bool = true, shrinks: Bool = false) {
+        self.allowsMine = allowsMine
+        self.shrinks = shrinks
         self.tasks = tasks
         self._stored = stored
         self.fallback = fallback
@@ -32,9 +38,10 @@ public struct AssigneePill: View {
         let selected = AssigneeScope(stored: stored, fallback: fallback)
         KDropdown("Responsável",
                   selection: Binding(get: { selected }, set: { stored = $0.stored }),
-                  options: AssigneeScope.options(tasks, selected: selected).map {
-                      KOption<AssigneeScope>($0, $0 == .all ? "Todos os responsáveis" : $0 == .mine ? "Só minhas" : $0.title)
-                  })
+                  options: AssigneeScope.options(tasks, selected: selected)
+                      .filter { allowsMine || $0 != .mine }
+                      .map { KOption<AssigneeScope>($0, $0 == .mine ? "Só minhas" : $0.title) },
+                  shrinks: shrinks)
     }
 }
 
@@ -128,7 +135,10 @@ public struct ProjectPill: View {
     private let projects: [Project]
     @Binding private var selection: UUID?
 
-    public init(projects: [Project], selection: Binding<UUID?>) {
+    private let shrinks: Bool
+
+    public init(projects: [Project], selection: Binding<UUID?>, shrinks: Bool = false) {
+        self.shrinks = shrinks
         self.projects = projects
         self._selection = selection
     }
@@ -136,7 +146,8 @@ public struct ProjectPill: View {
     public var body: some View {
         KDropdown("Projeto", selection: $selection,
                   options: [KOption<UUID?>(nil, "Todos os projetos")]
-                    + projects.map { KOption<UUID?>($0.id, $0.name, dot: TLColor.project($0.color)) })
+                    + projects.map { KOption<UUID?>($0.id, $0.name, dot: TLColor.project($0.color)) },
+                  shrinks: shrinks)
     }
 }
 #endif
