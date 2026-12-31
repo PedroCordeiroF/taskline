@@ -73,6 +73,10 @@ public struct TaskDetailView<Accessory: View>: View {
     private let people: [String]
     private let accessory: Accessory
 
+    #if os(iOS)
+    /// Cresce com o tamanho de texto do sistema, para o rótulo não quebrar no meio.
+    @ScaledMetric(relativeTo: .callout) private var scaledLabelWidth: CGFloat = 128
+    #endif
     @State private var draft = TaskItem(title: "")
     @State private var base = TaskItem(title: "")
     @State private var loaded = false
@@ -209,8 +213,7 @@ public struct TaskDetailView<Accessory: View>: View {
             }
             row("Status", "circle.lefthalf.filled") {
                 KDropdown("Status", selection: $draft.status,
-                          options: [KOption(.todo, "A fazer"), KOption(.doing, "Em andamento"),
-                                    KOption(.done, "Feita"), KOption(.canceled, "Cancelada")],
+                          options: TaskStatus.allCases.map { KOption($0, $0.title) },
                           style: .inline)
             }
             row("Prioridade", "line.3.horizontal.decrease") {
@@ -239,7 +242,7 @@ public struct TaskDetailView<Accessory: View>: View {
                                             set: { draft.dueDate = $0.map { Day(date: $0) } }),
                               fallback: today.date(minute: 720), clear: "Sem prazo", style: .inline)
             }
-            row("Horário na agenda", "clock") {
+            row("Na agenda", "clock") {
                 KDateDropdown("Horário na agenda", date: $draft.scheduledAt, time: true, fallback: nextHour,
                               clear: "Sem horário", style: .inline)
             }
@@ -248,7 +251,7 @@ public struct TaskDetailView<Accessory: View>: View {
                 KDateDropdown("Lembrar em", date: $draft.remindAt, time: true, fallback: nextHour,
                               clear: "Sem lembrete", style: .inline)
             }
-            if let notes, !notes.docs.isEmpty { row("Notas ligadas", "link") { linkedNotes(notes) } }
+            if let notes, !notes.docs.isEmpty { row("Notas", "link") { linkedNotes(notes) } }
         }
     }
 
@@ -272,20 +275,20 @@ public struct TaskDetailView<Accessory: View>: View {
 
     #if os(iOS)
     private static var rowHeight: CGFloat { 46 }
-    private static var labelWidth: CGFloat { 116 }
+    private var labelWidth: CGFloat { min(scaledLabelWidth, 170) }
     #else
     private static var rowHeight: CGFloat { 40 }
-    private static var labelWidth: CGFloat { 144 }
+    private var labelWidth: CGFloat { 144 }
     #endif
 
     private func row<Value: View>(_ title: String, _ symbol: String, @ViewBuilder value: () -> Value) -> some View {
         HStack(alignment: .center, spacing: 8) {
             HStack(spacing: 8) {
                 Image(systemName: symbol).font(.system(size: 15)).frame(width: 18)
-                Text(title).font(.callout).lineLimit(2).minimumScaleFactor(0.85)
+                Text(title).font(.callout).lineLimit(1).minimumScaleFactor(0.75)
             }
             .foregroundStyle(TLColor.muted)
-            .frame(width: Self.labelWidth, alignment: .leading)
+            .frame(width: labelWidth, alignment: .leading)
             .accessibilityHidden(true)
             value()
             Spacer(minLength: 0)

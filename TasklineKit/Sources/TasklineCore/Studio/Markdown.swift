@@ -164,6 +164,23 @@ public enum Markdown {
         segments(text).map(\.text).joined()
     }
 
+    /// A linha sem imagens (`![[…]]`, `![…](…)` e o resto `!assets/…`), para trechos e prévias.
+    public static func withoutImages(_ line: String) -> String {
+        if line.trimmingCharacters(in: CharacterSet(charactersIn: ">-* \t")).hasPrefix("!assets/") { return "" }
+        return line.replacingOccurrences(of: #"!\[\[[^\]]*\]\]|!\[[^\]]*\]\([^)]*\)"#, with: "",
+                                         options: .regularExpression)
+    }
+
+    /// Primeiro texto corrido da nota, sem títulos nem imagens.
+    public static func excerpt(_ body: String) -> String {
+        for line in body.components(separatedBy: "\n") where !line.hasPrefix("#") {
+            let trimmed = withoutImages(line).trimmingCharacters(in: CharacterSet(charactersIn: ">-* \t"))
+            let text = plain(trimmed).trimmingCharacters(in: .whitespaces)
+            if !text.isEmpty { return String(text.prefix(160)) }
+        }
+        return ""
+    }
+
     /// Títulos citados com `[[...]]` (tarefas promovidas ficam de fora).
     public static func links(_ body: String) -> [String] {
         var fenced = false

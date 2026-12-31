@@ -96,3 +96,30 @@ final class V070BlockBTests: XCTestCase {
         }
     }
 }
+
+final class V070ClosingTests: XCTestCase {
+    func testTaskStatusHasOneVocabulary() {
+        XCTAssertEqual(TaskStatus.allCases.map(\.title), ["A fazer", "Em andamento", "Feita", "Cancelada"])
+        var task = TaskItem(title: "t")
+        for status in TaskStatus.allCases {
+            task.status = status
+            XCTAssertEqual(ItemFacts(task).values("status"), [status.title])
+        }
+    }
+
+    func testSavedFiltersWithOldStatusNamesStillMatch() throws {
+        let legacy = #"{"filters":["Status",["Fazendo","Feito"]],"group":"Status","collapsed":["Feito"]}"#
+        let current = #"{"filter":{"clauses":[{"field":"status","negated":false,"values":["Fazendo"]}]}}"#
+        let old = try JSONDecoder().decode(CollectionPrefs.self, from: Data(legacy.utf8))
+        XCTAssertEqual(old.filter.values("status"), ["Em andamento", "Feita"])
+        XCTAssertEqual(old.collapsed, ["Feita"])
+        let saved = try JSONDecoder().decode(CollectionPrefs.self, from: Data(current.utf8))
+        XCTAssertEqual(saved.filter.values("status"), ["Em andamento"])
+    }
+
+    func testExcerptSkipsImages() {
+        let body = "# Título\n![[assets/fluxo.svg]]\n![print](assets/a.png)\n!assets/b.png\n> Texto ![x](y.png)depois"
+        XCTAssertEqual(Markdown.excerpt(body), "Texto depois")
+        XCTAssertEqual(Markdown.excerpt("![[assets/fluxo.svg]]"), "")
+    }
+}

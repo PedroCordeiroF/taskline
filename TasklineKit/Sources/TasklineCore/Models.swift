@@ -60,7 +60,28 @@ extension Calendar {
     }
 }
 
-public enum TaskStatus: String, Codable, CaseIterable, Sendable { case todo, doing, done, canceled }
+public enum TaskStatus: String, Codable, CaseIterable, Sendable {
+    case todo, doing, done, canceled
+
+    /// Nome na tela: a única fonte (lista, filtro, chips e tela da tarefa).
+    public var title: String {
+        switch self {
+        case .todo: return "A fazer"
+        case .doing: return "Em andamento"
+        case .done: return "Feita"
+        case .canceled: return "Cancelada"
+        }
+    }
+
+    /// Filtros salvos por versões antigas usavam "Fazendo" e "Feito".
+    public static func canonicalTitle(_ name: String) -> String {
+        switch name {
+        case "Fazendo": return doing.title
+        case "Feito": return done.title
+        default: return name
+        }
+    }
+}
 public enum Priority: String, Codable, CaseIterable, Sendable { case low, medium, high }
 public enum AgentState: String, Codable, CaseIterable, Sendable {
     case mine

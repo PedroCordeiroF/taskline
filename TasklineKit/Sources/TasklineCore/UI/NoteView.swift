@@ -401,7 +401,7 @@ public struct NoteView<Host: StudioHost>: View {
                         .foregroundStyle(task.status == .done ? TLColor.ok : TLColor.muted)
                     Text(task.title).strikethrough(task.status == .done).multilineTextAlignment(.leading)
                     Spacer(minLength: 4)
-                    Chip(task.status == .done ? "Feito" : "Tarefa", symbol: "link")
+                    Chip(task.status == .done ? TaskStatus.done.title : "Tarefa", symbol: "link")
                 }
                 .contentShape(Rectangle())
             }
@@ -707,7 +707,7 @@ public struct MarkdownBody<Host: StudioHost>: View {
                 }
                 .buttonStyle(.plain)
                 Spacer(minLength: 4)
-                Chip(task == nil ? "Tarefa de exemplo" : task?.status == .done ? "Feito" : "Tarefa", symbol: "link")
+                Chip(task == nil ? "Tarefa de exemplo" : task?.status == .done ? TaskStatus.done.title : "Tarefa", symbol: "link")
             }
         case .code(let language):
             if language == "mermaid" {

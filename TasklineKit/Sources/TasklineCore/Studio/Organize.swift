@@ -104,14 +104,7 @@ public struct ItemFacts: Equatable, Sendable {
     public init(_ task: TaskItem) { self.init(task, project: nil, today: Day(date: Date())) }
 
     public init(_ task: TaskItem, project: String?, today: Day) {
-        let status: String
-        switch task.status {
-        case .todo: status = "A fazer"
-        case .doing: status = "Fazendo"
-        case .done: status = "Feito"
-        case .canceled: status = "Cancelada"
-        }
-        self.init(status: status, priority: Self.priorityName(task.priority.rawValue),
+        self.init(status: task.status.title, priority: Self.priorityName(task.priority.rawValue),
                   assignee: (task.holder ?? task.assignee).map(Assignee.title), type: "Tarefa",
                   done: task.status == .done, project: project,
                   due: task.dueDate.map { Self.dueBucket($0, today: today) })
@@ -239,6 +232,7 @@ public struct CollectionPrefs: Codable, Equatable, Sendable {
         view = try box.decodeIfPresent(String.self, forKey: .view)
         group = try box.decodeIfPresent(GroupField.self, forKey: .group) ?? .none
         collapsed = try box.decodeIfPresent(Set<String>.self, forKey: .collapsed) ?? []
+        if group == .status { collapsed = Set(collapsed.map(TaskStatus.canonicalTitle)) }
         if let saved = try box.decodeIfPresent(PropertyFilter.self, forKey: .filter) {
             filter = saved
         } else if let old = try box.decodeIfPresent([FilterField: Set<String>].self, forKey: .filters) {
@@ -280,8 +274,8 @@ public struct CollectionPrefs: Codable, Equatable, Sendable {
 
     /// Ordem em que os valores fazem sentido; "Sem …" fica no fim.
     public static func rank(_ name: String) -> (Int, Int, String) {
-        let fixed = ["Alta", "Média", "Baixa", "A fazer", "Fazendo", "Rascunho", "Em andamento", "Em revisão",
-                     "Concluído", "Feito", "Arquivado", "Cancelada", "Atrasado", "Hoje", "Próximos 7 dias", "Depois",
+        let fixed = ["Alta", "Média", "Baixa", "A fazer", "Rascunho", "Em andamento", "Em revisão",
+                     "Concluído", "Feita", "Arquivado", "Cancelada", "Atrasado", "Hoje", "Próximos 7 dias", "Depois",
                      "Eu", "Abertas", "Concluídas"]
         return (name.hasPrefix("Sem ") || name == "Vazio" ? 1 : 0, fixed.firstIndex(of: name) ?? fixed.count,
                 name.lowercased())

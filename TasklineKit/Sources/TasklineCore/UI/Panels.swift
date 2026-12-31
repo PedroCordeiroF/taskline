@@ -388,7 +388,7 @@ struct TaskBoard<Host: StudioHost>: View {
             ("A fazer", tasks.filter { $0.isOpen && $0.agentName == nil }),
             ("Com agente", tasks.filter { $0.isOpen && $0.agentName != nil && $0.agentState != .awaitingOK }),
             ("Aguardando OK", tasks.filter { $0.isOpen && $0.agentName != nil && $0.agentState == .awaitingOK }),
-            ("Feito", tasks.filter { $0.status == .done }),
+            (TaskStatus.done.title, tasks.filter { $0.status == .done }),
         ]
         ScrollView(.horizontal) {
             HStack(alignment: .top, spacing: 10) {
@@ -457,7 +457,7 @@ struct TaskTable<Host: StudioHost>: View {
                         if let color = task.color { Circle().fill(TLColor.project(color)).frame(width: 9, height: 9) }
                         Text(task.title).font(.callout).frame(maxWidth: .infinity, alignment: .leading).lineLimit(2)
                         TaskMarks(task: task, today: host.today)
-                        Text(status(task.status)).font(.caption).foregroundStyle(TLColor.muted)
+                        Text(task.status.title).font(.caption).foregroundStyle(TLColor.muted)
                     }
                     .padding(.vertical, 8)
                     .contentShape(Rectangle())
@@ -470,13 +470,5 @@ struct TaskTable<Host: StudioHost>: View {
         .glass()
     }
 
-    private func status(_ status: TaskStatus) -> String {
-        switch status {
-        case .todo: return "A fazer"
-        case .doing: return "Fazendo"
-        case .done: return "Feito"
-        case .canceled: return "Cancelada"
-        }
-    }
 }
 #endif

@@ -148,7 +148,8 @@ struct FilterChips: View {
                         KPanel(title: text, tall: true) { close in
                             FilterMenu(setup: setup, start: clause.field, close: close)
                         } label: {
-                            Text(text).lineLimit(1).frame(maxWidth: 260, alignment: .leading).fixedSize()
+                            Text(text).lineLimit(1).frame(maxWidth: 260, alignment: .leading)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                 }
