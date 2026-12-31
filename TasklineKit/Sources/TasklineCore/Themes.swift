@@ -72,6 +72,32 @@ public enum Highlight: String, CaseIterable, Codable, Sendable {
     }
 }
 
+extension ThemePalette {
+    /// Fundo do marca-texto: o token do tema misturado no fundo, mais forte no escuro.
+    public func highlightFill(_ kind: Highlight, dark: Bool) -> RGBA {
+        let token: UInt32, amount: Double
+        switch kind {
+        case .focus: (token, amount) = (acc, dark ? 0.32 : 0.22)
+        case .attention: (token, amount) = (warn, dark ? 0.28 : 0.22)
+        case .positive: (token, amount) = (ok, dark ? 0.26 : 0.20)
+        case .note: (token, amount) = (tx, dark ? 0.14 : 0.09)
+        }
+        var top = RGBA(token)
+        top.a = amount
+        return top.over(RGBA(bg))
+    }
+
+    /// Filete de baixo: diz qual é o marca-texto também onde o fundo é discreto.
+    public func highlightStripe(_ kind: Highlight) -> RGBA {
+        switch kind {
+        case .focus: return status(accText)
+        case .attention: return status(warn)
+        case .positive: return status(ok)
+        case .note: return RGBA(tx2)
+        }
+    }
+}
+
 public enum SurfaceStyle: String, CaseIterable, Sendable {
     case glass, solid
     public var title: String { self == .glass ? "Vidro" : "Sólido" }
