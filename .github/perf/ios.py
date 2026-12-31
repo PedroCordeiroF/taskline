@@ -73,9 +73,11 @@ def launch(app, args=""):
 def container(app):
     return sh(f"xcrun simctl get_app_container {device} {app} data", check=True).strip()
 
-def typing(label, pid, target, size0, rounds):
+def typing(label, pid, target, size0, rounds, sample=None):
     time.sleep(8)
     sh("osascript -e 'tell application \"Simulator\" to activate'"); time.sleep(2)
+    if sample:
+        subprocess.Popen(["sample", pid, "10", "-file", sample], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     a = cpu(pid)
     script = 'tell application "System Events"\nrepeat 200 times\nkeystroke "a"\ndelay 0.04\nend repeat\nend tell'
     r = subprocess.run(["osascript", "-e", script], capture_output=True, text=True)
@@ -85,6 +87,17 @@ def typing(label, pid, target, size0, rounds):
     typed = len(max(re.findall(r"a{2,}", saved) or [""], key=len))
     print(f"{label}: gravou {typed}, arquivo {len(saved) - size0:+d}, erro {r.stderr.strip()[:120]}", flush=True)
     rounds.append(used * 5)
+
+def pilha(label, path):
+    if not os.path.exists(path): return
+    best = {}
+    for line in open(path, errors="replace"):
+        m = re.match(r"^[\s+!:|]*(\d+)\s+(.*?)\s+\(in ([^)]+)\)", line)
+        if m and m.group(3).startswith("TasklineIOS"):
+            best[m.group(2)[:200]] = max(best.get(m.group(2)[:200], 0), int(m.group(1)))
+    items = sorted(best.items(), key=lambda x: -x[1])[:25]
+    names = subprocess.run(["xcrun", "swift-demangle", "--simplified"], input="\n".join(s for s, _ in items), capture_output=True, text=True).stdout.split("\n")
+    print(f"PILHA {label}\n" + "\n".join(f"PILHA {c} {n[:110]}" for (_, c), n in zip(items, names)), flush=True)
 
 for name, n in (("pequena", 2), ("grande", 60)):
     res = []
@@ -113,6 +126,7 @@ for v, app in apps.items():
             text = f"---\ntype: note\ntitle: {name}\n---\n\n" + body(n)
             open(path, "w").write(text)
             pid = launch(APP, f"-prefersDemo YES -aelira.onboarded YES -smokeMode YES -smokeDoc projects/perf/{name}.md -smokeCursor FIM")
-            typing(f"{v} ios {name} {i}", pid, path, len(text), res)
+            typing(f"{v} ios {name} {i}", pid, path, len(text), res, f"{OUT}/ios-{v}-{name}.sample.txt" if i == 2 else None)
+        time.sleep(8); pilha(f"{v} {name}", f"{OUT}/ios-{v}-{name}.sample.txt")
         sh(f"xcrun simctl io {device} screenshot {OUT}/ios-{v}-{name}.png")
         med(f"{v} ios {name} digitar (simulador)", res, "ms/tecla")
