@@ -13,7 +13,29 @@ private enum PillMetrics {
     static let height: CGFloat = 24
     static let row: CGFloat = 28
     static let inset: CGFloat = 12
-    #endif
+    
+/// Escolha de responsável: "Eu" esconde o que está com os agentes.
+public struct AssigneePill: View {
+    private let tasks: [TaskItem]
+    @Binding private var stored: String
+    private let fallback: AssigneeScope
+
+    public init(tasks: [TaskItem], stored: Binding<String>, fallback: AssigneeScope) {
+        self.tasks = tasks
+        self._stored = stored
+        self.fallback = fallback
+    }
+
+    public var body: some View {
+        let selected = AssigneeScope(stored: stored, fallback: fallback)
+        KDropdown("Responsável",
+                  selection: Binding(get: { selected }, set: { stored = $0.stored }),
+                  options: AssigneeScope.options(tasks, selected: selected).map {
+                      KOption<AssigneeScope>($0, $0 == .all ? "Todos os responsáveis" : $0 == .mine ? "Só minhas" : $0.title)
+                  })
+    }
+}
+#endif
 }
 
 /// Escolha única entre poucas opções. `expands` divide a largura toda (iPhone).

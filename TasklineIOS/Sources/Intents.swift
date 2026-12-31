@@ -1,5 +1,6 @@
 import AppIntents
 import CoreSpotlight
+import os
 import Foundation
 import TasklineCore
 import Vision
@@ -47,15 +48,28 @@ struct HabitEntity: IndexedEntity {
 }
 
 /// A Siri nova só enxerga o que está no índice do Spotlight. No Demo, fica vazio.
+/// Uma reindexação por vez: a nova cancela a que ainda espera e só começa quando a anterior termina.
 @MainActor
 func indexHabits() {
-    Task {
-        let index = CSSearchableIndex(name: "KuroeHabits")
-        try? await index.deleteAppEntities(ofType: HabitEntity.self)
-        let habits = (try? await HabitQuery().suggestedEntities()) ?? []
-        try? await index.indexAppEntities(habits)
+    let previous = habitIndexing
+    previous?.cancel()
+    habitIndexing = Task {
+        await previous?.value
+        guard !Task.isCancelled else { return }
+        do {
+            let habits = try await HabitQuery().suggestedEntities()
+            let index = CSSearchableIndex(name: "KuroeHabits")
+            // apagar e gravar andam juntos: não cancelar no meio deixa o índice vazio
+            try await index.deleteAppEntities(ofType: HabitEntity.self)
+            try await index.indexAppEntities(habits)
+        } catch {
+            Logger(subsystem: "app.taskline.ios", category: "siri").error("Índice de hábitos: \(error.localizedDescription)")
+        }
     }
 }
+
+@MainActor
+private var habitIndexing: Task<Void, Never>?
 
 struct HabitQuery: EntityStringQuery {
     /// O que a Siri ouviu quando pergunta qual hábito.
@@ -149,7 +163,7 @@ struct HelpIntent: AppIntent {
     static let description = IntentDescription("Explica o que dá para pedir ao Kuroe: capturar, marcar hábito, abrir o Diário.")
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        .result(dialog: "Você pode dizer: capturar no Kuroe, marcar hábito no Kuroe, abrir o Diário no Kuroe ou guardar imagem no Kuroe.")
+        .result(dialog: "Você pode dizer: capturar no Kuroe, marcar hábito no Kuroe, abrir o Diário no Kuroe ou guardar imagem no Kuroe. Para um hábito direto, diga: marcar Leitura no Kuroe.")
     }
 }
 

@@ -753,19 +753,28 @@ public struct TasksView<Host: StudioHost>: View {
     private let trailing: CGFloat
     @State private var filter = Filter.open
     @State private var project: UUID?
+    @AppStorage("taskline.assignee.tasks") private var assignee = AssigneeScope.all.stored
 
     public init(host: Host, trailing: CGFloat = 0) {
         self.host = host
         self.trailing = trailing
     }
 
+    private var scope: AssigneeScope {
+        let chosen = AssigneeScope(stored: assignee, fallback: .all)
+        // em "Com agente", "Só minhas" deixaria a lista sempre vazia
+        return filter == .agent && chosen == .mine ? .all : chosen
+    }
+
     private var tasks: [TaskItem] {
-        host.snapshot.liveTasks.filter { task in
+        let scope = self.scope
+        return host.snapshot.liveTasks.filter { task in
             if let project, task.projectID != project { return false }
+            if !scope.includes(task) { return false }
             switch filter {
             case .open: return task.isOpen
             case .blocked: return task.isOpen && task.blocker != nil
-            case .agent: return task.isOpen && task.agentName != nil
+            case .agent: return task.isOpen && task.holder != nil
             case .archive: return !task.isOpen
             }
         }
@@ -784,7 +793,11 @@ public struct TasksView<Host: StudioHost>: View {
                     #endif
                 }
                 PillSegments("Filtro", selection: $filter, options: Filter.allCases, expands: true) { $0.rawValue }
-                ProjectPill(projects: host.snapshot.projects, selection: $project)
+                HStack(spacing: 8) {
+                    ProjectPill(projects: host.snapshot.projects, selection: $project)
+                    AssigneePill(tasks: host.snapshot.liveTasks.filter(\.isOpen), stored: $assignee, fallback: .all)
+                    Spacer(minLength: 0)
+                }
                 if tasks.isEmpty {
                     Text("Nenhuma tarefa aqui.").foregroundStyle(TLColor.muted).padding(.vertical, 20)
                 }

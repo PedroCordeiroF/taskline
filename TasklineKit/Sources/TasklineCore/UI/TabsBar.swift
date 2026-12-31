@@ -26,6 +26,13 @@ private struct TabMenu: View {
             }
             Button("Novo grupo", systemImage: "plus") { studio.editTabs { $0.newGroup(for: id) } }
         }
+        #if os(macOS)
+        Button("Mover para a esquerda", systemImage: "arrow.left") { studio.editTabs { $0.shift(id, by: -1) } }
+        Button("Mover para a direita", systemImage: "arrow.right") { studio.editTabs { $0.shift(id, by: 1) } }
+        #else
+        Button("Mover para cima", systemImage: "arrow.up") { studio.editTabs { $0.shift(id, by: -1) } }
+        Button("Mover para baixo", systemImage: "arrow.down") { studio.editTabs { $0.shift(id, by: 1) } }
+        #endif
         if current != nil {
             Button("Tirar do grupo", systemImage: "rectangle.badge.minus") { studio.editTabs { $0.ungroup(id) } }
         }
@@ -188,22 +195,23 @@ public struct NoteTabsBar: View {
         let active = front == id
         let title = studio.tabTitle(id)
         return HStack(spacing: 0) {
-            Button { studio.activate(id, showTask: showTask) } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: symbol(for: id)).font(.system(size: 11)).foregroundStyle(TLColor.muted)
-                    Text(title)
-                        .font(.system(size: 12, weight: active ? .bold : .medium))
-                        .foregroundStyle(active ? TLColor.text : TLColor.muted)
-                        .lineLimit(1)
-                        .frame(maxWidth: 180)
-                        .fixedSize(horizontal: true, vertical: false)
-                }
-                .padding(.leading, 12)
-                .frame(height: 28)
-                .contentShape(Rectangle())
+            // sem `Button`: no Mac ele engole o clique e o arraste não começa
+            HStack(spacing: 6) {
+                Image(systemName: symbol(for: id)).font(.system(size: 11)).foregroundStyle(TLColor.muted)
+                Text(title)
+                    .font(.system(size: 12, weight: active ? .bold : .medium))
+                    .foregroundStyle(active ? TLColor.text : TLColor.muted)
+                    .lineLimit(1)
+                    .frame(maxWidth: 180)
+                    .fixedSize(horizontal: true, vertical: false)
             }
-            .buttonStyle(.plain)
-            .accessibilityAddTraits(active ? .isSelected : [])
+            .padding(.leading, 12)
+            .frame(height: 28)
+            .contentShape(Rectangle())
+            .onTapGesture { studio.activate(id, showTask: showTask) }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(active ? [.isButton, .isSelected] : .isButton)
+            .accessibilityAction { studio.activate(id, showTask: showTask) }
             Button { close(id) } label: {
                 Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(TLColor.muted)
                     .frame(width: 24, height: 28).contentShape(Rectangle())
@@ -284,6 +292,10 @@ public struct NoteTabsBar: View {
                     .kShortcut(.nextTab, ShortcutMap(stored: shortcuts))
                 Button("Aba anterior") { studio.stepTab(-1, showTask: showTask) }
                     .kShortcut(.previousTab, ShortcutMap(stored: shortcuts))
+                Button("Mover aba para a esquerda") { studio.editTabs { $0.shift(front, by: -1) } }
+                    .kShortcut(.moveTabLeft, ShortcutMap(stored: shortcuts))
+                Button("Mover aba para a direita") { studio.editTabs { $0.shift(front, by: 1) } }
+                    .kShortcut(.moveTabRight, ShortcutMap(stored: shortcuts))
             }
         }
         .opacity(0)

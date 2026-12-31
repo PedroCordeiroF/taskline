@@ -59,6 +59,37 @@ public enum SpotlightIndex {
 #if canImport(CoreSpotlight)
 import CoreSpotlight
 import UniformTypeIdentifiers
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
+
+/// O ícone atual, lido do próprio app: vai junto de cada resultado para a busca não usar um ícone guardado.
+@MainActor private enum SpotlightIcon {
+    static let png: Data? = {
+        #if os(macOS)
+        guard let url = Bundle.main.url(forResource: "KuroeIcon2", withExtension: "icns"),
+              let image = NSImage(contentsOf: url) else { return nil }
+        var rect = CGRect(x: 0, y: 0, width: 256, height: 256)
+        guard let cg = image.cgImage(forProposedRect: &rect, context: nil, hints: nil) else { return nil }
+        return NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:])
+        #else
+        let icons = Bundle.main.object(forInfoDictionaryKey: "CFBundleIcons") as? [String: Any]
+        let primary = icons?["CFBundlePrimaryIcon"] as? [String: Any]
+        guard let name = (primary?["CFBundleIconFiles"] as? [String])?.last else { return nil }
+        return UIImage(named: name)?.pngData()
+        #endif
+    }()
+
+    /// Mac: pede ao sistema para reler o ícone do app (o cabeçalho da busca vem daí, não do item).
+    static func refreshAppIcon() {
+        #if os(macOS)
+        let bundle = Bundle.main.bundleURL
+        if bundle.pathExtension == "app" { LSRegisterURL(bundle as CFURL, true) }
+        #endif
+    }
+}
 
 /// Espelha `SpotlightIndex` na busca do aparelho. Na primeira vez apaga tudo que o app tinha deixado lá.
 @MainActor
@@ -70,7 +101,10 @@ public final class SpotlightSync {
     public func update(_ entries: [SpotlightEntry]) {
         guard CSSearchableIndex.isIndexingAvailable() else { return }
         let index = CSSearchableIndex.default()
-        if indexed == nil { index.deleteSearchableItems(withDomainIdentifiers: [Self.domain], completionHandler: nil) }
+        if indexed == nil {
+            SpotlightIcon.refreshAppIcon()
+            index.deleteSearchableItems(withDomainIdentifiers: [Self.domain], completionHandler: nil)
+        }
         let changes = SpotlightIndex.changes(from: indexed ?? [:], to: entries)
         if !changes.remove.isEmpty { index.deleteSearchableItems(withIdentifiers: changes.remove, completionHandler: nil) }
         if !changes.add.isEmpty {
@@ -78,6 +112,7 @@ public final class SpotlightSync {
                 let attributes = CSSearchableItemAttributeSet(contentType: .text)
                 attributes.title = entry.title
                 attributes.contentDescription = entry.summary
+                attributes.thumbnailData = SpotlightIcon.png
                 return CSSearchableItem(uniqueIdentifier: entry.id, domainIdentifier: Self.domain, attributeSet: attributes)
             }, completionHandler: nil)
         }
