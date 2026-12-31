@@ -52,18 +52,7 @@ public enum Wikilink {
     /// As notas da tarefa: as que ela cita na descrição ou no arquivo dela (`refs`)
     /// e a nota de onde ela saiu (`[[task:…]]` no checklist).
     public static func notes(of task: TaskItem, refs: [String], docs: [StudioDoc]) -> [StudioDoc] {
-        let index = index(docs)
-        var ids: [String] = []
-        for name in targets(task.description) + refs {
-            if let id = resolve(name, in: index), !ids.contains(id) { ids.append(id) }
-        }
-        if let ref = task.externalRef, !ref.isEmpty {
-            for doc in docs where doc.folder != .templates && !ids.contains(doc.id)
-                && Markdown.taskLinks(doc.body).contains(where: { $0.slug == ref }) {
-                ids.append(doc.id)
-            }
-        }
-        return ids.compactMap { id in docs.first { $0.id == id } }
+        LinkIndex(docs).notes(of: task, refs: refs).compactMap { id in docs.first { $0.id == id } }
     }
 
     /// Mais de uma nota responde por este nome.
@@ -79,5 +68,34 @@ public enum Wikilink {
         let plain = !doc.title.contains { "[]|#/".contains($0) }
         let found = resolve(doc.title, in: index(docs))
         return "[[" + (plain && found == doc.id && !isAmbiguous(doc.title, docs: docs) ? doc.title : String(doc.id.dropLast(doc.id.hasSuffix(".md") ? 3 : 0))) + "]]"
+    }
+}
+
+/// Os nomes e os itens promovidos de todas as notas, lidos uma vez só.
+/// Quem pergunta por várias tarefas usa o mesmo índice: montar um por tarefa travava a digitação.
+public struct LinkIndex: Sendable {
+    let names: [String: String]
+    /// `[[task:slug]]` -> notas que têm o item, na ordem delas.
+    let promoted: [String: [String]]
+
+    public init(_ docs: [StudioDoc]) {
+        names = Wikilink.index(docs)
+        var promoted: [String: [String]] = [:]
+        for doc in docs where doc.folder != .templates && doc.body.contains("[[task:") {
+            for slug in Set(Markdown.taskLinks(doc.body).map(\.slug)) { promoted[slug, default: []].append(doc.id) }
+        }
+        self.promoted = promoted
+    }
+
+    /// Ids das notas da tarefa.
+    public func notes(of task: TaskItem, refs: [String]) -> [String] {
+        var ids: [String] = []
+        for name in Wikilink.targets(task.description) + refs {
+            if let id = Wikilink.resolve(name, in: names), !ids.contains(id) { ids.append(id) }
+        }
+        if let ref = task.externalRef, !ref.isEmpty {
+            for id in promoted[ref] ?? [] where !ids.contains(id) { ids.append(id) }
+        }
+        return ids
     }
 }

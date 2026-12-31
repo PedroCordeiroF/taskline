@@ -58,13 +58,34 @@ private enum LiveStyle {
     }
 
     /// `cursor` é nil quando o texto não está sendo editado: aí todos os sinais somem.
-    static func apply(_ storage: NSTextStorage, cursor: NSRange?) {
+    /// O que já está pintado: serve para repintar só o que mudou.
+    struct Painted {
+        var text: String
+        var cursor: NSRange?
+        var look: String
+    }
+
+    /// Repinta só as linhas que mudaram desde `last`; sem ele (ou com outro tema ou fonte), tudo.
+    static func paint(_ storage: NSTextStorage, cursor: NSRange?, last: Painted?) -> Painted {
+        // cópia: o `string` do NSTextStorage muda junto com o texto
+        let text = String(decoding: Array(storage.string.utf16), as: UTF16.self)
+        let now = Painted(text: text, cursor: cursor, look: Appearance.themeID + "|" + KuroeFonts.current)
+        if let last, last.look == now.look,
+           let regions = MarkdownStyle.dirty(old: last.text, new: text, oldCursor: last.cursor, cursor: cursor) {
+            for region in regions { apply(storage, cursor: cursor, region: region) }
+        } else {
+            apply(storage, cursor: cursor)
+        }
+        return now
+    }
+
+    static func apply(_ storage: NSTextStorage, cursor: NSRange?, region: NSRange? = nil) {
         let text = storage.string
         let ns = text as NSString
         var active: NSRange?
         if let cursor, NSMaxRange(cursor) <= ns.length { active = ns.lineRange(for: cursor) }
         storage.beginEditing()
-        storage.setAttributes(base(), range: NSRange(location: 0, length: ns.length))
+        storage.setAttributes(base(), range: region ?? NSRange(location: 0, length: ns.length))
         let faint = PlatformColor(TLColor.faint)
 
         func font(at location: Int) -> PlatformFont {
@@ -79,7 +100,7 @@ private enum LiveStyle {
             }
         }
 
-        for span in MarkdownStyle.spans(text) where span.range.length > 0 && NSMaxRange(span.range) <= ns.length {
+        for span in MarkdownStyle.spans(text, in: region) where span.range.length > 0 && NSMaxRange(span.range) <= ns.length {
             let range = span.range
             switch span.kind {
             case .heading(let level):
@@ -174,8 +195,17 @@ private enum LiveStyle {
 
     /// Número da linha (a partir de 0) onde está a posição.
     static func line(of location: Int, in text: String) -> Int {
-        let ns = text as NSString
-        return ns.substring(to: min(location, ns.length)).reduce(0) { $0 + ($1.isNewline ? 1 : 0) }
+        var count = 0
+        var carriage = false
+        for unit in text.utf16.prefix(max(0, location)) {
+            switch unit {
+            case 10: if !carriage { count += 1 }
+            case 11, 12, 13, 0x85, 0x2028, 0x2029: count += 1
+            default: break
+            }
+            carriage = unit == 13
+        }
+        return count
     }
 }
 
@@ -834,9 +864,11 @@ extension LiveEditor: NSViewRepresentable {
     }
 
     public func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSTextView, context: Context) -> CGSize? {
-        var width = proposal.width ?? 640
+        // sem largura pedida, a que o texto já tem: medir em outra refaz o texto inteiro duas vezes
+        let now = nsView.frame.width > 0 ? nsView.frame.width : 640
+        var width = proposal.width ?? now
         if width == 0 { return CGSize(width: 0, height: minHeight) }
-        if !width.isFinite || width <= 0 { width = 640 }
+        if !width.isFinite || width <= 0 { width = now }
         guard let layout = nsView.layoutManager, let container = nsView.textContainer else { return nil }
         container.containerSize = NSSize(width: width, height: .greatestFiniteMagnitude)
         layout.ensureLayout(for: container)
@@ -851,11 +883,14 @@ extension LiveEditor: NSViewRepresentable {
         var parent: LiveEditor
         init(_ parent: LiveEditor) { self.parent = parent }
 
-        func restyle(_ view: NSTextView) {
+        private var painted: LiveStyle.Painted?
+
+        /// `changed`: só digitação ou cursor. Texto trocado por fora perde a pintura e pede tudo.
+        func restyle(_ view: NSTextView, changed: Bool = false) {
             guard !view.hasMarkedText(), (view as? LiveTextView)?.selecting != true,
                   let storage = view.textStorage else { return }
             let editing = view.window?.firstResponder === view
-            LiveStyle.apply(storage, cursor: editing ? view.selectedRange() : nil)
+            painted = LiveStyle.paint(storage, cursor: editing ? view.selectedRange() : nil, last: changed ? painted : nil)
             view.typingAttributes = LiveStyle.base()
             parent.actions.cursor(editing ? LiveStyle.line(of: view.selectedRange().location, in: view.string) : nil)
             DispatchQueue.main.async { [weak self, weak view] in
@@ -945,7 +980,7 @@ extension LiveEditor: NSViewRepresentable {
             guard let view = notification.object as? NSTextView else { return }
             parent.actions.typed()
             parent.text = view.string
-            restyle(view)
+            restyle(view, changed: true)
             view.invalidateIntrinsicContentSize()
             (view as? LiveTextView)?.followCaret()
         }
@@ -953,7 +988,7 @@ extension LiveEditor: NSViewRepresentable {
         public func textViewDidChangeSelection(_ notification: Notification) {
             guard let view = notification.object as? NSTextView, view.string == parent.text else { return }
             DispatchQueue.main.async { [weak self, weak view] in
-                if let view { self?.restyle(view) }
+                if let view { self?.restyle(view, changed: true) }
             }
         }
 
@@ -1165,10 +1200,12 @@ extension LiveEditor: UIViewRepresentable {
         var parent: LiveEditor
         init(_ parent: LiveEditor) { self.parent = parent }
 
-        func restyle(_ view: UITextView) {
+        private var painted: LiveStyle.Painted?
+
+        func restyle(_ view: UITextView, changed: Bool = false) {
             guard view.markedTextRange == nil else { return }
             let editing = view.isFirstResponder
-            LiveStyle.apply(view.textStorage, cursor: editing ? view.selectedRange : nil)
+            painted = LiveStyle.paint(view.textStorage, cursor: editing ? view.selectedRange : nil, last: changed ? painted : nil)
             view.typingAttributes = LiveStyle.base()
             parent.actions.cursor(editing ? LiveStyle.line(of: view.selectedRange.location, in: view.text) : nil)
             DispatchQueue.main.async { [weak self, weak view] in
@@ -1268,7 +1305,7 @@ extension LiveEditor: UIViewRepresentable {
         public func textViewDidChange(_ view: UITextView) {
             parent.actions.typed()
             parent.text = view.text
-            restyle(view)
+            restyle(view, changed: true)
             view.invalidateIntrinsicContentSize()
             KeyboardReveal.reveal(view)
         }
@@ -1277,15 +1314,15 @@ extension LiveEditor: UIViewRepresentable {
             KeyboardReveal.reveal(view)
             guard view.text == parent.text else { return }
             DispatchQueue.main.async { [weak self, weak view] in
-                if let view { self?.restyle(view) }
+                if let view { self?.restyle(view, changed: true) }
             }
         }
 
         public func textViewDidBeginEditing(_ view: UITextView) {
-            restyle(view)
+            restyle(view, changed: true)
             KeyboardReveal.reveal(view)
         }
-        public func textViewDidEndEditing(_ view: UITextView) { restyle(view) }
+        public func textViewDidEndEditing(_ view: UITextView) { restyle(view, changed: true) }
 
         public func textView(_ view: UITextView, shouldChangeTextIn range: NSRange, replacementText: String) -> Bool {
             guard replacementText == "\n", range.length == 0 else { return true }

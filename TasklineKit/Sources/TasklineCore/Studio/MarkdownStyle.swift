@@ -30,11 +30,23 @@ public enum MarkdownStyle {
         (#"~~(?=\S)(.+?)(?<=\S)~~"#, 5),
     ].map { (try! NSRegularExpression(pattern: $0.0), $0.1) }
 
-    public static func spans(_ text: String) -> [Span] {
+    /// `region`: só estas linhas (inteiras). Sem ela, o texto todo.
+    public static func spans(_ text: String, in region: NSRange? = nil) -> [Span] {
         var out: [Span] = []
         let ns = text as NSString
         var fenced = false
-        ns.enumerateSubstrings(in: NSRange(location: 0, length: ns.length), options: .byLines) { line, range, _, _ in
+        let wanted = region ?? NSRange(location: 0, length: ns.length)
+        // um bloco de código aberto acima continua valendo aqui
+        // recorta antes de percorrer: no Linux o `enumerateSubstrings` ignora o intervalo
+        let above = wanted.location > 0 ? ns.substring(to: wanted.location) : ""
+        if above.contains("```") {
+            for line in above.components(separatedBy: "\n") where line.trimmingCharacters(in: .whitespaces).hasPrefix("```") {
+                fenced.toggle()
+            }
+        }
+        let chunk = (wanted.length == ns.length ? text : ns.substring(with: wanted)) as NSString
+        chunk.enumerateSubstrings(in: NSRange(location: 0, length: chunk.length), options: .byLines) { line, found, _, _ in
+            let range = NSRange(location: wanted.location + found.location, length: found.length)
             guard let line else { return }
             let length = (line as NSString).length
             func add(_ location: Int, _ count: Int, _ kind: Kind) {
@@ -85,6 +97,44 @@ public enum MarkdownStyle {
                     add(content.location + content.length, closing, .marker)
                 }
             }
+        }
+        return out
+    }
+
+    /// As linhas que precisam ser repintadas depois de digitar ou mover o cursor; nil = o texto todo.
+    /// Repintar a nota inteira a cada tecla era o que travava a digitação.
+    public static func dirty(old: String, new: String, oldCursor: NSRange?, cursor: NSRange?) -> [NSRange]? {
+        let before = old as NSString, after = new as NSString
+        var out: [NSRange] = []
+        func add(_ range: NSRange) {
+            let lines = after.lineRange(for: range)
+            if lines.length > 0, !out.contains(lines) { out.append(lines) }
+        }
+        var start = 0, oldEnd = before.length, newEnd = after.length
+        let same = before.isEqual(to: new)
+        if !same {
+            var a = [unichar](repeating: 0, count: before.length), b = [unichar](repeating: 0, count: after.length)
+            before.getCharacters(&a, range: NSRange(location: 0, length: a.count))
+            after.getCharacters(&b, range: NSRange(location: 0, length: b.count))
+            while start < a.count, start < b.count, a[start] == b[start] { start += 1 }
+            while oldEnd > start, newEnd > start, a[oldEnd - 1] == b[newEnd - 1] { oldEnd -= 1; newEnd -= 1 }
+            let was = before.substring(with: before.lineRange(for: NSRange(location: start, length: oldEnd - start)))
+            let changed = after.lineRange(for: NSRange(location: start, length: newEnd - start))
+            // abrir ou fechar um bloco de código muda tudo o que vem depois
+            if was.contains("```") || after.substring(with: changed).contains("```") { return nil }
+            add(changed)
+            // o respiro de um título depende da linha de cima
+            if NSMaxRange(changed) < after.length { add(NSRange(location: NSMaxRange(changed), length: 0)) }
+        }
+        if same, oldCursor.map({ before.lineRange(for: $0) }) == cursor.map({ after.lineRange(for: $0) }) {
+            return []
+        }
+        if let cursor, NSMaxRange(cursor) <= after.length { add(cursor) }
+        if let oldCursor, NSMaxRange(oldCursor) <= before.length {
+            // onde a antiga linha do cursor foi parar
+            func moved(_ at: Int) -> Int { at <= start ? at : at >= oldEnd ? at + newEnd - oldEnd : min(at, newEnd) }
+            let from = moved(oldCursor.location), to = moved(NSMaxRange(oldCursor))
+            add(NSRange(location: from, length: max(0, to - from)))
         }
         return out
     }

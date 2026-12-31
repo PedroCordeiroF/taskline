@@ -71,14 +71,21 @@ import UIKit
         #if os(macOS)
         guard let url = Bundle.main.url(forResource: "KuroeIcon2", withExtension: "icns"),
               let image = NSImage(contentsOf: url) else { return nil }
-        var rect = CGRect(x: 0, y: 0, width: 256, height: 256)
-        guard let cg = image.cgImage(forProposedRect: &rect, context: nil, hints: nil) else { return nil }
-        return NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:])
+        // a imagem vai junto de cada item indexado: pequena, para não multiplicar megabytes
+        guard let small = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 96, pixelsHigh: 96, bitsPerSample: 8,
+                                           samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                           colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
+              let context = NSGraphicsContext(bitmapImageRep: small) else { return nil }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = context
+        image.draw(in: NSRect(x: 0, y: 0, width: 96, height: 96))
+        NSGraphicsContext.restoreGraphicsState()
+        return small.representation(using: .png, properties: [:])
         #else
         let icons = Bundle.main.object(forInfoDictionaryKey: "CFBundleIcons") as? [String: Any]
         let primary = icons?["CFBundlePrimaryIcon"] as? [String: Any]
         guard let name = (primary?["CFBundleIconFiles"] as? [String])?.last else { return nil }
-        return UIImage(named: name)?.pngData()
+        return UIImage(named: name)?.preparingThumbnail(of: CGSize(width: 96, height: 96))?.pngData()
         #endif
     }()
 

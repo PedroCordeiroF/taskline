@@ -46,12 +46,19 @@ public struct StudioGraph: Sendable {
     /// `refs`: o que cada arquivo de tarefa cita com `[[…]]`.
     public init(docs: [StudioDoc], projects: [Project] = [], tasks: [TaskItem] = [], refs: [UUID: [String]] = [:]) {
         let docs = docs.filter { $0.folder != .templates }
+        let links = LinkIndex(docs)
+        let byTitle = links.names
+        // o que já é aresta: procurar na lista a cada ligação crescia ao quadrado
+        var seen: Set<[String]> = []
+        func add(_ from: String, _ to: String, _ kind: GraphEdge.Kind) {
+            guard from != to, seen.insert([from, to]).inserted else { return }
+            edges.append(GraphEdge(from: from, to: to, kind: kind))
+        }
         var projectNames = Dictionary(projects.map { (StudioDoc.slug($0.name), $0.name) }, uniquingKeysWith: { a, _ in a })
         for doc in docs { if let p = doc.project { projectNames[StudioDoc.slug(p)] = projectNames[StudioDoc.slug(p)] ?? p } }
         for name in projectNames.values.sorted() {
             nodes.append(GraphNode(id: Self.projectID(name), title: name, kind: .project, project: name))
         }
-        let byTitle = Wikilink.index(docs)
         let live = tasks.filter { $0.deletedAt == nil && $0.archivedAt == nil }
         // `[[título]]` que não é de nota pode ser de uma tarefa (a aberta ganha)
         var taskByTitle: [String: TaskItem] = [:]
@@ -92,18 +99,13 @@ public struct StudioGraph: Sendable {
             nodes.append(GraphNode(id: id, title: task.title, kind: .task, project: project))
             if let project { add(id, Self.projectID(project), .belongs) }
             if let ref = task.externalRef {
-                for doc in docs where Markdown.taskLinks(doc.body).contains(where: { $0.slug == ref }) { add(doc.id, id, .link) }
+                for doc in links.promoted[ref] ?? [] { add(doc, id, .link) }
             }
             for citing in cited where citing.task == task.id { add(citing.doc, id, .link) }
-            for note in notes[task.id] ?? [] where !edges.contains(where: { $0.from == note && $0.to == id }) {
+            for note in notes[task.id] ?? [] where !seen.contains([note, id]) {
                 add(id, note, .link)
             }
         }
-    }
-
-    private mutating func add(_ from: String, _ to: String, _ kind: GraphEdge.Kind) {
-        guard from != to, !edges.contains(where: { $0.from == from && $0.to == to }) else { return }
-        edges.append(GraphEdge(from: from, to: to, kind: kind))
     }
 
     public func node(_ id: String) -> GraphNode? { nodes.first { $0.id == id } }

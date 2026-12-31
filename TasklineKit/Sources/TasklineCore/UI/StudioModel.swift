@@ -55,9 +55,35 @@ public final class StudioModel: ObservableObject {
     @Published public var section: AeliraSection = .home
     @Published public var agendaTab: AgendaTab = .today
     @Published public private(set) var docs: [StudioDoc] = [] {
-        didSet { if docs != oldValue { indexForSearch() } }
+        didSet {
+            guard docs != oldValue else { return }
+            linkCache = nil
+            graphCache = nil
+            indexForSearch()
+        }
     }
     private var searchTasks: [TaskItem] = []
+    private var searchPass: Task<Void, Never>?
+    private var linkCache: LinkIndex?
+    private var graphCache: (projects: [Project], tasks: [TaskItem], refs: [UUID: [String]], graph: StudioGraph)?
+
+    var links: LinkIndex {
+        if let linkCache { return linkCache }
+        let made = LinkIndex(docs)
+        linkCache = made
+        return made
+    }
+
+    /// O mapa das ligações. Só é refeito quando nota, tarefa ou projeto muda: a tela o pede a cada tecla.
+    func graph(tasks: [TaskItem]) -> StudioGraph {
+        let projects = projects
+        if let graphCache, graphCache.tasks == tasks, graphCache.projects == projects, graphCache.refs == taskRefs {
+            return graphCache.graph
+        }
+        let graph = StudioGraph(docs: docs, projects: projects, tasks: tasks, refs: taskRefs)
+        graphCache = (projects, tasks, taskRefs, graph)
+        return graph
+    }
     private var promoted: [(task: UUID, doc: String, slug: String)] = []
     /// ⌘Z ainda desfaz a promoção (ninguém escreveu depois).
     private var undoArmed = false
@@ -262,10 +288,16 @@ public final class StudioModel: ObservableObject {
     }
 
     /// Demo nunca vai para a busca do sistema.
+    /// Lê o arquivo de cada tarefa: espera a pessoa parar, em vez de repetir a cada salvamento.
     private func indexForSearch() {
         #if canImport(CoreSpotlight)
-        let real = vault.root == Self.root(demo: false)
-        SpotlightSync.shared.update(real ? SpotlightIndex.entries(vault: vault, docs: docs, tasks: searchTasks) : [])
+        searchPass?.cancel()
+        searchPass = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            guard !Task.isCancelled, let self else { return }
+            let real = vault.root == Self.root(demo: false)
+            SpotlightSync.shared.update(real ? SpotlightIndex.entries(vault: vault, docs: docs, tasks: searchTasks) : [])
+        }
         #endif
     }
 
@@ -595,7 +627,7 @@ public final class StudioModel: ObservableObject {
                 stayInGroup(TabTarget.task(task.id).id)
                 host.showTask(task.id)
             }
-        } else if let target = Wikilink.resolve(name, in: Wikilink.index(docs)).flatMap(doc) {
+        } else if let target = Wikilink.resolve(name, in: links.names).flatMap(doc) {
             stayInGroup(target.id)
             open(target.id)
         } else {
@@ -618,12 +650,12 @@ public final class StudioModel: ObservableObject {
     public func linkedTasks<H: StudioHost>(_ doc: StudioDoc, host: H) -> [TaskItem] {
         let promoted = Set(Markdown.taskLinks(doc.body).map(\.slug))
         // o que a nota cita e não é outra nota
-        let index = Wikilink.index(docs)
-        let named = Set(Markdown.links(doc.body).filter { Wikilink.resolve($0, in: index) == nil }.compactMap(Wikilink.key))
+        let index = links
+        let named = Set(Markdown.links(doc.body).filter { Wikilink.resolve($0, in: index.names) == nil }.compactMap(Wikilink.key))
         return host.snapshot.liveTasks.filter { task in
             guard task.archivedAt == nil, task.externalRef.map(promoted.contains) != true else { return false }
             return named.contains(StudioDoc.slug(task.title))
-                || Wikilink.notes(of: task, refs: taskRefs[task.id] ?? [], docs: docs).contains { $0.id == doc.id }
+                || index.notes(of: task, refs: taskRefs[task.id] ?? []).contains(doc.id)
         }
     }
 

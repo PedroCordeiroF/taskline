@@ -17,8 +17,6 @@ public struct NoteView<Host: StudioHost>: View {
     @State private var prefix = ""
     @State private var title = ""
     @State private var cursorLine: Int?
-    /// Notas com "Tarefas ligadas" recolhida, neste aparelho.
-    @AppStorage("taskline.note.linkedCollapsed") private var collapsedLinked = ""
     /// A linha onde o cursor entrou já era um item escrito: não é "linha nova".
     @State private var cursorEnteredOld = false
     /// Imagem cuja linha está revelada para editar.
@@ -363,56 +361,8 @@ public struct NoteView<Host: StudioHost>: View {
                 Text("Escreva aqui. Digite / para títulos, listas, tabelas e mais.")
                     .font(.callout).foregroundStyle(TLColor.faint)
             }
-            linkedTasks(doc)
+            LinkedTasks(studio: studio, host: host, doc: doc)
         }
-    }
-
-    /// Itens que viraram tarefa e tarefas ligadas por `[[…]]`.
-    @ViewBuilder private func linkedTasks(_ doc: StudioDoc) -> some View {
-        let others = studio.linkedTasks(doc, host: host)
-        let count = others.count + Markdown.taskLinks(doc.body).count
-        let collapsed = collapsedLinked.components(separatedBy: "\n").contains(doc.id)
-        if count > 0 {
-            Button { toggleLinked(doc.id) } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: collapsed ? "chevron.right" : "chevron.down").frame(width: 12)
-                    Label("Tarefas ligadas · \(count)", systemImage: "link")
-                }
-                .font(.caption.weight(.bold)).foregroundStyle(TLColor.muted)
-                #if os(iOS)
-                .frame(minHeight: 44)
-                #else
-                .frame(minHeight: 28)
-                #endif
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityValue(collapsed ? "recolhida" : "aberta")
-            .padding(.top, 6)
-        }
-        MarkdownBody(studio: studio, host: host, doc: doc, previewsOnly: true, showsTaskLinks: !collapsed)
-        ForEach(collapsed ? [] : others) { task in
-            Button {
-                studio.stayInGroup(TabTarget.task(task.id).id)
-                host.showTask(task.id)
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: task.status == .done ? "checkmark.circle.fill" : "circle")
-                        .foregroundStyle(task.status == .done ? TLColor.ok : TLColor.muted)
-                    Text(task.title).strikethrough(task.status == .done).multilineTextAlignment(.leading)
-                    Spacer(minLength: 4)
-                    Chip(task.status == .done ? TaskStatus.done.title : "Tarefa", symbol: "link")
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-        }
-    }
-
-    private func toggleLinked(_ note: String) {
-        var closed = collapsedLinked.components(separatedBy: "\n").filter { !$0.isEmpty }
-        if let index = closed.firstIndex(of: note) { closed.remove(at: index) } else { closed.append(note) }
-        collapsedLinked = closed.joined(separator: "\n")
     }
 
     private func isImage(_ parts: [NoteParts.Part], _ index: Int) -> Bool {
@@ -608,6 +558,65 @@ public struct NoteView<Host: StudioHost>: View {
         guard let doc = studio.doc(id),
               let block = Markdown.blocks(doc.body).first(where: { $0.id == bodyLine(line) }) else { return }
         studio.toggle(doc, block: block, host: host)
+    }
+}
+
+/// Itens que viraram tarefa e tarefas ligadas por `[[…]]`.
+/// Vista à parte: só lê a nota salva, então não é refeita a cada tecla.
+private struct LinkedTasks<Host: StudioHost>: View {
+    @ObservedObject var studio: StudioModel
+    @ObservedObject var host: Host
+    let doc: StudioDoc
+    /// Notas com "Tarefas ligadas" recolhida, neste aparelho.
+    @AppStorage("taskline.note.linkedCollapsed") private var collapsedLinked = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            let others = studio.linkedTasks(doc, host: host)
+            let count = others.count + Markdown.taskLinks(doc.body).count
+            let collapsed = collapsedLinked.components(separatedBy: "\n").contains(doc.id)
+            if count > 0 {
+                Button { toggleLinked(doc.id) } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: collapsed ? "chevron.right" : "chevron.down").frame(width: 12)
+                        Label("Tarefas ligadas · \(count)", systemImage: "link")
+                    }
+                    .font(.caption.weight(.bold)).foregroundStyle(TLColor.muted)
+                    #if os(iOS)
+                    .frame(minHeight: 44)
+                    #else
+                    .frame(minHeight: 28)
+                    #endif
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityValue(collapsed ? "recolhida" : "aberta")
+                .padding(.top, 6)
+            }
+            MarkdownBody(studio: studio, host: host, doc: doc, previewsOnly: true, showsTaskLinks: !collapsed)
+            ForEach(collapsed ? [] : others) { task in
+                Button {
+                    studio.stayInGroup(TabTarget.task(task.id).id)
+                    host.showTask(task.id)
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: task.status == .done ? "checkmark.circle.fill" : "circle")
+                            .foregroundStyle(task.status == .done ? TLColor.ok : TLColor.muted)
+                        Text(task.title).strikethrough(task.status == .done).multilineTextAlignment(.leading)
+                        Spacer(minLength: 4)
+                        Chip(task.status == .done ? TaskStatus.done.title : "Tarefa", symbol: "link")
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    private func toggleLinked(_ note: String) {
+        var closed = collapsedLinked.components(separatedBy: "\n").filter { !$0.isEmpty }
+        if let index = closed.firstIndex(of: note) { closed.remove(at: index) } else { closed.append(note) }
+        collapsedLinked = closed.joined(separator: "\n")
     }
 }
 

@@ -1,0 +1,62 @@
+import XCTest
+@testable import TasklineCore
+
+/// O que roda a cada tecla não pode crescer com a biblioteca nem com o tamanho da nota.
+final class TypingCostTests: XCTestCase {
+    private let note = "# Título\ntexto **forte**\n\n## Parte\n- [ ] item\n```\n# não é título\n```\n==marca== e [[nota]]\nfim"
+
+    private func line(_ text: String, _ index: Int) -> NSRange {
+        let lines = text.components(separatedBy: "\n")
+        let location = lines.prefix(index).reduce(0) { $0 + $1.utf16.count + 1 }
+        return NSRange(location: location, length: 0)
+    }
+
+    func testRegionSpansMatchTheWholeText() {
+        let ns = note as NSString
+        let all = MarkdownStyle.spans(note)
+        for index in 0..<note.components(separatedBy: "\n").count {
+            let region = ns.lineRange(for: line(note, index))
+            let inside = all.filter { NSLocationInRange($0.range.location, region) }
+            XCTAssertEqual(MarkdownStyle.spans(note, in: region), inside, "linha \(index)")
+        }
+    }
+
+    func testTypingRepaintsOnlyTheLineAndTheOneBelow() {
+        let new = note.replacingOccurrences(of: "texto", with: "textos")
+        let old = line(note, 1), cursor = NSRange(location: old.location + 6, length: 0)
+        let regions = MarkdownStyle.dirty(old: note, new: new, oldCursor: old, cursor: cursor)
+        let ns = new as NSString
+        XCTAssertEqual(regions, [ns.lineRange(for: line(new, 1)), ns.lineRange(for: line(new, 2))])
+    }
+
+    func testMovingTheCursorRepaintsBothLinesAndStayingRepaintsNothing() {
+        let a = line(note, 1), b = line(note, 3), ns = note as NSString
+        XCTAssertEqual(MarkdownStyle.dirty(old: note, new: note, oldCursor: a, cursor: b), [ns.lineRange(for: b), ns.lineRange(for: a)])
+        XCTAssertEqual(MarkdownStyle.dirty(old: note, new: note, oldCursor: a, cursor: NSRange(location: a.location + 3, length: 0)), [])
+        XCTAssertEqual(MarkdownStyle.dirty(old: note, new: note, oldCursor: nil, cursor: nil), [])
+    }
+
+    func testOpeningACodeBlockRepaintsEverything() {
+        let new = note.replacingOccurrences(of: "texto", with: "```\ntexto")
+        XCTAssertNil(MarkdownStyle.dirty(old: note, new: new, oldCursor: nil, cursor: nil))
+        XCTAssertNil(MarkdownStyle.dirty(old: new, new: note, oldCursor: nil, cursor: nil))
+    }
+
+    func testLinkIndexAnswersManyTasksQuickly() {
+        let docs = (0..<300).map { i in
+            StudioDoc(id: "projects/p/nota-\(i).md", body: "# Nota \(i)\n" + String(repeating: "texto [[nota-1]]\n", count: 40)
+                      + "- [ ] [[task:t\(i)]] item \(i)\n")
+        }
+        let tasks = (0..<300).map { i -> TaskItem in
+            var task = TaskItem(title: "Tarefa \(i)")
+            task.description = "ver [[nota-\(i)]]"
+            task.externalRef = "t\(i)"
+            return task
+        }
+        let start = Date()
+        let index = LinkIndex(docs)
+        for task in tasks { XCTAssertFalse(index.notes(of: task, refs: []).isEmpty) }
+        _ = StudioGraph(docs: docs, tasks: tasks)
+        print("LinkIndex + 300 tarefas + mapa: \(Date().timeIntervalSince(start)) s")
+    }
+}
