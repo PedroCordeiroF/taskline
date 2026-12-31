@@ -1,3 +1,4 @@
+import AppIntents
 import SwiftUI
 import TasklineCore
 import UserNotifications
@@ -15,8 +16,13 @@ struct TasklineApp: App {
                 .environment(\.timeZone, .app)
                 .environment(\.locale, Locale(identifier: "pt_BR"))
                 .preferredColorScheme(model.theme.scheme)
-                .onAppear { model.start() }
+                .onAppear {
+                    model.start()
+                    KuroeShortcuts.updateAppShortcutParameters()
+                }
                 .onChange(of: phase) { _, value in
+                    // a Siri precisa da lista de hábitos atualizada
+                    if value != .inactive { KuroeShortcuts.updateAppShortcutParameters() }
                     if value == .active {
                         model.tick()
                         // a permissão pode ter mudado nos Ajustes

@@ -69,19 +69,25 @@ public struct TaskDetailView<Accessory: View>: View {
     private let trailingSpace: CGFloat
     private let actions: TaskDetailActions
     private let notes: TaskNoteLinks?
+    /// Quem já aparece em outras tarefas, para escolher no Responsável.
+    private let people: [String]
     private let accessory: Accessory
 
+    #if os(iOS)
+    /// Cresce com o tamanho de texto do sistema, para o rótulo não quebrar no meio.
+    @ScaledMetric(relativeTo: .callout) private var scaledLabelWidth: CGFloat = 128
+    #endif
     @State private var draft = TaskItem(title: "")
     @State private var base = TaskItem(title: "")
     @State private var loaded = false
-    @State private var person = ""
     @State private var newItem = ""
     @State private var linkName = ""
     @State private var linkURL = ""
     @State private var linkError = false
 
     public init(stored: TaskItem?, projects: [Project], checklist: [ChecklistItem], links: [TaskAttachment],
-                today: Day, trailingSpace: CGFloat = 0, notes: TaskNoteLinks? = nil, actions: TaskDetailActions,
+                today: Day, trailingSpace: CGFloat = 0, notes: TaskNoteLinks? = nil, people: [String] = [],
+                actions: TaskDetailActions,
                 @ViewBuilder accessory: () -> Accessory) {
         self.stored = stored
         self.projects = projects
@@ -90,6 +96,7 @@ public struct TaskDetailView<Accessory: View>: View {
         self.today = today
         self.trailingSpace = trailingSpace
         self.notes = notes
+        self.people = people
         self.actions = actions
         self.accessory = accessory()
     }
@@ -103,10 +110,8 @@ public struct TaskDetailView<Accessory: View>: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     basics
-                    if let notes, !notes.docs.isEmpty { notesCard(notes) }
-                    dates
+                    properties
                     placeAndMeeting
-                    agentTrail
                     checklistCard
                     linksCard
                     footer
@@ -153,6 +158,11 @@ public struct TaskDetailView<Accessory: View>: View {
             Circle().fill(TLColor.ink).frame(width: 8, height: 8)
             Text(project?.name ?? "Sem projeto").font(.footnote.weight(.bold)).lineLimit(1)
             Spacer()
+            Button { draft.pinned.toggle() } label: { iconLabel(draft.pinned ? "pin.fill" : "pin") }
+                .buttonStyle(.plain)
+                .help(draft.pinned ? "Tirar de Urgentes" : "Fixar em Urgentes")
+                .accessibilityLabel("Fixar em Urgentes")
+                .accessibilityAddTraits(draft.pinned ? .isSelected : [])
             accessory
             Button { actions.close() } label: { iconLabel("xmark") }
                 .buttonStyle(.plain)
@@ -173,15 +183,135 @@ public struct TaskDetailView<Accessory: View>: View {
             .contentShape(Circle())
     }
 
-    // MARK: notas ligadas
+    // MARK: título e descrição
 
-    private func notesCard(_ notes: TaskNoteLinks) -> some View {
+    private var basics: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            TextField("Título", text: $draft.title, axis: .vertical)
+                .textFieldStyle(.plain)
+                .font(.system(size: 21, weight: .bold))
+                .onChange(of: draft.title) { old, new in
+                    let line = CaptureText.singleLine(old: old, new: new)
+                    if line.text != new { draft.title = line.text }
+                }
+            TextField("Descrição", text: $draft.description, axis: .vertical)
+                .textFieldStyle(.plain)
+                .lineLimit(3...)
+                .padding(12)
+                .frame(maxWidth: .infinity, minHeight: 80, alignment: .topLeading)
+                .background(TLColor.card2, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+    }
+
+    // MARK: propriedades
+
+    /// Uma coluna só: rótulo à esquerda, o mesmo dropdown à direita.
+    private var properties: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            row("Projeto", "folder") {
+                KDropdown("Projeto", selection: $draft.projectID, options: projectOptions, shrinks: true, style: .inline)
+            }
+            row("Status", "circle.lefthalf.filled") {
+                KDropdown("Status", selection: $draft.status,
+                          options: TaskStatus.allCases.map { KOption($0, $0.title) },
+                          style: .inline)
+            }
+            row("Prioridade", "line.3.horizontal.decrease") {
+                KDropdown("Prioridade", selection: $draft.priority,
+                          options: [KOption(.low, "Baixa"), KOption(.medium, "Média"), KOption(.high, "Alta")],
+                          style: .inline)
+            }
+            row("Responsável", "person") {
+                KDropdown("Responsável", selection: $draft.assignee, options: assigneeOptions,
+                          shrinks: true, style: .inline,
+                          create: KCreate("Usar") { if let name = Assignee.stored($0) { draft.assignee = name } })
+            }
+            if let agent = draft.agentName {
+                row("Agente", "sparkles") {
+                    Text(agent).font(.callout).lineLimit(1)
+                    KDropdown("Situação do agente", selection: $draft.agentState,
+                              options: [KOption(.mine, "Minha"), KOption(.withAgent, "Com agente"),
+                                        KOption(.awaitingOK, "Aguardando OK")],
+                              style: .inline)
+                }
+            }
+            row("Cor", "paintpalette") { KColorDropdown("Cor", selection: $draft.color, style: .inline) }
+            row("Prazo", "calendar") {
+                KDateDropdown("Prazo",
+                              date: Binding(get: { draft.dueDate?.date(minute: 720) },
+                                            set: { draft.dueDate = $0.map { Day(date: $0) } }),
+                              fallback: today.date(minute: 720), clear: "Sem prazo", style: .inline)
+            }
+            row("Na agenda", "clock") {
+                KDateDropdown("Horário na agenda", date: $draft.scheduledAt, time: true, fallback: nextHour,
+                              clear: "Sem horário", style: .inline)
+            }
+            if draft.scheduledAt != nil { row("Duração", "timer") { duration } }
+            row("Lembrar em", "bell") {
+                KDateDropdown("Lembrar em", date: $draft.remindAt, time: true, fallback: nextHour,
+                              clear: "Sem lembrete", style: .inline)
+            }
+            if let notes, !notes.docs.isEmpty { row("Notas", "link") { linkedNotes(notes) } }
+        }
+    }
+
+    private var projectOptions: [KOption<UUID?>] {
+        var out: [KOption<UUID?>] = [KOption(nil, "Sem projeto", unset: true)]
+        for item in projects { out.append(KOption(item.id, item.name, dot: TLColor.project(item.color))) }
+        return out
+    }
+
+    private var assigneeOptions: [KOption<String?>] {
+        var out: [KOption<String?>] = [KOption(Assignee.me, "Eu")]
+        for name in others { out.append(KOption(name, name)) }
+        out.append(KOption(nil, Assignee.none, unset: true))
+        return out
+    }
+
+    private var nextHour: Date {
+        let now = Date().timeIntervalSinceReferenceDate
+        return Date(timeIntervalSinceReferenceDate: (now / 3600).rounded(.down) * 3600 + 3600)
+    }
+
+    #if os(iOS)
+    private static var rowHeight: CGFloat { 46 }
+    private var labelWidth: CGFloat { min(scaledLabelWidth, 170) }
+    #else
+    private static var rowHeight: CGFloat { 40 }
+    private var labelWidth: CGFloat { 144 }
+    #endif
+
+    private func row<Value: View>(_ title: String, _ symbol: String, @ViewBuilder value: () -> Value) -> some View {
+        HStack(alignment: .center, spacing: 8) {
+            HStack(spacing: 8) {
+                Image(systemName: symbol).font(.system(size: 15)).frame(width: 18)
+                Text(title).font(.callout).lineLimit(1).minimumScaleFactor(0.75)
+            }
+            .foregroundStyle(TLColor.muted)
+            .frame(width: labelWidth, alignment: .leading)
+            .accessibilityHidden(true)
+            value()
+            Spacer(minLength: 0)
+        }
+        .frame(minHeight: Self.rowHeight)
+    }
+
+    /// Quem está nesta e em outras tarefas, além de "Eu".
+    private var others: [String] {
+        var out: [String] = []
+        for name in [draft.assignee, draft.agentName].compactMap({ $0 }) + people
+        where name.lowercased() != Assignee.me && !out.contains(where: { $0.lowercased() == name.lowercased() }) {
+            out.append(name)
+        }
+        return out
+    }
+
+    private func linkedNotes(_ notes: TaskNoteLinks) -> some View {
         let linked = Wikilink.notes(of: draft, refs: notes.refs, docs: notes.docs)
         let ids = Set(linked.map(\.id))
         let choices = notes.docs.filter { !ids.contains($0.id) && $0.folder != .templates }
             .sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
-        return softCard {
-            label("Notas ligadas")
+        return VStack(alignment: .leading, spacing: 2) {
             ForEach(linked) { doc in
                 Button {
                     save()
@@ -191,7 +321,8 @@ public struct TaskDetailView<Accessory: View>: View {
                         .font(.callout)
                         .multilineTextAlignment(.leading)
                         .foregroundStyle(TLColor.accentText)
-                        .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 32, alignment: .leading)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -209,136 +340,34 @@ public struct TaskDetailView<Accessory: View>: View {
                     }
                 }
             } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: "link.badge.plus")
-                    Text("Ligar nota")
-                }
-                .modifier(ChipLook(selected: false))
+                KCapsule("Ligar nota", empty: linked.isEmpty, style: .inline)
             }
             .fixedSize()
         }
+        .padding(.vertical, 4)
     }
 
-    // MARK: título, projeto, estado
-
-    private var basics: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            TextField("Título", text: $draft.title, axis: .vertical)
-                .textFieldStyle(.plain)
-                .font(.title3.weight(.semibold))
-                .onChange(of: draft.title) { old, new in
-                    let line = CaptureText.singleLine(old: old, new: new)
-                    if line.text != new { draft.title = line.text }
-                }
-            TextField("Descrição", text: $draft.description, axis: .vertical)
-                .textFieldStyle(.plain)
-                .lineLimit(3...10)
-                .padding(12)
-                .background(TLColor.card2, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            TLChipFlow {
-                projectMenu
-                chip("Fixar em Urgentes", icon: draft.pinned ? "pin.fill" : "pin", selected: draft.pinned) {
-                    draft.pinned.toggle()
-                }
-            }
-            label("Status")
-            TLChipFlow {
-                statusChip("A fazer", .todo)
-                statusChip("Em andamento", .doing)
-                statusChip("Feita", .done)
-                statusChip("Cancelada", .canceled)
-            }
-            label("Prioridade")
-            TLChipFlow {
-                priorityChip("Baixa", .low)
-                priorityChip("Média", .medium)
-                priorityChip("Alta", .high)
-            }
-            label("Responsável")
-            TLChipFlow {
-                chip(Assignee.none, selected: draft.assignee == nil) { draft.assignee = nil }
-                chip("Eu", icon: "person", selected: draft.assignee == Assignee.me) { draft.assignee = Assignee.me }
-                ForEach(others, id: \.self) { name in
-                    chip(name, selected: draft.assignee == name) { draft.assignee = name }
-                }
-            }
-            field("Outro nome (agente ou pessoa)", text: $person)
-                .onSubmit {
-                    if let name = Assignee.stored(person) { draft.assignee = name }
-                    person = ""
-                }
-            label("Cor de destaque")
-            LazyVGrid(columns: Array(repeating: GridItem(.fixed(44), spacing: 8), count: 5), alignment: .leading, spacing: 8) {
-                Button { draft.color = nil } label: {
-                    Image(systemName: "circle.slash").font(.system(size: 26)).foregroundStyle(TLColor.muted)
-                        .overlay(Circle().strokeBorder(TLColor.text, lineWidth: draft.color == nil ? 2 : 0))
-                        .frame(width: 44, height: 36)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Sem cor")
-                .accessibilityAddTraits(draft.color == nil ? .isSelected : [])
-                ForEach(TLPalette.names, id: \.self) { name in
-                    Button { draft.color = name } label: {
-                        Circle().fill(TLColor.project(name)).frame(width: 26, height: 26)
-                            .overlay(Circle().strokeBorder(TLColor.text, lineWidth: draft.color == name ? 2 : 0))
-                            .frame(width: 44, height: 36)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Cor " + name)
-                    .accessibilityAddTraits(draft.color == name ? .isSelected : [])
-                }
-            }
-        }
+    private var duration: some View {
+        let minutes = draft.durationMin ?? AgendaItem.defaultTaskMinutes
+        let values = Set([15, 30, 45, 60, 75, 90, 105, 120, 150, 180, 240, 300, 360, 420, 480, minutes]).sorted()
+        return KDropdown("Duração", selection: Binding(get: { minutes }, set: { draft.durationMin = $0 }),
+                         options: values.map { KOption($0, Self.length($0)) }, style: .inline)
     }
 
-    /// O agente da tarefa e quem já está nela, além de "Eu".
-    private var others: [String] {
-        var out: [String] = []
-        for name in [draft.agentName, draft.assignee].compactMap({ $0 }) where name != Assignee.me && !out.contains(name) {
-            out.append(name)
-        }
-        return out
+    private static func length(_ minutes: Int) -> String {
+        if minutes < 60 { return "\(minutes)m" }
+        return minutes % 60 == 0 ? "\(minutes / 60)h" : "\(minutes / 60)h\(minutes % 60)"
     }
 
-    private var projectMenu: some View {
-        KMenu("Projeto") {
-            [KItem("Sem projeto", id: "__none", checked: draft.projectID == nil) { draft.projectID = nil }]
-                + projects.map { item in
-                    KItem(item.name, id: item.id.uuidString, dot: TLColor.project(item.color),
-                          checked: draft.projectID == item.id) { draft.projectID = item.id }
-                }
-        } label: {
-            HStack(spacing: 6) {
-                Circle().fill(tint).frame(width: 10, height: 10)
-                Text(project?.name ?? "Sem projeto").lineLimit(1)
-                Image(systemName: "chevron.down").font(.caption2)
-            }
-            .modifier(ChipLook(selected: false))
-        }
-        .fixedSize()
-    }
-
-    private func statusChip(_ title: String, _ value: TaskStatus) -> some View {
-        chip(title, selected: draft.status == value) { draft.status = value }
-    }
-
-    private func priorityChip(_ title: String, _ value: Priority) -> some View {
-        chip(title, selected: draft.priority == value) { draft.priority = value }
-    }
-
-    private func chip(_ title: String, icon: String? = nil, selected: Bool = false,
-                      action: @escaping () -> Void) -> some View {
+    private func chip(_ title: String, icon: String? = nil, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 5) {
                 if let icon { Image(systemName: icon) }
                 Text(title)
             }
-            .modifier(ChipLook(selected: selected))
+            .modifier(ChipLook(selected: false))
         }
         .buttonStyle(.plain)
-        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func label(_ text: String) -> some View {
@@ -369,66 +398,6 @@ public struct TaskDetailView<Accessory: View>: View {
             #endif
     }
 
-    // MARK: datas
-
-    private var dates: some View {
-        softCard {
-            dateRow("Prazo", isSet: draft.dueDate != nil,
-                    set: { draft.dueDate = today }, clear: { draft.dueDate = nil }) {
-                KDateField("Prazo", date: Binding(get: { (draft.dueDate ?? today).date(minute: 720) },
-                                                  set: { draft.dueDate = Day(date: $0) }))
-            }
-            dateRow("Horário na agenda", isSet: draft.scheduledAt != nil,
-                    set: { draft.scheduledAt = Date().addingTimeInterval(3600) }, clear: { draft.scheduledAt = nil }) {
-                KDateField("Horário na agenda", date: Binding(get: { draft.scheduledAt ?? Date() },
-                                                              set: { draft.scheduledAt = $0 }), time: true)
-            }
-            if draft.scheduledAt != nil { duration }
-            dateRow("Lembrar em", isSet: draft.remindAt != nil,
-                    set: { draft.remindAt = Date().addingTimeInterval(3600) }, clear: { draft.remindAt = nil }) {
-                KDateField("Lembrar em", date: Binding(get: { draft.remindAt ?? Date() },
-                                                       set: { draft.remindAt = $0 }), time: true)
-            }
-        }
-    }
-
-    private func dateRow<Picker: View>(_ title: String, isSet: Bool, set: @escaping () -> Void,
-                                       clear: @escaping () -> Void, @ViewBuilder picker: () -> Picker) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            label(title)
-            if isSet {
-                HStack {
-                    picker()
-                    Spacer()
-                    Button(action: clear) { Image(systemName: "xmark.circle.fill").foregroundStyle(TLColor.muted) }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Remover " + title)
-                }
-            } else {
-                chip("Definir", icon: "plus", action: set)
-            }
-        }
-    }
-
-    private var duration: some View {
-        let minutes = draft.durationMin ?? AgendaItem.defaultTaskMinutes
-        return VStack(alignment: .leading, spacing: 6) {
-            label("Duração: " + Self.length(minutes))
-            TLChipFlow {
-                ForEach([15, 30, 45, 60, 90, 120], id: \.self) { value in
-                    chip(Self.length(value), selected: minutes == value) { draft.durationMin = value }
-                }
-                chip("−15") { draft.durationMin = max(minutes - 15, 15) }
-                chip("+15") { draft.durationMin = min(minutes + 15, 480) }
-            }
-        }
-    }
-
-    private static func length(_ minutes: Int) -> String {
-        if minutes < 60 { return "\(minutes)m" }
-        return minutes % 60 == 0 ? "\(minutes / 60)h" : "\(minutes / 60)h\(minutes % 60)"
-    }
-
     // MARK: local e reunião
 
     private func optionalText(_ value: Binding<String?>) -> Binding<String> {
@@ -450,23 +419,6 @@ public struct TaskDetailView<Accessory: View>: View {
                 }
             }
         }
-    }
-
-    @ViewBuilder private var agentTrail: some View {
-        if let agent = draft.agentName {
-            softCard {
-                label("Agente: " + agent)
-                TLChipFlow {
-                    agentChip("Minha", .mine)
-                    agentChip("Com agente", .withAgent)
-                    agentChip("Aguardando OK", .awaitingOK)
-                }
-            }
-        }
-    }
-
-    private func agentChip(_ title: String, _ value: AgentState) -> some View {
-        chip(title, selected: draft.agentState == value) { draft.agentState = value }
     }
 
     // MARK: checklist e links

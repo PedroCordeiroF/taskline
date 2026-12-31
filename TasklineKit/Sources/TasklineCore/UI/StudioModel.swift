@@ -66,7 +66,7 @@ public final class StudioModel: ObservableObject {
     @Published public private(set) var taskRefs: [UUID: [String]] = [:]
     /// Documento aberto no Estúdio.
     @Published public var openDoc: String? {
-        didSet { if let openDoc { tabs.open(openDoc, after: oldValue) } }
+        didSet { if let openDoc { tabs.open(openDoc, after: oldValue, inGroup: joins(openDoc)) } }
     }
     /// Notas, tarefas e projetos abertos em abas; ficam guardadas só neste aparelho.
     @Published public private(set) var tabs = NoteTabs() {
@@ -76,11 +76,13 @@ public final class StudioModel: ObservableObject {
     @Published public var openFolder: String? {
         didSet {
             guard let openFolder, project(folder: openFolder) != nil else { return }
-            tabs.open(TabTarget.folder(openFolder).id, after: openDoc ?? oldValue.map { TabTarget.folder($0).id })
+            let tab = TabTarget.folder(openFolder).id
+            tabs.open(tab, after: openDoc ?? oldValue.map { TabTarget.folder($0).id }, inGroup: joins(tab))
         }
     }
     @Published public var collectionLens: CollectionLens = .list
     @Published public private(set) var colors = PropertyColors()
+    @Published public private(set) var propertyRules = PropertyRules()
     /// Abrir o ⌘K com o painel de temas na tela desfaz a prévia.
     @Published public var paletteOpen = false { didSet { if paletteOpen, themeHudOpen { closeThemeHud(apply: false) } } }
     /// Fechar as Configurações (fora do Esc) guarda o que está na tela.
@@ -148,6 +150,7 @@ public final class StudioModel: ObservableObject {
         searchTasks = []
         tabs = Self.storedTabs(demo: demo)
         loadColors()
+        loadRules()
         reload()
         if demo && SmokeHarness.active {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in self?.smoke() }
@@ -287,6 +290,19 @@ public final class StudioModel: ObservableObject {
         colors = PropertyColors(seed.merging(saved as? [String: String] ?? [:]) { _, chosen in chosen })
     }
 
+    private var rulesKey: String { isDemoVault ? "kuroe.propertyRules.demo" : "kuroe.propertyRules" }
+
+    /// Regras de ocultar propriedades: só neste aparelho, nada vai para o arquivo.
+    private func loadRules() {
+        propertyRules = UserDefaults.standard.data(forKey: rulesKey)
+            .flatMap { try? JSONDecoder().decode(PropertyRules.self, from: $0) } ?? PropertyRules()
+    }
+
+    public func setRule(_ visibility: PropertyVisibility, key: String, type: String) {
+        propertyRules.set(visibility, key, type: type)
+        if let data = try? JSONEncoder().encode(propertyRules) { UserDefaults.standard.set(data, forKey: rulesKey) }
+    }
+
     public func setColor(_ color: String?, property: String, value: String) {
         colors.set(color, property, value)
         UserDefaults.standard.set(colors.values, forKey: isDemoVault ? "kuroe.colors.demo" : "kuroe.colors")
@@ -332,7 +348,8 @@ public final class StudioModel: ObservableObject {
 
     /// Abre a aba de uma tarefa (quando o detalhe dela aparece).
     public func openTab(task: UUID) {
-        tabs.open(TabTarget.task(task).id, after: currentTab(task: nil))
+        let tab = TabTarget.task(task).id
+        tabs.open(tab, after: currentTab(task: nil), inGroup: joins(tab))
     }
 
     /// A aba que está na frente.
@@ -369,6 +386,16 @@ public final class StudioModel: ObservableObject {
 
     public func editTabs(_ change: (inout NoteTabs) -> Void) {
         change(&tabs)
+    }
+
+    /// Aba aberta por um link de dentro da nota: fica no grupo de onde a pessoa saiu.
+    public func stayInGroup(_ tab: String) { linkedTab = tab }
+
+    private var linkedTab: String?
+
+    private func joins(_ tab: String) -> Bool {
+        defer { linkedTab = nil }
+        return linkedTab == tab
     }
 
     public func closeOtherTabs() {
@@ -564,17 +591,24 @@ public final class StudioModel: ObservableObject {
     /// `[[…]]` tocado: abre a nota ou, se não houver, a tarefa com esse título.
     public func follow<H: StudioHost>(_ name: String, host: H) {
         if name.hasPrefix("task:") {
-            if let task = task(slug: String(name.dropFirst(5)), host: host) { host.showTask(task.id) }
+            if let task = task(slug: String(name.dropFirst(5)), host: host) {
+                stayInGroup(TabTarget.task(task.id).id)
+                host.showTask(task.id)
+            }
         } else if let target = Wikilink.resolve(name, in: Wikilink.index(docs)).flatMap(doc) {
+            stayInGroup(target.id)
             open(target.id)
         } else {
             let key = Wikilink.key(name)
             let found = host.snapshot.tasks.filter { $0.deletedAt == nil && $0.archivedAt == nil && StudioDoc.slug($0.title) == key }
             if let task = found.first(where: \.isOpen) ?? found.first {
+                stayInGroup(TabTarget.task(task.id).id)
                 host.showTask(task.id)
             } else if let template = doc(titled: name) {
+                stayInGroup(template.id)
                 open(template.id)
             } else if let folder = projectFolders.first(where: { StudioDoc.slug($0.project.name) == key }) {
+                stayInGroup(TabTarget.folder(folder.folder).id)
                 openFolder = folder.folder
             }
         }
@@ -617,6 +651,7 @@ public final class StudioModel: ObservableObject {
             let slug = StudioDoc.slug(block.text) + "-" + String(UUID().uuidString.prefix(4)).lowercased()
             var task = TaskItem(title: block.text, status: done ? .done : .todo)
             task.source = "note"
+            task.assignee = Assignee.me
             task.externalRef = slug
             task.createdAt = host.now
             task.projectID = project

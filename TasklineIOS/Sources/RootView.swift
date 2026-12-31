@@ -46,8 +46,7 @@ struct RootView: View {
         .background {
             Color.clear.sheet(isPresented: themeShown) {
                 ThemeHud(studio: studio, host: model)
-                    // na meia altura o leque ficava cortado
-                    .presentationDetents([.height(600), .large])
+                    .presentationDetents([.height(580), .large])
                     .presentationDragIndicator(.visible)
             }
         }
@@ -97,7 +96,7 @@ struct RootView: View {
     private var hardwareKeys: some View {
         let map = ShortcutMap(stored: shortcuts)
         return ZStack {
-            ForEach(ShortcutAction.allCases.filter { $0.onPhone && $0 != .closeTab && $0 != .nextTab && $0 != .previousTab && $0 != .promoteTask }) { action in
+            ForEach(ShortcutAction.allCases.filter { $0.onPhone && $0 != .closeTab && $0 != .nextTab && $0 != .previousTab && $0 != .moveTabLeft && $0 != .moveTabRight && $0 != .promoteTask }) { action in
                 Button(action.title) { run(action) }.kShortcut(action, map)
             }
         }
@@ -126,7 +125,7 @@ struct RootView: View {
         case .properties: studio.showProperties.toggle()
         // abas ficam na barra de abas; barra lateral e atualizar são do Mac;
         // ⌘⇧↵ é tratado pelo próprio editor
-        case .closeTab, .nextTab, .previousTab, .toggleSidebar, .refresh, .promoteTask: break
+        case .closeTab, .nextTab, .previousTab, .moveTabLeft, .moveTabRight, .toggleSidebar, .refresh, .promoteTask: break
         }
     }
 
@@ -168,9 +167,9 @@ struct RootView: View {
         Binding(get: { model.inspected != nil }, set: { if !$0 { model.inspected = nil } })
     }
 
-    /// Arrastar a folha para baixo aplica o tema que está na tela.
+    /// Arrastar a folha para baixo cancela a prévia.
     private var themeShown: Binding<Bool> {
-        Binding(get: { studio.themeHudOpen }, set: { if !$0 { studio.closeThemeHud(apply: true) } })
+        Binding(get: { studio.themeHudOpen }, set: { if !$0 { studio.closeThemeHud(apply: false) } })
     }
 
     private var meetingShown: Binding<MeetingDetail?> {
@@ -287,7 +286,7 @@ private struct StudioScreen: View {
                     if id.hasPrefix("pasta:") {
                         CollectionView(studio: studio, host: model, folder: String(id.dropFirst(6)))
                     } else {
-                        NoteView(studio: studio, host: model, id: id)
+                        NoteView(studio: studio, host: model, id: id).id(id)
                     }
                 }
                     .id(id)

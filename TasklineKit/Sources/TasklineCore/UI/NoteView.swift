@@ -17,6 +17,8 @@ public struct NoteView<Host: StudioHost>: View {
     @State private var prefix = ""
     @State private var title = ""
     @State private var cursorLine: Int?
+    /// Notas com "Tarefas ligadas" recolhida, neste aparelho.
+    @AppStorage("taskline.note.linkedCollapsed") private var collapsedLinked = ""
     /// A linha onde o cursor entrou já era um item escrito: não é "linha nova".
     @State private var cursorEnteredOld = false
     /// Imagem cuja linha está revelada para editar.
@@ -86,6 +88,7 @@ public struct NoteView<Host: StudioHost>: View {
                 #if os(iOS)
                 .padding(.bottom, 24)
                 #endif
+                .background(ScrollMemory(note: doc.id))
             }
             #if os(iOS)
             .scrollDismissesKeyboard(.interactively)
@@ -367,24 +370,49 @@ public struct NoteView<Host: StudioHost>: View {
     /// Itens que viraram tarefa e tarefas ligadas por `[[…]]`.
     @ViewBuilder private func linkedTasks(_ doc: StudioDoc) -> some View {
         let others = studio.linkedTasks(doc, host: host)
-        if !others.isEmpty || !Markdown.taskLinks(doc.body).isEmpty {
-            Label("Tarefas ligadas", systemImage: "link")
-                .font(.caption.weight(.bold)).foregroundStyle(TLColor.muted).padding(.top, 6)
+        let count = others.count + Markdown.taskLinks(doc.body).count
+        let collapsed = collapsedLinked.components(separatedBy: "\n").contains(doc.id)
+        if count > 0 {
+            Button { toggleLinked(doc.id) } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: collapsed ? "chevron.right" : "chevron.down").frame(width: 12)
+                    Label("Tarefas ligadas · \(count)", systemImage: "link")
+                }
+                .font(.caption.weight(.bold)).foregroundStyle(TLColor.muted)
+                #if os(iOS)
+                .frame(minHeight: 44)
+                #else
+                .frame(minHeight: 28)
+                #endif
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(collapsed ? "recolhida" : "aberta")
+            .padding(.top, 6)
         }
-        MarkdownBody(studio: studio, host: host, doc: doc, previewsOnly: true)
-        ForEach(others) { task in
-            Button { host.showTask(task.id) } label: {
+        MarkdownBody(studio: studio, host: host, doc: doc, previewsOnly: true, showsTaskLinks: !collapsed)
+        ForEach(collapsed ? [] : others) { task in
+            Button {
+                studio.stayInGroup(TabTarget.task(task.id).id)
+                host.showTask(task.id)
+            } label: {
                 HStack(spacing: 8) {
                     Image(systemName: task.status == .done ? "checkmark.circle.fill" : "circle")
                         .foregroundStyle(task.status == .done ? TLColor.ok : TLColor.muted)
                     Text(task.title).strikethrough(task.status == .done).multilineTextAlignment(.leading)
                     Spacer(minLength: 4)
-                    Chip(task.status == .done ? "Feito" : "Tarefa", symbol: "link")
+                    Chip(task.status == .done ? TaskStatus.done.title : "Tarefa", symbol: "link")
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
         }
+    }
+
+    private func toggleLinked(_ note: String) {
+        var closed = collapsedLinked.components(separatedBy: "\n").filter { !$0.isEmpty }
+        if let index = closed.firstIndex(of: note) { closed.remove(at: index) } else { closed.append(note) }
+        collapsedLinked = closed.joined(separator: "\n")
     }
 
     private func isImage(_ parts: [NoteParts.Part], _ index: Int) -> Bool {
@@ -611,9 +639,11 @@ public struct MarkdownBody<Host: StudioHost>: View {
     @ObservedObject private var host: Host
     private let doc: StudioDoc
     private let previewsOnly: Bool
+    private let showsTaskLinks: Bool
 
     /// `previewsOnly`: só o que o editor não desenha (diagrama, desenho, tabela e tarefas ligadas).
-    public init(studio: StudioModel, host: Host, doc: StudioDoc, previewsOnly: Bool = false) {
+    public init(studio: StudioModel, host: Host, doc: StudioDoc, previewsOnly: Bool = false, showsTaskLinks: Bool = true) {
+        self.showsTaskLinks = showsTaskLinks
         self.studio = studio
         self.host = host
         self.doc = doc
@@ -628,7 +658,8 @@ public struct MarkdownBody<Host: StudioHost>: View {
 
     private func isPreview(_ block: Markdown.Block) -> Bool {
         switch block.kind {
-        case .task, .tasks: return true
+        case .task: return showsTaskLinks
+        case .tasks: return true
         default: return false
         }
     }
@@ -666,12 +697,17 @@ public struct MarkdownBody<Host: StudioHost>: View {
             let task = studio.task(slug: slug, host: host)
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 checkButton(block, done: task.map { $0.status == .done } ?? done)
-                Button { if let task { host.showTask(task.id) } } label: {
+                Button {
+                if let task {
+                    studio.stayInGroup(TabTarget.task(task.id).id)
+                    host.showTask(task.id)
+                }
+            } label: {
                     Text(task?.title ?? block.text).strikethrough(task?.status == .done)
                 }
                 .buttonStyle(.plain)
                 Spacer(minLength: 4)
-                Chip(task == nil ? "Tarefa de exemplo" : task?.status == .done ? "Feito" : "Tarefa", symbol: "link")
+                Chip(task == nil ? "Tarefa de exemplo" : task?.status == .done ? TaskStatus.done.title : "Tarefa", symbol: "link")
             }
         case .code(let language):
             if language == "mermaid" {
@@ -746,7 +782,10 @@ public struct MarkdownBody<Host: StudioHost>: View {
             for run in part.runs where run.inlinePresentationIntent?.contains(.strikethrough) == true {
                 part[run.range].strikethroughStyle = .single
             }
-            if let kind = segment.highlight { part.backgroundColor = TLColor.highlight(kind) }
+            if let kind = segment.highlight {
+                part.backgroundColor = TLColor.highlight(kind)
+                part.underlineStyle = Text.LineStyle(color: TLColor.highlightStripe(kind))
+            }
             if let link = segment.link {
                 let encoded = link.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
                 part.link = URL(string: "aelira://" + encoded)

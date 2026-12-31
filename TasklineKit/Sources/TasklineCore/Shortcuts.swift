@@ -35,7 +35,7 @@ public struct KeyCombo: Codable, Equatable, Hashable, Sendable {
 public enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
     case toggleSidebar, palette, newTask, newNote, settings, toggleScheme, themes, refresh
     case home, agenda, tasks, map, changes, graph, daily, properties
-    case closeTab, nextTab, previousTab, promoteTask
+    case closeTab, nextTab, previousTab, moveTabLeft, moveTabRight, promoteTask
 
     public var id: String { rawValue }
 
@@ -60,12 +60,14 @@ public enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case .closeTab: return "Fechar a aba"
         case .nextTab: return "Próxima aba"
         case .previousTab: return "Aba anterior"
+        case .moveTabLeft: return "Mover a aba para a esquerda"
+        case .moveTabRight: return "Mover a aba para a direita"
         case .promoteTask: return "Transformar a linha em tarefa"
         }
     }
 
     /// No iPhone e no iPad não há barra lateral nem "Atualizar" por tecla.
-    public var onPhone: Bool { self != .toggleSidebar && self != .refresh }
+    public var onPhone: Bool { ![.toggleSidebar, .refresh, .moveTabLeft, .moveTabRight].contains(self) }
 
     public var standard: KeyCombo {
         switch self {
@@ -88,6 +90,8 @@ public enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case .closeTab: return KeyCombo("w")
         case .nextTab: return KeyCombo("]", shift: true)
         case .previousTab: return KeyCombo("[", shift: true)
+        case .moveTabLeft: return KeyCombo("[", option: true, keyCode: 33)
+        case .moveTabRight: return KeyCombo("]", option: true, keyCode: 30)
         case .promoteTask: return KeyCombo("\r", shift: true, keyCode: 36)
         }
     }

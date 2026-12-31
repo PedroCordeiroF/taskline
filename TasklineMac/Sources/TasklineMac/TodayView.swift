@@ -101,12 +101,16 @@ struct TodayView: View {
         return (urgent.visible + urgent.hidden).first { "task:" + $0.id.uuidString == current.id }
     }
 
-    private var noTime: [TaskItem] {
+    @AppStorage("taskline.assignee.backlog") private var assignee = AssigneeScope.mine.stored
+
+    private var unscheduled: [TaskItem] {
         let shown = Set(urgent.visible.map(\.id) + urgent.hidden.map(\.id))
         return open.filter { task in
             task.scheduledAt == nil && !shown.contains(task.id) && (task.dueDate == nil || task.dueDate == today)
         }
     }
+
+    private var noTime: [TaskItem] { unscheduled.filter(AssigneeScope(stored: assignee, fallback: .mine).includes) }
 
     private var leftColumn: some View {
         ScrollView {
@@ -165,8 +169,13 @@ struct TodayView: View {
 
     private var noTimeSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            SectionTitle(text: "Sem hora hoje", count: noTime.count)
-            if noTime.isEmpty { EmptyNote(text: "Inbox zerada.") }
+            HStack(spacing: 8) {
+                SectionTitle(text: "Sem hora hoje", count: noTime.count)
+                    .fixedSize()
+                Spacer(minLength: 0)
+                AssigneePill(tasks: unscheduled, stored: $assignee, fallback: .mine, shrinks: true)
+            }
+            if noTime.isEmpty { NoTimeNote(tasks: unscheduled, stored: $assignee) }
             ForEach(noTime) { TaskCard(task: $0, forceSimple: true) }
         }
         .contentShape(Rectangle())

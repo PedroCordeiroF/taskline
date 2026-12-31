@@ -381,7 +381,7 @@ public struct MapView<Host: StudioHost>: View {
     private var legend: some View {
         HStack(spacing: 12) {
             ForEach([("Esperando você", TLColor.warn), ("Travado", TLColor.bad), ("Versão antiga", TLColor.warn),
-                     ("Feito", TLColor.ok)], id: \.0) { name, color in
+                     (TaskStatus.done.title, TLColor.ok)], id: \.0) { name, color in
                 HStack(spacing: 4) {
                     Circle().strokeBorder(color, style: StrokeStyle(lineWidth: 2, dash: name == "Versão antiga" ? [3, 2] : []))
                         .frame(width: 9, height: 9)

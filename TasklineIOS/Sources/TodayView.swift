@@ -157,8 +157,11 @@ private struct FreeRow: View {
     @EnvironmentObject private var model: AppModel
     let gap: DateInterval
 
+    @AppStorage("taskline.assignee.backlog") private var assignee = AssigneeScope.mine.stored
+
     private var candidates: [TaskItem] {
-        Array(model.snapshot.tasks.filter { $0.isOpen && $0.scheduledAt == nil }.prefix(8))
+        let scope = AssigneeScope(stored: assignee, fallback: .mine)
+        return Array(model.snapshot.tasks.filter { $0.isOpen && $0.scheduledAt == nil && scope.includes($0) }.prefix(8))
     }
 
     var body: some View {
@@ -168,10 +171,17 @@ private struct FreeRow: View {
                 .foregroundStyle(TLColor.muted)
             Spacer()
             KMenu("Encaixar tarefa") {
-                candidates.isEmpty ? [KItem("Nenhuma tarefa sem hora") {}]
+                let mine = AssigneeScope(stored: assignee, fallback: .mine) == .mine
+                let unscheduled = model.snapshot.tasks.filter { $0.isOpen && $0.scheduledAt == nil }
+                let empty = AssigneeScope(stored: assignee, fallback: .mine).hiddenNote(unscheduled)
+                    ?? "Nenhuma tarefa sem hora"
+                let tasks = candidates.isEmpty ? [KItem(empty, id: "empty") {}]
                     : candidates.map { task in
                         KItem(task.title, id: task.id.uuidString) { model.schedule(task.id, at: max(gap.start, roundedNow)) }
                     }
+                return tasks + [KItem(mine ? "Mostrar também as dos agentes" : "Mostrar só as minhas", id: "scope") {
+                    assignee = (mine ? AssigneeScope.all : .mine).stored
+                }]
             } label: {
                 Text("+ encaixar")
                     .font(.caption.weight(.bold))

@@ -110,6 +110,8 @@ private enum LiveStyle {
                 storage.addAttribute(.foregroundColor, value: PlatformColor(TLColor.muted), range: range)
             case .highlight(let kind):
                 storage.addAttribute(.backgroundColor, value: PlatformColor(TLColor.highlight(kind)), range: range)
+                storage.addAttribute(.underlineStyle, value: NSUnderlineStyle.thick.rawValue, range: range)
+                storage.addAttribute(.underlineColor, value: PlatformColor(TLColor.highlightStripe(kind)), range: range)
             case .link(let name):
                 if name.hasPrefix("task:") {
                     // a referência à tarefa não precisa aparecer na leitura
@@ -464,7 +466,38 @@ final class LiveUITextView: UITextView {
         if combo.control { flags.insert(.control) }
         let promote = UIKeyCommand(input: combo.key, modifierFlags: flags, action: #selector(promoteLine))
         promote.wantsPriorityOverSystemBehavior = true
-        return (super.keyCommands ?? []) + [promote]
+        var arrows: [UIKeyCommand] = []
+        for (input, down, action) in [(UIKeyCommand.inputDownArrow, true, #selector(arrowDown)),
+                                      (UIKeyCommand.inputUpArrow, false, #selector(arrowUp))]
+        where onEdgeLine(down: down) && neighbor(down: down) != nil {
+            let command = UIKeyCommand(input: input, modifierFlags: [], action: action)
+            command.wantsPriorityOverSystemBehavior = true
+            arrows.append(command)
+        }
+        return (super.keyCommands ?? []) + [promote] + arrows
+    }
+
+    @objc private func arrowDown() { jump(down: true) }
+    @objc private func arrowUp() { jump(down: false) }
+
+    private func onEdgeLine(down: Bool) -> Bool {
+        guard selectedRange.length == 0, let caret = selectedTextRange?.start else { return false }
+        return abs(caretRect(for: caret).midY - caretRect(for: down ? endOfDocument : beginningOfDocument).midY) < 2
+    }
+
+    private func neighbor(down: Bool) -> LiveUITextView? {
+        func find(_ view: UIView) -> [LiveUITextView] {
+            view.subviews.flatMap { ($0 as? LiveUITextView).map { [$0] } ?? find($0) }
+        }
+        guard let window else { return nil }
+        let others = find(window).filter { $0 !== self }
+        let frames = others.map { $0.convert($0.bounds, to: nil) }
+        return EditorNeighbor.pick(from: convert(bounds, to: nil), among: frames, down: down).map { others[$0] }
+    }
+
+    func jump(down: Bool) {
+        guard let next = neighbor(down: down), next.becomeFirstResponder() else { return }
+        next.selectedRange = NSRange(location: down ? 0 : (next.text as NSString).length, length: 0)
     }
 
     @objc private func promoteLine() { _ = assist?.promoteNow() }
@@ -655,13 +688,13 @@ final class LiveTextView: NSTextView {
         point.x -= textContainerOrigin.x
         point.y -= textContainerOrigin.y
         let glyph = layout.glyphIndex(for: point, in: container)
-        var fragment = layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+        let fragment = layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
         var found: AssistController.Line?
         if point.y >= fragment.minY, point.y <= fragment.maxY {
             let index = layout.characterIndexForGlyph(at: glyph)
-            if let number = LineTasks.eligible(string, NSRange(location: index, length: 0)).first {
-                fragment.origin.y += textContainerOrigin.y
-                found = .init(line: number, rect: fragment)
+            if let number = LineTasks.eligible(string, NSRange(location: index, length: 0)).first,
+               let anchor = lineEnd(at: index) {
+                found = .init(line: number, rect: anchor)
             }
         }
         if assist.hover != found { assist.hover = found }
@@ -670,7 +703,52 @@ final class LiveTextView: NSTextView {
     override func mouseExited(with event: NSEvent) {
         super.mouseExited(with: event)
         // passar para o botão, que fica por cima, não conta como sair
-        if !visibleRect.contains(convert(event.locationInWindow, from: nil)) { assist?.hover = nil }
+        if !visibleRect.insetBy(dx: -32, dy: 0).contains(convert(event.locationInWindow, from: nil)) { assist?.hover = nil }
+    }
+
+    /// Cursor sem seleção na primeira (ou última) linha na tela.
+    func onEdgeLine(down: Bool) -> Bool {
+        let range = selectedRange()
+        guard range.length == 0 else { return false }
+        let edge = NSRange(location: down ? (string as NSString).length : 0, length: 0)
+        let caret = firstRect(forCharacterRange: range, actualRange: nil)
+        return abs(caret.midY - firstRect(forCharacterRange: edge, actualRange: nil).midY) < 2
+    }
+
+    func neighbor(down: Bool) -> LiveTextView? {
+        func find(_ view: NSView) -> [LiveTextView] {
+            view.subviews.flatMap { ($0 as? LiveTextView).map { [$0] } ?? find($0) }
+        }
+        // na janela o y cresce para cima: aqui ele é invertido
+        func frame(_ view: NSView) -> CGRect {
+            let r = view.convert(view.bounds, to: nil)
+            return CGRect(x: r.minX, y: -r.maxY, width: r.width, height: r.height)
+        }
+        guard let root = window?.contentView else { return nil }
+        let others = find(root).filter { $0 !== self }
+        return EditorNeighbor.pick(from: frame(self), among: others.map(frame), down: down).map { others[$0] }
+    }
+
+    /// Entra no editor de baixo pelo começo, ou no de cima pelo fim.
+    @discardableResult
+    func jump(down: Bool) -> Bool {
+        guard let next = neighbor(down: down), window?.makeFirstResponder(next) == true else { return false }
+        next.setSelectedRange(NSRange(location: down ? 0 : (next.string as NSString).length, length: 0))
+        next.followCaret()
+        return true
+    }
+
+    /// Fim do texto da linha do arquivo (a última linha na tela, se quebrou). Não depende do ponteiro.
+    func lineEnd(at index: Int) -> CGRect? {
+        guard let layout = layoutManager else { return nil }
+        let ns = string as NSString
+        guard index <= ns.length else { return nil }
+        var start = 0, end = 0
+        ns.getLineStart(&start, end: nil, contentsEnd: &end, for: NSRange(location: index, length: 0))
+        guard end > start else { return nil }
+        let glyph = layout.glyphIndexForCharacter(at: end - 1)
+        return layout.lineFragmentUsedRect(forGlyphAt: glyph, effectiveRange: nil)
+            .offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y)
     }
 
     func mark(_ kind: Highlight) {
@@ -792,6 +870,9 @@ extension LiveEditor: NSViewRepresentable {
             let focused = view.window?.firstResponder === view
             parent.assist.update(text: view.string, range: focused ? view.selectedRange() : nil) { range in
                 guard let layout = view.layoutManager, let container = view.textContainer else { return EditorPlace() }
+                if range.length == 0, let anchor = (view as? LiveTextView)?.lineEnd(at: range.location) {
+                    return EditorPlace(rect: anchor)
+                }
                 let glyphs = layout.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
                 var rect = layout.boundingRect(forGlyphRange: glyphs, in: container)
                 // cursor sem seleção: a linha inteira onde ele está
@@ -829,6 +910,10 @@ extension LiveEditor: NSViewRepresentable {
             guard let link = parent.actions.image?(data) else { return }
             let range = view.selectedRange()
             view.insertText(NoteAssets.insertion(link, into: view.string, at: range.location), replacementRange: range)
+            // a imagem vira um bloco e o editor se divide: o cursor continua embaixo dela
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak view] in
+                if let live = view as? LiveTextView, !live.string.contains(link) { live.jump(down: true) }
+            }
         }
 
         func vimKey(_ event: NSEvent, in view: NSTextView) -> Bool {
@@ -892,6 +977,11 @@ extension LiveEditor: NSViewRepresentable {
             }
             if selector == #selector(NSResponder.cancelOperation(_:)) || selector == #selector(NSTextView.complete(_:)),
                parent.assist.dismiss() { return true }
+            if selector == #selector(NSResponder.moveDown(_:)) || selector == #selector(NSResponder.moveUp(_:)),
+               let live = view as? LiveTextView {
+                let down = selector == #selector(NSResponder.moveDown(_:))
+                return live.onEdgeLine(down: down) && live.jump(down: down)
+            }
             guard selector == #selector(NSResponder.insertNewline(_:)) else { return false }
             let ns = view.string as NSString
             let cursor = view.selectedRange()
@@ -1169,6 +1259,10 @@ extension LiveEditor: UIViewRepresentable {
             guard let link = parent.actions.image?(data), let range = view.selectedTextRange else { return }
             view.replace(range, withText: NoteAssets.insertion(link, into: view.text, at: view.selectedRange.location))
             textViewDidChange(view)
+            // a imagem vira um bloco e o editor se divide: o cursor continua embaixo dela
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak view] in
+                if let live = view as? LiveUITextView, !live.text.contains(link) { live.jump(down: true) }
+            }
         }
 
         public func textViewDidChange(_ view: UITextView) {

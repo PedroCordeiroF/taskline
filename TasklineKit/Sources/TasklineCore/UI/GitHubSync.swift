@@ -227,7 +227,7 @@ public final class GitHubSync: ObservableObject {
 
     /// Algo mudou aqui: envia 5 s depois da última mudança, no máximo 30 s depois da primeira.
     public func changed() {
-        guard let engine else { return }
+        guard engine != nil else { return }
         let started = firstChange ?? Date()
         firstChange = started
         let delay = max(0, min(5, 30 - Date().timeIntervalSince(started)))

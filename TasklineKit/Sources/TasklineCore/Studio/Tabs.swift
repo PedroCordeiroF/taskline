@@ -73,14 +73,22 @@ public struct NoteTabs: Codable, Equatable, Sendable {
     }
 
     /// Reaproveita a aba se já está aberta; senão abre ao lado da atual, fora do grupo dela.
-    public mutating func open(_ id: String, after current: String? = nil) {
+    /// Com `inGroup` (link seguido de dentro de um grupo), a aba nova entra no mesmo grupo.
+    public mutating func open(_ id: String, after current: String? = nil, inGroup: Bool = false) {
         if ids.contains(id) {
             // abrir uma aba escondida num grupo recolhido abre o grupo
             if let key = membership[id] { update(key) { $0.collapsed = false } }
             return
         }
         if let current, var i = ids.firstIndex(of: current) {
-            if let key = membership[current] { i = ids.lastIndex { membership[$0] == key } ?? i }
+            if let key = membership[current] {
+                if inGroup {
+                    membership[id] = key
+                    update(key) { $0.collapsed = false }
+                } else {
+                    i = ids.lastIndex { membership[$0] == key } ?? i
+                }
+            }
             ids.insert(id, at: i + 1)
         } else {
             ids.append(id)
@@ -135,6 +143,37 @@ public struct NoteTabs: Codable, Equatable, Sendable {
         tidy()
     }
 
+    /// Atalho de teclado ou menu: anda uma posição. Na ponta do grupo sai dele;
+    /// aba solta pula um grupo inteiro.
+    public mutating func shift(_ id: String, by step: Int) {
+        guard step != 0, let i = ids.firstIndex(of: id) else { return }
+        let j = i + (step < 0 ? -1 : 1)
+        let neighbor = ids.indices.contains(j) ? ids[j] : nil
+        if let key = membership[id] {
+            if let neighbor, membership[neighbor] == key {
+                ids.swapAt(i, j)
+            } else {
+                membership[id] = nil
+            }
+        } else if var neighbor {
+            if let key = membership[neighbor] {
+                let block = ids.filter { membership[$0] == key }
+                if let far = step < 0 ? block.first : block.last { neighbor = far }
+            }
+            ids.remove(at: i)
+            let k = ids.firstIndex(of: neighbor)!
+            ids.insert(id, at: step < 0 ? k : k + 1)
+        }
+        tidy()
+    }
+
+    /// Se "mover" muda alguma coisa (nas pontas não muda).
+    public func canShift(_ id: String, by step: Int) -> Bool {
+        var moved = self
+        moved.shift(id, by: step)
+        return moved != self
+    }
+
     /// Soltar uma aba em cima de outra: entra no grupo dela, ou cria um com as duas.
     public mutating func join(_ id: String, with target: String) {
         guard id != target, ids.contains(id), ids.contains(target) else { return }
@@ -154,7 +193,14 @@ public struct NoteTabs: Codable, Equatable, Sendable {
         var number = groups.count + 1
         // depois de desfazer um grupo, a contagem repetiria um nome que ainda existe
         while groups.contains(where: { $0.name == "Grupo \(number)" }) { number += 1 }
-        let group = TabGroup(name: name ?? "Grupo \(number)", color: color)
+        var title = name ?? "Grupo \(number)"
+        var copy = 2
+        // nome pedido que já existe ganha um número
+        while groups.contains(where: { $0.name == title }) {
+            title = "\(name ?? "Grupo") \(copy)"
+            copy += 1
+        }
+        let group = TabGroup(name: title, color: color)
         ungroup(id)
         groups.append(group)
         membership[id] = group.id

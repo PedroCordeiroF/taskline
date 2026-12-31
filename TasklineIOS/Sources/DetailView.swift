@@ -13,6 +13,7 @@ struct DetailView: View {
                        links: model.snapshot.links(of: taskID),
                        today: model.today,
                        notes: notes,
+                       people: model.snapshot.liveTasks.compactMap(\.holder),
                        actions: actions) {
             EmptyView()
         }

@@ -638,7 +638,8 @@ public struct PaletteView<Host: StudioHost>: View {
     }
 
     private func preview(_ doc: StudioDoc) -> some View {
-        Text(doc.body.split(separator: "\n").prefix(8).map { Markdown.plain(String($0)) }.joined(separator: "\n"))
+        Text(doc.body.split(separator: "\n").map { Markdown.withoutImages(String($0)) }
+            .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.prefix(8).map(Markdown.plain).joined(separator: "\n"))
             .font(.caption)
             .foregroundStyle(TLColor.muted)
             .frame(maxWidth: .infinity, alignment: .leading)

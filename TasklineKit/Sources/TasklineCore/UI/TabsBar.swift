@@ -26,11 +26,25 @@ private struct TabMenu: View {
             }
             Button("Novo grupo", systemImage: "plus") { studio.editTabs { $0.newGroup(for: id) } }
         }
+        Divider()
+        #if os(macOS)
+        move("Mover para a esquerda", "arrow.left", -1)
+        move("Mover para a direita", "arrow.right", 1)
+        #else
+        move("Mover para cima", "arrow.up", -1)
+        move("Mover para baixo", "arrow.down", 1)
+        #endif
+        Divider()
         if current != nil {
             Button("Tirar do grupo", systemImage: "rectangle.badge.minus") { studio.editTabs { $0.ungroup(id) } }
         }
         Divider()
         Button("Fechar aba", systemImage: "xmark", action: close)
+    }
+
+    private func move(_ title: String, _ symbol: String, _ step: Int) -> some View {
+        Button(title, systemImage: symbol) { studio.editTabs { $0.shift(id, by: step) } }
+            .disabled(!studio.tabs.canShift(id, by: step))
     }
 }
 
@@ -74,6 +88,7 @@ public struct NoteTabsBar: View {
     /// Onde a fila começa em relação à área visível (negativo quando rolada).
     @State private var offset: CGFloat = 0
     @State private var hovered: String?
+    @FocusState private var focusedTab: String?
     @State private var renaming: String?
 
     public init(studio: StudioModel, activeTask: UUID?, showTask: @escaping (UUID) -> Void,
@@ -188,22 +203,31 @@ public struct NoteTabsBar: View {
         let active = front == id
         let title = studio.tabTitle(id)
         return HStack(spacing: 0) {
-            Button { studio.activate(id, showTask: showTask) } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: symbol(for: id)).font(.system(size: 11)).foregroundStyle(TLColor.muted)
-                    Text(title)
-                        .font(.system(size: 12, weight: active ? .bold : .medium))
-                        .foregroundStyle(active ? TLColor.text : TLColor.muted)
-                        .lineLimit(1)
-                        .frame(maxWidth: 180)
-                        .fixedSize(horizontal: true, vertical: false)
-                }
-                .padding(.leading, 12)
-                .frame(height: 28)
-                .contentShape(Rectangle())
+            // sem `Button`: no Mac ele engole o clique e o arraste não começa
+            HStack(spacing: 6) {
+                Image(systemName: symbol(for: id)).font(.system(size: 11)).foregroundStyle(TLColor.muted)
+                Text(title)
+                    .font(.system(size: 12, weight: active ? .bold : .medium))
+                    .foregroundStyle(active ? TLColor.text : TLColor.muted)
+                    .lineLimit(1)
+                    .frame(maxWidth: 180)
+                    .fixedSize(horizontal: true, vertical: false)
             }
-            .buttonStyle(.plain)
-            .accessibilityAddTraits(active ? .isSelected : [])
+            .padding(.leading, 12)
+            .frame(height: 28)
+            .contentShape(Rectangle())
+            .onTapGesture { studio.activate(id, showTask: showTask) }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(active ? [.isButton, .isSelected] : .isButton)
+            .accessibilityAction { studio.activate(id, showTask: showTask) }
+            // foco pelo teclado sem roubar o clique nem o arraste
+            .focusable(interactions: .activate)
+            .focused($focusedTab, equals: id)
+            .kFocusRing(Capsule(), focused: focusedTab == id)
+            .onKeyPress(keys: [.return, .space]) { _ in
+                studio.activate(id, showTask: showTask)
+                return .handled
+            }
             Button { close(id) } label: {
                 Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(TLColor.muted)
                     .frame(width: 24, height: 28).contentShape(Rectangle())
@@ -284,6 +308,10 @@ public struct NoteTabsBar: View {
                     .kShortcut(.nextTab, ShortcutMap(stored: shortcuts))
                 Button("Aba anterior") { studio.stepTab(-1, showTask: showTask) }
                     .kShortcut(.previousTab, ShortcutMap(stored: shortcuts))
+                Button("Mover aba para a esquerda") { studio.editTabs { $0.shift(front, by: -1) } }
+                    .kShortcut(.moveTabLeft, ShortcutMap(stored: shortcuts))
+                Button("Mover aba para a direita") { studio.editTabs { $0.shift(front, by: 1) } }
+                    .kShortcut(.moveTabRight, ShortcutMap(stored: shortcuts))
             }
         }
         .opacity(0)

@@ -752,24 +752,66 @@ public struct TasksView<Host: StudioHost>: View {
     @ObservedObject private var host: Host
     private let trailing: CGFloat
     @State private var filter = Filter.open
-    @State private var project: UUID?
+    @AppStorage("taskline.assignee.tasks") private var oldAssignee = ""
+    @AppStorage("taskline.filter.tasks") private var savedFilter = Data()
+    @AppStorage("taskline.filter.tasks.hideAgents") private var hideAgents = false
 
     public init(host: Host, trailing: CGFloat = 0) {
         self.host = host
         self.trailing = trailing
     }
 
-    private var tasks: [TaskItem] {
+    private var criteria: Binding<PropertyFilter> {
+        Binding(get: { (try? JSONDecoder().decode(PropertyFilter.self, from: savedFilter)) ?? PropertyFilter() },
+                set: { savedFilter = (try? JSONEncoder().encode($0)) ?? Data() })
+    }
+
+    /// O que a aba mostra, antes dos filtros.
+    private var inTab: [TaskItem] {
         host.snapshot.liveTasks.filter { task in
-            if let project, task.projectID != project { return false }
             switch filter {
             case .open: return task.isOpen
             case .blocked: return task.isOpen && task.blocker != nil
-            case .agent: return task.isOpen && task.agentName != nil
+            case .agent: return task.isOpen && task.holder != nil
             case .archive: return !task.isOpen
             }
         }
-        .sorted { ($0.dueDate?.value ?? "9999", $0.title) < ($1.dueDate?.value ?? "9999", $1.title) }
+    }
+
+    private func facts(_ task: TaskItem) -> ItemFacts {
+        ItemFacts(task, project: host.snapshot.project(task.projectID)?.name, today: Day(date: Date()))
+    }
+
+    /// Em "Com agente", ocultar as de agentes deixaria a lista sempre vazia.
+    private var hidingAgents: Bool { hideAgents && filter != .agent }
+
+    private var matching: [TaskItem] {
+        let chosen = criteria.wrappedValue
+        return inTab.filter { chosen.matches(facts($0)) }
+    }
+
+    private var tasks: [TaskItem] {
+        matching.filter { !hidingAgents || $0.holder == nil }
+            .sorted { ($0.dueDate?.value ?? "9999", $0.title) < ($1.dueDate?.value ?? "9999", $1.title) }
+    }
+
+    private var setup: FilterSetup {
+        FilterSetup(filter: criteria, facts: inTab.map(facts),
+                    hideAgents: filter == .agent ? nil : $hideAgents, shown: tasks.count)
+    }
+
+    /// O antigo seletor de responsável vira filtro, uma vez.
+    private func migrateAssignee() {
+        guard !oldAssignee.isEmpty else { return }
+        switch AssigneeScope(stored: oldAssignee, fallback: .all) {
+        case .all: break
+        case .mine: hideAgents = true
+        case .agent(let name):
+            var chosen = criteria.wrappedValue
+            chosen.toggle("assignee", name)
+            criteria.wrappedValue = chosen
+        }
+        oldAssignee = ""
     }
 
     public var body: some View {
@@ -784,9 +826,19 @@ public struct TasksView<Host: StudioHost>: View {
                     #endif
                 }
                 PillSegments("Filtro", selection: $filter, options: Filter.allCases, expands: true) { $0.rawValue }
-                ProjectPill(projects: host.snapshot.projects, selection: $project)
+                TLChipFlow(spacing: 8) { FilterButton(setup: setup) }
+                FilterChips(setup: setup)
+                let hidden = matching.count - tasks.count
+                if hidden > 0 {
+                    Text(hidden == 1 ? "1 tarefa de agente oculta" : "\(hidden) tarefas de agentes ocultas")
+                        .font(.footnote).foregroundStyle(TLColor.muted)
+                }
                 if tasks.isEmpty {
-                    Text("Nenhuma tarefa aqui.").foregroundStyle(TLColor.muted).padding(.vertical, 20)
+                    if setup.isOn, !inTab.isEmpty {
+                        FilterEmpty { setup.clear() }
+                    } else {
+                        Text("Nenhuma tarefa aqui.").foregroundStyle(TLColor.muted).padding(.vertical, 20)
+                    }
                 }
                 if !tasks.isEmpty {
                     LazyVStack(spacing: 0) {
@@ -803,6 +855,7 @@ public struct TasksView<Host: StudioHost>: View {
             .padding(.trailing, trailing)
             .frame(maxWidth: .infinity)
         }
+        .onAppear { migrateAssignee() }
     }
 
     private func row(_ task: TaskItem) -> some View {

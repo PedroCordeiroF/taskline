@@ -263,6 +263,11 @@ struct SelectionBar: View {
         HStack(spacing: 6) {
             ScrollView(.horizontal) { buttons.padding(.horizontal, 6) }
                 .scrollIndicators(.never)
+                // some aos poucos na borda, em vez de cortar um ícone ao meio
+                .mask(HStack(spacing: 0) {
+                    Color.black
+                    LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing).frame(width: 20)
+                })
                 .floating(Capsule())
             if tasks > 0 { taskButton }
         }
@@ -331,15 +336,20 @@ struct SelectionBar: View {
     @ViewBuilder private var inline: some View {
         icon("bold", "Negrito") { controller.wrap("**", "**") }
         icon("italic", "Itálico") { controller.wrap("*", "*") }
+        #if os(iOS)
+        // link e marca-texto primeiro: o fim da barra fica atrás de "Virar tarefa" até rolar
+        link
+        icon("highlighter", "Marca-texto") { controller.wrap("=={\(Highlight.focus.rawValue)}", "==") }
+        #endif
         icon("strikethrough", "Riscado") { controller.wrap("~~", "~~") }
         icon("chevron.left.forwardslash.chevron.right", "Código") { controller.wrap("`", "`") }
-        #if os(iOS)
-        icon("highlighter", "Marca-texto") { controller.wrap("=={\(Highlight.focus.rawValue)}", "==") }
-        #else
+        #if os(macOS)
         icon("highlighter", "Marca-texto") { page = .marks }
+        link
         #endif
-        icon("link", "Link para nota") { controller.wrap("[[", "]]") }
     }
+
+    private var link: some View { icon("link", "Link para nota") { controller.wrap("[[", "]]") } }
 
     private var back: some View { icon("chevron.left", "Voltar") { page = .main } }
 
@@ -388,30 +398,36 @@ struct SelectionBar: View {
 
 /// "Virar tarefa" no fim da linha (Mac) ou na barra do teclado (iPhone).
 struct LineTaskButton: View {
+    var compact = false
     var action: () -> Void
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 6) {
                 Image(systemName: "checklist")
-                Text("Virar tarefa")
-                #if os(macOS)
-                Text(ShortcutMap.load().combo(.promoteTask).display)
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(TLColor.muted)
-                #endif
+                if !compact {
+                    Text("Virar tarefa")
+                    #if os(macOS)
+                    Text(ShortcutMap.load().combo(.promoteTask).display)
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(TLColor.muted)
+                    #endif
+                }
             }
             .font(.system(size: 13, weight: .semibold))
-            .padding(.horizontal, 12)
+            .padding(.horizontal, compact ? 0 : 12)
             #if os(iOS)
             .frame(height: 44)
             #else
-            .frame(height: 28)
+            // 24 pt para não encostar na linha de cima
+            .frame(width: compact ? LineTasks.compactButton : nil, height: 24)
             #endif
             .floating(Capsule())
         }
         .buttonStyle(.plain)
         .foregroundStyle(TLColor.text)
+        .accessibilityLabel("Virar tarefa")
+        .help("Virar tarefa (" + ShortcutMap.load().combo(.promoteTask).display + ")")
     }
 }
 
@@ -445,14 +461,22 @@ struct AssistOverlay: View {
     @ObservedObject var assist: AssistController
     let width: CGFloat
     @State private var barWidth: CGFloat = 420
+    /// Largura do "Virar tarefa" inteiro, medida ao aparecer.
+    @State private var taskWidth: CGFloat = 160
 
     var body: some View {
         ZStack(alignment: .topLeading) {
             if let line = assist.hover ?? assist.line, assist.selection == nil, !assist.linkOpen {
-                LineTaskButton { assist.promote?([line.line]) }
+                let place = LineTasks.buttonPlace(textEnd: line.rect.maxX, width: width, button: taskWidth)
+                LineTaskButton(compact: place.compact) { assist.promote?([line.line]) }
                     .fixedSize()
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-                    .offset(y: line.rect.midY - 14)
+                    .offset(x: place.x, y: line.rect.midY - 12)
+                    .background {
+                        LineTaskButton {}.fixedSize().hidden().accessibilityHidden(true)
+                            .background(GeometryReader { geo in
+                                Color.clear.onAppear { taskWidth = geo.size.width }
+                            })
+                    }
             }
             if let link = assist.link, assist.linkOpen {
                 let height = LinkList.height(assist.items.count)

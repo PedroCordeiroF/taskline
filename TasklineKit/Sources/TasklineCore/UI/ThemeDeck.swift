@@ -66,11 +66,10 @@ extension StudioModel {
     }
 }
 
-/// Modo, superfície e um leque de três temas. Vale no ⌘K, nas Configurações e no iPhone.
+/// Modo, superfície e o leque de temas. Vale no ⌘K, nas Configurações e no iPhone.
 public struct ThemeDeck<Host: StudioHost>: View {
     @ObservedObject private var studio: StudioModel
     @ObservedObject private var host: Host
-    private let query: String
     private let applied: () -> Void
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -78,16 +77,13 @@ public struct ThemeDeck<Host: StudioHost>: View {
     @State private var wheel = WheelMonitor()
     #endif
 
-    public init(studio: StudioModel, host: Host, query: String = "", applied: @escaping () -> Void = {}) {
+    public init(studio: StudioModel, host: Host, applied: @escaping () -> Void = {}) {
         self.studio = studio
         self.host = host
-        self.query = query
         self.applied = applied
     }
 
-    private var themes: [AeliraTheme] {
-        query.isEmpty ? ThemeCatalog.all : ThemeCatalog.all.filter { $0.name.localizedStandardContains(query) }
-    }
+    private var themes: [AeliraTheme] { ThemeCatalog.all }
 
     private var front: Int {
         let id = studio.deckFront ?? Appearance.themeID
@@ -109,17 +105,9 @@ public struct ThemeDeck<Host: StudioHost>: View {
                     options: SurfaceStyle.allCases) { $0.title }
                     .id(studio.stamp)
             }
-            if themes.isEmpty {
-                Text("Nenhum tema com esse nome.").font(.callout).foregroundStyle(TLColor.muted)
-                    .frame(maxWidth: .infinity, minHeight: fanHeight)
-            } else {
+            HStack(spacing: 8) {
                 fan
-                HStack {
-                    Text("\(front + 1) de \(themes.count)").font(.caption).foregroundStyle(TLColor.muted)
-                    Spacer()
-                    arrow("chevron.up", "Tema anterior", -1)
-                    arrow("chevron.down", "Próximo tema", 1)
-                }
+                rail
             }
         }
     }
@@ -132,36 +120,36 @@ public struct ThemeDeck<Host: StudioHost>: View {
         }
     }
 
-    #if os(macOS)
-    private var cardHeight: CGFloat { 150 }
-    #else
-    private var cardHeight: CGFloat { 128 }
-    #endif
+    private struct Slot: Identifiable {
+        let theme: AeliraTheme
+        /// Posição em relação à frente: -2 e -1 acima, 1 e 2 abaixo.
+        let depth: Int
+        var id: String { theme.id }
+    }
 
-    /// A terceira carta termina em 92 + 80% da altura.
-    private var fanHeight: CGFloat { 92 + cardHeight * 0.8 }
+    private var slots: [Slot] {
+        let count = themes.count
+        return [0, 1, -1, 2, -2].prefix(count).map { Slot(theme: themes[(front + $0 + count) % count], depth: $0) }
+    }
 
     private var fan: some View {
-        let themes = themes
-        let count = min(themes.count, 3)
-        return ZStack(alignment: .top) {
-            ForEach(0..<count, id: \.self) { depth in
-                let theme = themes[(front + depth) % themes.count]
-                card(theme, depth: depth)
-                    .scaleEffect([1, 0.9, 0.8][depth], anchor: .top)
-                    .offset(y: [0, 46, 92][depth])
-                    .zIndex(Double(-depth))
+        ZStack {
+            ForEach(slots) { slot in
+                let distance = abs(slot.depth)
+                card(slot.theme, depth: distance)
+                    .scaleEffect([1, 0.9, 0.8][distance])
+                    .opacity([1, 0.75, 0.45][distance])
+                    .offset(y: CGFloat(slot.depth * 46))
+                    .zIndex(Double(-distance))
             }
         }
-        .frame(maxWidth: .infinity, minHeight: fanHeight, alignment: .top)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: front)
+        .frame(maxWidth: .infinity)
+        .frame(height: 264)
+        .contentShape(Rectangle())
+        .animation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.72), value: front)
         #if os(macOS)
         // o ponteiro vale mesmo que a tela se redesenhe com o tema novo
-        .onHover { inside in
-            WheelMonitor.inside = inside
-            // saiu do leque: volta o tema da carta da frente
-            if !inside, studio.lookBefore != nil, themes.indices.contains(front) { studio.previewTheme(themes[front].id) }
-        }
+        .onHover { WheelMonitor.inside = $0 }
         .onAppear { wheel.start { step($0) } }
         .onDisappear { wheel.stop() }
         #else
@@ -169,78 +157,59 @@ public struct ThemeDeck<Host: StudioHost>: View {
         #endif
     }
 
-    /// Cada carta é uma miniatura do tema, com o nome embaixo: é o pedaço que aparece nas de trás.
     private func card(_ theme: AeliraTheme, depth: Int) -> some View {
-        let on = Appearance.themeID == theme.id
         let palette = scheme == .dark ? theme.dark : theme.light
-        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
         return Button {
+            show(theme.id)
             if depth == 0 {
-                show(theme.id)
                 studio.applyLook()
                 applied()
-            } else {
-                show(theme.id)
             }
         } label: {
-            VStack(alignment: .leading, spacing: 8) {
-                VStack(alignment: .leading, spacing: 0) {
-                    Capsule().fill(TLColor.swatch(palette.tx3)).frame(width: 120, height: 7)
-                    Spacer(minLength: 8)
-                    HStack(spacing: 6) {
-                        Capsule().fill(TLColor.swatch(palette.acc)).frame(width: 72, height: 18)
-                        Spacer(minLength: 0)
-                        ForEach(theme.dots.indices, id: \.self) { i in
-                            Circle().fill(TLColor.swatch(theme.dots[i])).frame(width: 12, height: 12)
-                        }
-                    }
-                }
-                .padding(10)
-                .background(TLColor.swatch(palette.s1), in: RoundedRectangle(cornerRadius: 8))
-                .opacity(depth == 0 ? 1 : 0)
-                HStack(spacing: 6) {
-                    Text(theme.name).font(.callout.weight(.bold)).lineLimit(1).layoutPriority(1)
-                    Text(theme.subtitle).font(.caption2).lineLimit(1)
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(theme.name).font(.system(size: 14, weight: .bold)).lineLimit(1)
+                    Text(theme.subtitle).font(.system(size: 11)).lineLimit(1)
                         .foregroundStyle(TLColor.swatch(palette.tx2))
-                    Spacer(minLength: 0)
-                    if on {
-                        Image(systemName: "checkmark.circle.fill")
-                            .foregroundStyle(TLColor.swatch(palette.accText))
-                    }
                 }
-                .frame(height: 18)
-                .opacity([1, 0.8, 0.6][min(depth, 2)])
+                Spacer(minLength: 0)
+                ForEach(Array(theme.dots.prefix(4).enumerated()), id: \.offset) { dot in
+                    Circle().fill(TLColor.swatch(dot.element)).frame(width: 12, height: 12)
+                }
             }
             .foregroundStyle(TLColor.swatch(palette.tx))
-            .padding([.horizontal, .top], 12)
-            .padding(.bottom, 8)
-            .frame(height: cardHeight)
+            .padding(.horizontal, 16)
+            .frame(height: 76)
             // sombra só no fundo da carta da frente, nunca no texto
             .background(shape.fill(TLColor.swatch(palette.bg))
-                .shadow(color: Color.black.opacity(depth == 0 ? 0.12 : 0), radius: 8, y: 4))
-            .overlay(shape.strokeBorder(on ? TLColor.accent : TLColor.edge))
-            .contentShape(Rectangle())
+                .shadow(color: Color.black.opacity(depth == 0 ? 0.18 : 0), radius: 10, y: 5))
+            .overlay(shape.strokeBorder(depth == 0 ? TLColor.swatch(palette.accText) : TLColor.edge,
+                                        lineWidth: depth == 0 ? 2 : 1))
+            .contentShape(shape)
         }
         .buttonStyle(.plain)
-        .onHover { inside in
-            // só a entrada: a saída é tratada no leque, para a tela redesenhada não piscar
-            guard inside, studio.lookBefore != nil else { return }
-            if studio.deckFront == nil { studio.deckFront = themes[front].id }
-            studio.previewTheme(theme.id)
-        }
         .accessibilityLabel("Tema " + theme.name)
         .accessibilityHint(depth == 0 ? "Aplica este tema" : "Traz para a frente")
-        .accessibilityAddTraits(on ? .isSelected : [])
+        .accessibilityAddTraits(Appearance.themeID == theme.id ? .isSelected : [])
     }
 
-    private func arrow(_ symbol: String, _ label: String, _ by: Int) -> some View {
-        Button { step(by) } label: {
-            Image(systemName: symbol).frame(width: KMetrics.control, height: KMetrics.control)
-                .background(TLColor.card2, in: Circle())
-                .contentShape(Circle())
+    /// Um ponto por tema; o da frente fica alongado.
+    private var rail: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(themes.enumerated()), id: \.element.id) { index, theme in
+                Button { show(theme.id) } label: {
+                    Capsule().fill(index == front ? TLColor.accent : TLColor.faint.opacity(0.5))
+                        .frame(width: 6, height: index == front ? 16 : 6)
+                        .frame(width: 20)
+                        .padding(.vertical, 2.5)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Tema " + theme.name)
+                .accessibilityAddTraits(index == front ? .isSelected : [])
+            }
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
     }
 
     private func show(_ id: String) {
@@ -251,7 +220,6 @@ public struct ThemeDeck<Host: StudioHost>: View {
 
     /// Troca na hora, sem confirmar.
     func step(_ by: Int) {
-        guard !themes.isEmpty else { return }
         show(themes[(front + by + themes.count) % themes.count].id)
     }
 }
@@ -262,6 +230,7 @@ public struct ThemeDeck<Host: StudioHost>: View {
     static var inside = false
     private var monitor: Any?
     private var travel: CGFloat = 0
+    private var last: TimeInterval = 0
 
     func start(_ step: @escaping @MainActor (Int) -> Void) {
         stop()
@@ -271,10 +240,13 @@ public struct ThemeDeck<Host: StudioHost>: View {
                 // o embalo do trackpad não passa temas sozinho
                 guard event.momentumPhase.isEmpty else { return nil }
                 if event.phase == .began { self.travel = 0 }
-                self.travel += event.scrollingDeltaY * (event.hasPreciseScrollingDeltas ? 1 : 40)
-                if abs(self.travel) >= 40 {
+                // um tema por gesto: junta 32 pontos e descansa 115 ms
+                guard event.timestamp - self.last >= 0.115 else { return nil }
+                self.travel += event.scrollingDeltaY * (event.hasPreciseScrollingDeltas ? 1 : 32)
+                if abs(self.travel) >= 32 {
                     step(self.travel < 0 ? 1 : -1)
                     self.travel = 0
+                    self.last = event.timestamp
                 }
                 return nil
             }
@@ -311,11 +283,10 @@ public struct ThemeDeck<Host: StudioHost>: View {
 }
 #endif
 
-/// O painel "Tema do Kuroe" que o ⌘K abre com `/`: na borda direita, sem escurecer o app.
+/// O painel "Tema do Kuroe" (botão da barra lateral ou `/` no ⌘K), sem escurecer o app.
 public struct ThemeHud<Host: StudioHost>: View {
     @ObservedObject private var studio: StudioModel
     @ObservedObject private var host: Host
-    @FocusState private var focused: Bool
     #if os(macOS)
     @State private var keys = HudKeys()
     #endif
@@ -326,7 +297,7 @@ public struct ThemeHud<Host: StudioHost>: View {
     }
 
     private var deck: ThemeDeck<Host> {
-        ThemeDeck(studio: studio, host: host, query: studio.themeQuery) { studio.closeThemeHud(apply: true) }
+        ThemeDeck(studio: studio, host: host) { studio.closeThemeHud(apply: true) }
     }
 
     public var body: some View {
@@ -335,36 +306,25 @@ public struct ThemeHud<Host: StudioHost>: View {
                 Text("Tema do Kuroe").font(.headline)
                 Text("Prévia ao vivo").font(.caption).foregroundStyle(TLColor.muted)
             }
-            TextField("Filtrar tema…", text: $studio.themeQuery)
-                .textFieldStyle(.plain)
-                .autocorrectionDisabled()
-                .focused($focused)
-                .padding(.horizontal, 10)
-                .frame(height: KMetrics.control)
-                .background(TLColor.card2, in: RoundedRectangle(cornerRadius: 8))
-                .onChange(of: studio.themeQuery) { _, query in studio.focusDeck(filtered: query) }
-                #if os(iOS)
-                .onKeyPress(.upArrow) { deck.step(-1); return .handled }
-                .onKeyPress(.downArrow) { deck.step(1); return .handled }
-                .onKeyPress(.escape) { studio.closeThemeHud(apply: false); return .handled }
-                .onSubmit { studio.closeThemeHud(apply: true) }
-                #endif
             deck
             #if os(macOS)
-            Text("↑↓ troca · Enter aplica · Esc cancela").font(.caption2).foregroundStyle(TLColor.faint)
+            HStack {
+                Text("↑↓ navegar · ↩ aplica")
+                Spacer()
+                Text("esc desfaz")
+            }
+            .font(.caption2).foregroundStyle(TLColor.muted)
             #endif
         }
         .padding(16)
         .foregroundStyle(TLColor.text)
         #if os(macOS)
-        .frame(width: 316)
+        .frame(width: 296)
         // a sombra é do painel: no conjunto, ela borrava a busca e os botões
         .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(TLColor.bg)
             .shadow(color: Color.black.opacity(0.18), radius: 20, y: 8))
         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(TLColor.edge).allowsHitTesting(false))
         .onAppear {
-            // o campo do ⌘K ainda está saindo da tela neste instante
-            Task { @MainActor in focused = true }
             keys.start { code in
                 switch code {
                 case 126: deck.step(-1)
@@ -385,12 +345,23 @@ public struct ThemeHud<Host: StudioHost>: View {
             HStack {
                 Button("Cancelar") { studio.closeThemeHud(apply: false) }.buttonStyle(AeliraButtonStyle())
                 Spacer()
-                Button("Aplicar tema") { studio.closeThemeHud(apply: true) }.buttonStyle(AeliraButtonStyle(.primary))
+                Button("Aplicar") { studio.closeThemeHud(apply: true) }.buttonStyle(AeliraButtonStyle(.primary))
             }
             .padding(16)
             .background(TLColor.bg)
         }
         .background(TLColor.bg)
+        // teclado físico no iPhone e iPad
+        .background {
+            HStack {
+                Button("Tema anterior") { deck.step(-1) }.keyboardShortcut(.upArrow, modifiers: [])
+                Button("Próximo tema") { deck.step(1) }.keyboardShortcut(.downArrow, modifiers: [])
+                Button("Cancelar") { studio.closeThemeHud(apply: false) }.keyboardShortcut(.cancelAction)
+                Button("Aplicar") { studio.closeThemeHud(apply: true) }.keyboardShortcut(.defaultAction)
+            }
+            .opacity(0)
+            .accessibilityHidden(true)
+        }
         #endif
     }
 }

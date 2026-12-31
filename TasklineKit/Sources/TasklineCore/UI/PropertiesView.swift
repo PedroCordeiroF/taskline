@@ -8,6 +8,8 @@ private struct PropertyRow<Content: View>: View {
     let draggable: String
     let move: (Int) -> Void
     let drop: (String) -> Void
+    /// Ocultar em notas deste tipo; vazio quando a propriedade não pode sumir.
+    let rules: [KItem]
     @ViewBuilder let content: (Bool) -> Content
     @State private var hovering = false
     @State private var targeted = false
@@ -22,6 +24,28 @@ private struct PropertyRow<Content: View>: View {
     private let labelWidth: CGFloat = 144
     private static var gap: CGFloat { 0 }
     #endif
+
+    private var caption: some View {
+        Label(label, systemImage: symbol)
+            .font(.callout)
+            .foregroundStyle(TLColor.muted)
+            .lineLimit(1)
+            .frame(width: labelWidth, height: height, alignment: .leading)
+            .contentShape(Rectangle())
+    }
+
+    /// No Mac o clique no nome abre as opções de ocultar; no iPhone, o toque longo.
+    @ViewBuilder private var name: some View {
+        #if os(macOS)
+        if rules.isEmpty {
+            caption
+        } else {
+            KMenu(label) { rules } label: { caption }
+        }
+        #else
+        caption
+        #endif
+    }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -40,16 +64,12 @@ private struct PropertyRow<Content: View>: View {
                 .accessibilityAction(named: "Mover para cima") { move(-1) }
                 .accessibilityAction(named: "Mover para baixo") { move(1) }
             #endif
-            Label(label, systemImage: symbol)
-                .font(.callout)
-                .foregroundStyle(TLColor.muted)
-                .lineLimit(1)
-                .frame(width: labelWidth, height: height, alignment: .leading)
-                .contentShape(Rectangle())
+            name
                 .padding(.trailing, Self.gap)
                 #if os(iOS)
                 .draggable(draggable)
                 .contextMenu {
+                    ForEach(rules) { item in Button(item.title, systemImage: item.symbol ?? "eye", action: item.action) }
                     Button("Mover para cima", systemImage: "arrow.up") { move(-1) }
                     Button("Mover para baixo", systemImage: "arrow.down") { move(1) }
                 }
@@ -89,10 +109,11 @@ struct PropertiesEditor: View {
     @State private var newName = ""
     @State private var adding: [String: String] = [:]
     @FocusState private var focus: String?
-    /// Campo para um responsável que ainda não está na lista.
-    @State private var naming = false
     /// Propriedades vazias que a pessoa pediu para preencher.
     @State private var revealed: Set<String> = []
+    /// "Mostrar ocultas": vale só enquanto a nota está aberta.
+    @State private var showingHidden = false
+    @State private var pickingStatusColor = false
 
     private static let standard = ["type", "project", "status", "tags", "scope"]
     private var schema: [String] { PropertyNames.schema(meta.text("type") ?? doc.kind.rawValue) }
@@ -106,11 +127,27 @@ struct PropertiesEditor: View {
 
     private var filled: [String] { keys.filter { schema.contains($0) || !isEmpty($0) || revealed.contains($0) } }
 
+    private var kind: String { meta.text("type") ?? doc.kind.rawValue }
+
+    private func isHidden(_ key: String) -> Bool {
+        let rule = studio.propertyRules.visibility(key, type: kind)
+        // não some enquanto a pessoa preenche o que acabou de pedir
+        if rule == .whenEmpty, focus == key || revealed.contains(key) { return false }
+        return studio.propertyRules.isHidden(key, type: kind, isEmpty: isEmpty(key))
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            let hidden = filled.filter(isHidden)
             VStack(alignment: .leading, spacing: 2) {
-                ForEach(filled, id: \.self) { key in row(key) }
+                ForEach(filled.filter { !isHidden($0) }, id: \.self) { key in row(key) }
+                if showingHidden, !hidden.isEmpty {
+                    DashedLine().stroke(TLColor.line, style: StrokeStyle(lineWidth: 1, dash: [4, 4])).frame(height: 1)
+                        .padding(.vertical, 4)
+                    ForEach(hidden, id: \.self) { key in row(key) }
+                }
             }
+            visibilityBar(hidden.count)
             Hairline()
             footer
         }
@@ -124,6 +161,41 @@ struct PropertiesEditor: View {
             if !Task.isCancelled { save() }
         }
         .onDisappear { save() }
+        .onChange(of: doc.id) { _, _ in showingHidden = false }
+    }
+
+    private func visibilityBar(_ count: Int) -> some View {
+        HStack(spacing: 16) {
+            if count > 0 {
+                Button { showingHidden.toggle() } label: {
+                    Text(showingHidden ? "Recolher ocultas" : "Mostrar ocultas · \(count)")
+                        .frame(minHeight: KMetrics.control).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+            KPanel(title: "Gerenciar propriedades", tall: true) { close in
+                PropertyRulesPanel(studio: studio, type: kind, keys: keys, close: close)
+            } label: {
+                Text("Gerenciar").frame(minHeight: KMetrics.control)
+            }
+        }
+        .font(.footnote.weight(.semibold))
+        .foregroundStyle(TLColor.muted)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func rules(_ key: String) -> [KItem] {
+        guard !PropertyRules.locked.contains(key) else { return [] }
+        let type = kind, current = studio.propertyRules.visibility(key, type: type)
+        let choices: [(PropertyVisibility, String, String)] = [
+            (.always, "Sempre mostrar", "eye"), (.whenEmpty, "Ocultar se vazia", "eye.slash.circle"),
+            (.hidden, "Ocultar em notas deste tipo", "eye.slash")]
+        return choices.map { value, title, symbol in
+            KItem(title, symbol: symbol, checked: value == current) {
+                revealed.remove(key)
+                studio.setRule(value, key: key, type: type)
+            }
+        }
     }
 
     private func load(_ value: Frontmatter) {
@@ -163,7 +235,7 @@ struct PropertiesEditor: View {
                         guard let at = shown.firstIndex(of: key), shown.indices.contains(at + step) else { return }
                         reorder(key, to: shown[at + step])
                     },
-                    drop: { reorder($0, to: key) }) { hovering in
+                    drop: { reorder($0, to: key) }, rules: rules(key)) { hovering in
             HStack(spacing: 4) {
                 value(key, hovering: hovering).frame(maxWidth: .infinity, alignment: .leading)
                 // no toque o × ficava colado no das etiquetas: lá, só pelo toque longo
@@ -222,27 +294,30 @@ struct PropertiesEditor: View {
     @ViewBuilder private func value(_ key: String, hovering: Bool) -> some View {
         switch key {
         case "type":
-            let type = meta.text("type") ?? doc.kind.rawValue
-            choice(hovering: hovering, current: PropertyNames.types.first { $0.0 == type }?.1 ?? "Nota",
-                   title: "Tipo", items: PropertyNames.types.map { id, label in
-                       KItem(label, id: id, checked: id == type) { meta["type"] = .text(id) }
-                   })
+            KDropdown("Tipo", selection: Binding(get: { kind }, set: { meta["type"] = .text($0) }),
+                      options: PropertyNames.types.map { KOption($0.0, $0.1) }, style: .inline)
         case "status":
             let status = meta.text("status")
-            HStack(spacing: 6) {
-                if let status { ColorablePill(studio: studio, property: "status", value: status) }
-                KMenu("Status") {
-                    PropertyNames.statuses.map { s in KItem(s, checked: s == status) { meta["status"] = .text(s) } }
-                        + [KItem("Sem status", id: "__none", checked: status == nil) { meta["status"] = nil }]
-                } label: {
-                    HStack(spacing: 4) {
-                        if status == nil { Text("Vazio").font(.callout).foregroundStyle(TLColor.faint) }
-                        Image(systemName: "chevron.down").font(.caption2).foregroundStyle(TLColor.faint)
-                            .frame(minWidth: 20, minHeight: 24)
+            let names = PropertyNames.statuses
+                + (status.map { PropertyNames.statuses.contains($0) ? [] : [$0] } ?? [])
+            KDropdown("Status", selection: Binding(get: { status }, set: { meta["status"] = $0.map { .text($0) } }),
+                      options: names.map { s in
+                          KOption<String?>(s, s, dot: studio.colors.color("status", s).map { TLColor.project($0) })
+                      } + [KOption<String?>(nil, "Sem status", unset: true)],
+                      style: .inline)
+                .contextMenu {
+                    if status != nil { Button("Escolher cor") { pickingStatusColor = true } }
+                }
+                .accessibilityAction(named: "Escolher cor") { pickingStatusColor = status != nil }
+                .popover(isPresented: $pickingStatusColor) {
+                    if let status {
+                        ColorSwatches(title: status, selected: studio.colors.color("status", status),
+                                      note: "vale para esta opção, neste aparelho") {
+                            studio.setColor($0, property: "status", value: status)
+                            pickingStatusColor = false
+                        }
                     }
                 }
-                .fixedSize()
-            }
         case "assignee":
             assignee
         case "project":
@@ -251,15 +326,9 @@ struct PropertiesEditor: View {
                 projects.map { p in KItem(p, checked: current == p) { meta["project"] = .text(p) } }
                     + [KItem("Sem projeto", id: "__none", checked: current == nil) { meta["project"] = nil }]
             } label: {
-                HStack(spacing: 4) {
-                    if let current {
-                        TagPill(current, color: studio.projects.first { $0.name == current }?.color ?? "slate")
-                    } else {
-                        Text("Vazio").font(.callout).foregroundStyle(TLColor.faint)
-                    }
-                    Image(systemName: "chevron.down").font(.caption2).foregroundStyle(TLColor.faint)
-                        .opacity(hovering || Self.touch ? 1 : 0)
-                }
+                KCapsule(current ?? "Definir",
+                         dot: current.map { name in TLColor.project(studio.projects.first { $0.name == name }?.color ?? "slate") },
+                         empty: current == nil, style: .inline)
             }
             .fixedSize()
         default:
@@ -293,36 +362,14 @@ struct PropertiesEditor: View {
         let current = meta.text("assignee").map(Assignee.title)
         let known = Array(Set(studio.docs.compactMap { $0.meta.text("assignee") }.map(Assignee.title)
                                 + ["Eu"])).sorted()
-        return HStack(spacing: 8) {
-            KMenu("Responsável") {
-                known.map { name in
-                    KItem(name, checked: current == name) { meta["assignee"] = Assignee.stored(name).map { .text($0) } }
-                } + [KItem(Assignee.none, id: "__none", checked: current == nil) { meta["assignee"] = nil },
-                     KItem("Outro nome…", id: "__other", symbol: "plus") {
-                         // espera a lista fechar antes de abrir o campo
-                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { naming = true }
-                     }]
-            } label: {
-                HStack(spacing: 6) {
-                    Text(current ?? Assignee.none).font(.callout)
-                        .foregroundStyle(current == nil ? TLColor.faint : TLColor.text)
-                    Image(systemName: "chevron.down").font(.caption2).foregroundStyle(TLColor.faint)
-                }
-                .padding(.horizontal, 10)
-                .frame(minHeight: 24)
-                .overlay(Capsule().strokeBorder(TLColor.edge))
-            }
-            .fixedSize()
+        return KMenu("Responsável", create: KCreate("Usar") { meta["assignee"] = Assignee.stored($0).map { .text($0) } }) {
+            known.map { name in
+                KItem(name, checked: current == name) { meta["assignee"] = Assignee.stored(name).map { .text($0) } }
+            } + [KItem(Assignee.none, id: "__none", checked: current == nil, separated: true) { meta["assignee"] = nil }]
+        } label: {
+            KCapsule(current ?? "Definir", empty: current == nil, style: .inline)
         }
-        .alert("Outro responsável", isPresented: $naming) {
-            TextField("Nome", text: Binding(get: { adding["assignee"] ?? "" }, set: { adding["assignee"] = $0 }))
-                .autocorrectionDisabled()
-            Button("Usar") {
-                if let name = Assignee.stored(adding["assignee"] ?? "") { meta["assignee"] = .text(name) }
-                adding["assignee"] = ""
-            }
-            Button("Cancelar", role: .cancel) { adding["assignee"] = "" }
-        }
+        .fixedSize()
     }
 
     #if os(iOS)
@@ -330,17 +377,6 @@ struct PropertiesEditor: View {
     #else
     private static let touch = false
     #endif
-
-    private func choice(hovering: Bool, current: String, title: String, items: [KItem]) -> some View {
-        KMenu(title) { items } label: {
-            HStack(spacing: 4) {
-                Text(current).font(.callout).foregroundStyle(current == "Vazio" ? TLColor.faint : TLColor.text)
-                Image(systemName: "chevron.down").font(.caption2).foregroundStyle(TLColor.faint)
-                    .opacity(hovering || Self.touch ? 1 : 0)
-            }
-        }
-        .fixedSize()
-    }
 
     private func field(_ key: String, placeholder: String) -> some View {
         TextField(placeholder, text: Binding(get: { meta.text(key) ?? "" }, set: { text in
@@ -481,6 +517,75 @@ struct PropertiesEditor: View {
         meta[key] = kind.emptyValue
         newType = nil
         newName = ""
+    }
+}
+
+private struct DashedLine: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX, y: rect.midY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
+        return path
+    }
+}
+
+/// "Gerenciar": cada propriedade do tipo com a sua regra.
+private struct PropertyRulesPanel: View {
+    @ObservedObject var studio: StudioModel
+    let type: String
+    let keys: [String]
+    let close: () -> Void
+    @State private var query = ""
+
+    private var shown: [String] {
+        var seen: Set<String> = ["title", PropertyNames.hiddenKey]
+        let all = keys + (studio.propertyRules.rules[type]?.keys.sorted() ?? []) + PropertyRules.factoryHidden.sorted()
+        return all.filter { seen.insert($0).inserted }
+            .filter { query.isEmpty || PropertyNames.label($0).localizedStandardContains(query) }
+    }
+
+    var body: some View {
+        VStack(spacing: 6) {
+            #if os(iOS)
+            KSheetHeader(title: "Gerenciar propriedades", close: close)
+            #endif
+            TextField("Buscar propriedade…", text: $query)
+                .textFieldStyle(.plain)
+                .autocorrectionDisabled()
+                .padding(.horizontal, 10)
+                .frame(height: KMetrics.row)
+                .background(TLColor.card2, in: RoundedRectangle(cornerRadius: 8))
+            ScrollView {
+                VStack(spacing: 2) {
+                    ForEach(shown, id: \.self) { key in
+                        HStack(spacing: 8) {
+                            Text(PropertyNames.label(key)).font(.callout).lineLimit(1)
+                            Spacer(minLength: 8)
+                            if PropertyRules.locked.contains(key) {
+                                Text("Sempre visível").font(.footnote).foregroundStyle(TLColor.muted)
+                            } else {
+                                KDropdown(PropertyNames.label(key),
+                                          selection: Binding(get: { studio.propertyRules.visibility(key, type: type) },
+                                                             set: { studio.setRule($0, key: key, type: type) }),
+                                          options: PropertyVisibility.allCases.map { KOption($0, $0.title) },
+                                          style: .inline)
+                            }
+                        }
+                        .frame(minHeight: KMetrics.row)
+                    }
+                }
+            }
+            #if os(macOS)
+            .frame(height: min(CGFloat(max(shown.count, 1)) * (KMetrics.row + 2), 320))
+            #endif
+            Text("Ocultar muda só a tela. Vale neste aparelho.")
+                .font(.caption).foregroundStyle(TLColor.muted)
+        }
+        .padding(10)
+        .foregroundStyle(TLColor.text)
+        #if os(macOS)
+        .frame(width: 310)
+        #endif
     }
 }
 #endif

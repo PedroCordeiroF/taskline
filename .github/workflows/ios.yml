@@ -23,8 +23,8 @@ concurrency:
 
 jobs:
   build:
-    # Fallback se a fila ARM encher: macos-15-intel
-    runs-on: ${{ inputs.runner || 'macos-15' }}
+    # Intel por padrão enquanto a fila ARM recusa jobs (como no macos.yml); workflow_dispatch permite macos-15.
+    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -36,6 +36,7 @@ jobs:
         run: |
           if ! command -v xcodegen >/dev/null 2>&1; then
             curl -fsSL https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip -o "$RUNNER_TEMP/xcodegen.zip"
+            echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
             unzip -q -o "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
             mkdir -p "$RUNNER_TEMP/xcodegen-prefix"
             bash "$RUNNER_TEMP/xcodegen/install.sh" "$RUNNER_TEMP/xcodegen-prefix"

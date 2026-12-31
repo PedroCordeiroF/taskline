@@ -11,7 +11,10 @@ struct WeekView: View {
 
     private var monday: Day { Planner.weekStart(model.today).adding(days: offset * 7) }
     private var days: [Day] { (0..<(fullWeek ? 7 : 5)).map { monday.adding(days: $0) } }
-    private var noTime: [TaskItem] { model.snapshot.tasks.filter { $0.isOpen && $0.scheduledAt == nil } }
+    @AppStorage("taskline.assignee.backlog") private var assignee = AssigneeScope.mine.stored
+    private var unscheduled: [TaskItem] { model.snapshot.tasks.filter { $0.isOpen && $0.scheduledAt == nil } }
+    private var scope: AssigneeScope { AssigneeScope(stored: assignee, fallback: .mine) }
+    private var noTime: [TaskItem] { unscheduled.filter(scope.includes) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -62,7 +65,7 @@ struct WeekView: View {
             return
         }
         suggestionDay = day
-        suggestions = Planner.suggest(tasks: model.snapshot.tasks, agenda: model.display.agenda(on: day),
+        suggestions = Planner.suggest(tasks: model.snapshot.tasks.filter(scope.includes), agenda: model.display.agenda(on: day),
                                       day: day, notBefore: model.now)
         if suggestions.isEmpty { model.toast = Toast(text: "Não achei um buraco livre.") }
     }
@@ -86,10 +89,17 @@ struct WeekView: View {
 
     private var inbox: some View {
         VStack(alignment: .leading, spacing: 8) {
-            SectionTitle(text: "Sem hora", count: noTime.count)
+            HStack(spacing: 8) {
+                SectionTitle(text: "Sem hora", count: noTime.count)
+                    .fixedSize()
+                Spacer(minLength: 0)
+                AssigneePill(tasks: unscheduled, stored: $assignee, fallback: .mine, shrinks: true)
+            }
             ScrollView {
                 VStack(spacing: 8) {
-                    if noTime.isEmpty { EmptyNote(text: "Inbox zerada.") }
+                    if noTime.isEmpty {
+                        NoTimeNote(tasks: unscheduled, stored: $assignee)
+                    }
                     ForEach(noTime) { TaskCard(task: $0, forceSimple: true) }
                 }
                 .padding(.trailing, TLLayout.scrollGutter)
@@ -153,5 +163,23 @@ struct WeekView: View {
         }
         .frame(width: 44, height: CGFloat(14 * 60) * TLLayout.simplePoints, alignment: .topTrailing)
         .overlay(alignment: .top) { NowAnchor(y: nowY) }
+    }
+}
+
+/// Lista "Sem hora" vazia: avisa quando é o filtro que está escondendo tarefas.
+struct NoTimeNote: View {
+    let tasks: [TaskItem]
+    @Binding var stored: String
+
+    var body: some View {
+        if let note = AssigneeScope(stored: stored, fallback: .mine).hiddenNote(tasks) {
+            VStack(alignment: .leading, spacing: 6) {
+                EmptyNote(text: note)
+                Button("Mostrar todas") { stored = AssigneeScope.all.stored }
+                    .buttonStyle(AeliraButtonStyle())
+            }
+        } else {
+            EmptyNote(text: "Inbox zerada.")
+        }
     }
 }
