@@ -32,6 +32,9 @@ struct RootView: View {
                 TLColor.bg.frame(width: TLLayout.inspectorWidth)
             }
         }
+        // nada embaixo de uma camada aberta reage ao aperto do mouse
+        .environment(\.kCovered, studio.paletteOpen || studio.settingsOpen || studio.themeHudOpen || studio.onboardingOpen
+                     || (model.inspected != nil && model.detailPresentation == .popup))
         // redesenha quando o tema ou o vidro mudam
         .id(studio.stamp)
         .overlay { detailOverlay }

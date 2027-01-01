@@ -239,7 +239,7 @@ public struct NoteTabsBar: View {
             .padding(.leading, 12)
             .frame(height: 28)
             .contentShape(Rectangle())
-            .onTapGesture { studio.activate(id, showTask: showTask) }
+            .kOpensOnPress { studio.activate(id, showTask: showTask) }
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(active ? [.isButton, .isSelected] : .isButton)
             .accessibilityAction { studio.activate(id, showTask: showTask) }

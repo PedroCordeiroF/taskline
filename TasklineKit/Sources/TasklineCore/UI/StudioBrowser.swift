@@ -346,7 +346,7 @@ public struct FolderTree<Host: StudioHost>: View {
             .background(on ? TLColor.accentSoft : Color.clear, in: RoundedRectangle(cornerRadius: 8))
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(on ? TLColor.edge : Color.clear))
             .contentShape(Rectangle())
-            .onTapGesture { studio.open(doc.id) }
+            .kOpensOnPress { studio.open(doc.id) }
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { studio.open(doc.id) }
