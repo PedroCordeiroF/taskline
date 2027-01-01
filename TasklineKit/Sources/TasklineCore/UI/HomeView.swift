@@ -97,6 +97,39 @@ public struct HomeView<Host: StudioHost>: View {
 
     // MARK: iPhone
 
+    /// No iPhone não há mapa: "versão antiga" vira aviso aqui, só quando houver.
+    @ViewBuilder private var staleNotice: some View {
+        let stale = studio.stale
+        if !stale.isEmpty {
+            VStack(spacing: 0) {
+                ForEach(stale.indices.prefix(3), id: \.self) { i in
+                    if i > 0 { Hairline() }
+                    Button { studio.open(stale[i].doc.id) } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "clock.arrow.circlepath").foregroundStyle(TLColor.warn)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(stale[i].doc.title).font(.callout.weight(.semibold)).foregroundStyle(TLColor.text)
+                                Text("Usa versão antiga de \(stale[i].source.title)").font(.caption).foregroundStyle(TLColor.muted)
+                            }
+                            .multilineTextAlignment(.leading)
+                            Spacer(minLength: 0)
+                            Image(systemName: "chevron.right").font(.caption).foregroundStyle(TLColor.faint)
+                        }
+                        .frame(minHeight: 52)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+                if stale.count > 3 {
+                    Text("e mais \(stale.count - 3)").font(.caption).foregroundStyle(TLColor.muted).padding(.vertical, 6)
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 4)
+            .glass()
+        }
+    }
+
     @ViewBuilder private func phoneHome(_ attention: [AttentionItem]) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(longDate).font(.footnote).foregroundStyle(TLColor.muted)
@@ -117,6 +150,7 @@ public struct HomeView<Host: StudioHost>: View {
             .padding(.vertical, 4)
             .glass()
         }
+        staleNotice
         section("Hoje", link: "Diário", action: { studio.daily(host: host) }) {
             let entries = dayEntries
             if entries.isEmpty {
@@ -228,7 +262,7 @@ public struct HomeView<Host: StudioHost>: View {
         } else {
             VStack(spacing: 8) {
                 HStack(spacing: 8) { newNote; newTask }
-                HStack(spacing: 8) { diary; map; search }
+                HStack(spacing: 8) { diary; search }
             }
         }
         #endif
@@ -237,7 +271,7 @@ public struct HomeView<Host: StudioHost>: View {
     private var oneRow: some View {
         HStack(spacing: 6) {
             search
-            map
+            if StudioModel.hasMap { map }
             diary
             newTask
             newNote

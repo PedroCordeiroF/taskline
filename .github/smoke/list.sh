@@ -28,6 +28,11 @@ cat <<L
 16-cor-da-tag|-smokeDoc $D -smokeProps YES -smokeColor release
 17-filtros|-smokeFolder projects/kuroe -smokeFilter release
 18-atalhos|-smokeTab atalhos
+21-mapa|-smokeLinks YES -smokeSection map
+22-mapa-projeto|-smokeLinks YES -smokeSection map -smokeProject kuroe
+23-mapa-selecionado|-smokeLinks YES -smokeSection map -smokeNode projects/kuroe/smoke-ligacoes.md
+24-ligacoes-nota|-smokeLinks YES -smokeDoc projects/kuroe/smoke-ligacoes.md
+25-versao-antiga|-smokeStale YES
 L
 }
 iphone_shots() {

@@ -272,7 +272,7 @@ public struct FolderTree<Host: StudioHost>: View {
         Button(path == "projects" ? "Novo projeto" : "Nova subpasta") { ask(.newFolder(path), "") }
         if !isTop { Button("Renomear") { ask(.renameFolder(path), studio.folderTitle(path)) } }
         Divider()
-        Button("Ver no Mapa Geral") { studio.showOnMap(project: project) }
+        if StudioModel.hasMap { Button("Ver no Mapa Geral") { studio.showOnMap(project: project) } }
         Button("Copiar caminho") { Clipboard.copy(path) }
         #if os(macOS)
         Button("Abrir no Finder") {
@@ -296,7 +296,7 @@ public struct FolderTree<Host: StudioHost>: View {
         }
         Button("Renomear") { ask(.renameNote(doc), doc.title) }
         Divider()
-        Button("Ver no Raio-X (Grafo)") { studio.xray(doc.id) }
+        if StudioModel.hasMap { Button("Ver no Raio-X (Grafo)") { studio.xray(doc.id) } }
         if !doc.isPrivate { Button("Enviar ao agente…") { sending = doc } }
         Button("Histórico de versões") { history = doc }
         Button("Copiar link interno") { Clipboard.copy("[[\(doc.title)]]") }
@@ -556,7 +556,7 @@ public struct PaletteView<Host: StudioHost>: View {
             quick("Nova nota", "doc.badge.plus", "newNote")
             quick("Nova tarefa", "plus.circle", "newTask")
             quick("Diário", "calendar.badge.clock", "daily")
-            quick("Mapa", "point.3.connected.trianglepath.dotted", "map")
+            if StudioModel.hasMap { quick("Mapa", "point.3.connected.trianglepath.dotted", "map") }
         }
         .padding([.horizontal, .top], 12)
     }

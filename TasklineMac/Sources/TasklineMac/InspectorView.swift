@@ -34,6 +34,7 @@ struct InspectorView: View {
     private var notes: TaskNoteLinks {
         let model = model
         return TaskNoteLinks(docs: model.studio.docs, refs: model.studio.taskRefs[taskID] ?? [],
+            citedBy: model.studio.notes(citing: taskID, tasks: model.snapshot.tasks), studio: model.studio,
             open: {
                 model.studio.open($0)
                 if model.detailPresentation == .popup { model.inspected = nil }

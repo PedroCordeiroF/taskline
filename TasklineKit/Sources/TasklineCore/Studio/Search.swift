@@ -27,7 +27,16 @@ public struct PaletteItem: Identifiable, Equatable, Sendable {
 public enum Palette {
     public static let prefixes: [(Character, String)] = [(">", "ações"), ("@", "projetos e agentes"), ("#", "tags"), ("/", "aparência")]
 
-    public static let commands: [(id: String, title: String, symbol: String)] = [
+    /// O mapa não existe no iPhone: nem no ⌘K.
+    public static let commands = allCommands.filter {
+        #if os(iOS)
+        return $0.id != "map"
+        #else
+        return true
+        #endif
+    }
+
+    private static let allCommands: [(id: String, title: String, symbol: String)] = [
         ("newNote", "Nova nota", "doc.badge.plus"),
         ("newTask", "Nova tarefa", "plus.circle"),
         ("daily", "Diário de hoje", "calendar.badge.clock"),

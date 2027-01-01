@@ -49,11 +49,18 @@ public struct TaskNoteLinks {
     public var docs: [StudioDoc]
     /// O que o arquivo da tarefa cita com `[[…]]` fora da descrição.
     public var refs: [String]
+    /// Notas que citam a tarefa.
+    public var citedBy: [StudioDoc]
+    /// Para o "Enviar ao agente".
+    public var studio: StudioModel?
     public var open: @MainActor (String) -> Void
 
-    public init(docs: [StudioDoc], refs: [String], open: @escaping @MainActor (String) -> Void) {
+    public init(docs: [StudioDoc], refs: [String], citedBy: [StudioDoc] = [], studio: StudioModel? = nil,
+                open: @escaping @MainActor (String) -> Void) {
         self.docs = docs
         self.refs = refs
+        self.citedBy = citedBy
+        self.studio = studio
         self.open = open
     }
 }
@@ -101,6 +108,7 @@ public struct TaskDetailView<Accessory: View>: View {
         self.accessory = accessory()
     }
 
+    @State private var sending = false
     private var project: Project? { projects.first { $0.id == draft.projectID } }
     private var tint: Color { TLColor.project(draft.color ?? project?.color) }
 
@@ -113,6 +121,7 @@ public struct TaskDetailView<Accessory: View>: View {
                     properties
                     placeAndMeeting
                     checklistCard
+                    if let notes, !notes.docs.isEmpty { connectionsCard(notes) }
                     linksCard
                     footer
                 }
@@ -251,7 +260,6 @@ public struct TaskDetailView<Accessory: View>: View {
                 KDateDropdown("Lembrar em", date: $draft.remindAt, time: true, fallback: nextHour,
                               clear: "Sem lembrete", style: .inline)
             }
-            if let notes, !notes.docs.isEmpty { row("Notas", "link") { linkedNotes(notes) } }
         }
     }
 
@@ -306,45 +314,55 @@ public struct TaskDetailView<Accessory: View>: View {
         return out
     }
 
-    private func linkedNotes(_ notes: TaskNoteLinks) -> some View {
+    /// O que a tarefa cita e quem cita a tarefa, no lugar do mapa.
+    private func connectionsCard(_ notes: TaskNoteLinks) -> some View {
         let linked = Wikilink.notes(of: draft, refs: notes.refs, docs: notes.docs)
         let ids = Set(linked.map(\.id))
         let choices = notes.docs.filter { !ids.contains($0.id) && $0.folder != .templates }
             .sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
-        return VStack(alignment: .leading, spacing: 2) {
-            ForEach(linked) { doc in
-                Button {
-                    save()
-                    notes.open(doc.id)
-                } label: {
-                    Label(doc.title, systemImage: doc.isPrivate ? "lock" : "doc.text")
-                        .font(.callout)
-                        .multilineTextAlignment(.leading)
-                        .foregroundStyle(TLColor.accentText)
-                        .padding(.horizontal, 12)
-                        .frame(minHeight: 32, alignment: .leading)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            }
-            KMenu("Ligar nota") {
-                choices.map { doc in
-                    // títulos repetidos em pastas diferentes: o caminho diz qual é qual
-                    let name = Wikilink.isAmbiguous(doc.title, docs: notes.docs) ? "\(doc.title) — \(doc.id)" : doc.title
-                    return KItem(doc.isPrivate ? "\(name) (privada)" : name, id: doc.id,
+        let row: (StudioDoc) -> ConnectionRow = { doc in
+            let kind = doc.kind == .skill ? "Skill" : doc.kind == .knowledge ? "Conhecimento" : "Nota"
+            return ConnectionRow(id: doc.id, title: doc.title, detail: [kind, doc.project].compactMap { $0 }.joined(separator: " · "),
                                  symbol: doc.isPrivate ? "lock" : "doc.text") {
-                        // o vínculo é o próprio `[[…]]` na descrição, legível fora do app
-                        let link = Wikilink.link(to: doc, docs: notes.docs)
-                        draft.description += (draft.description.isEmpty ? "" : "\n") + link
-                        save()
-                    }
-                }
-            } label: {
-                KCapsule("Ligar nota", empty: linked.isEmpty, style: .inline)
+                save()
+                notes.open(doc.id)
             }
-            .fixedSize()
         }
-        .padding(.vertical, 4)
+        return softCard {
+            label("Ligações")
+            ConnectionRows(title: "Cita", rows: linked.map(row))
+            ConnectionRows(title: "Citada por", rows: notes.citedBy.map(row))
+            HStack(spacing: 8) {
+                KMenu("Ligar nota") {
+                    choices.map { doc in
+                        // títulos repetidos em pastas diferentes: o caminho diz qual é qual
+                        let name = Wikilink.isAmbiguous(doc.title, docs: notes.docs) ? "\(doc.title) — \(doc.id)" : doc.title
+                        return KItem(doc.isPrivate ? "\(name) (privada)" : name, id: doc.id,
+                                     symbol: doc.isPrivate ? "lock" : "doc.text") {
+                            // o vínculo é o próprio `[[…]]` na descrição, legível fora do app
+                            let link = Wikilink.link(to: doc, docs: notes.docs)
+                            draft.description += (draft.description.isEmpty ? "" : "\n") + link
+                            save()
+                        }
+                    }
+                } label: {
+                    KCapsule("Ligar nota", empty: linked.isEmpty, style: .inline)
+                }
+                .fixedSize()
+                Spacer(minLength: 0)
+                if let studio = notes.studio {
+                    Button {
+                        save()
+                        sending = true
+                    } label: { Label("Enviar ao agente", systemImage: "sparkles") }
+                        .buttonStyle(AeliraButtonStyle())
+                        .sheet(isPresented: $sending) {
+                            SendSheet(studio: studio, subject: StudioGraph.taskID(draft.id), title: draft.title,
+                                      project: project?.name, linked: (linked + notes.citedBy).map(\.title))
+                        }
+                }
+            }
+        }
     }
 
     private var duration: some View {

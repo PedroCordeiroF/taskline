@@ -73,7 +73,7 @@ public struct NoteView<Host: StudioHost>: View {
                     imageBanner(doc)
                     writing(doc)
                     #if os(iOS)
-                    if connections { ConnectionsList(studio: studio, host: host, id: doc.id) }
+                    ConnectionsList(studio: studio, host: host, id: doc.id)
                     #endif
                 }
                 .frame(maxWidth: full(doc) ? .infinity : 760, alignment: .leading)
@@ -103,7 +103,7 @@ public struct NoteView<Host: StudioHost>: View {
                     }
                     .padding(12)
                 }
-                    .frame(width: 220)
+                    .frame(width: 260)
                     .glass(0)
             }
             #endif
@@ -245,15 +245,14 @@ public struct NoteView<Host: StudioHost>: View {
                     }
                     .onChange(of: titleFocused) { _, focused in if !focused { commitTitle() } }
                     .accessibilityLabel("Título da nota")
+                // no iPhone as ligações ficam sempre no fim da nota: não precisa de botão
+                #if os(macOS)
                 Button {
-                    #if os(macOS)
                     if wide { rail = !(connections || rail); connections = false } else { connections.toggle() }
-                    #else
-                    connections.toggle()
-                    #endif
                 } label: { Image(systemName: "point.3.connected.trianglepath.dotted") }
                     .buttonStyle(AeliraButtonStyle())
                     .accessibilityLabel("Conexões")
+                #endif
                 KMenu("Mais opções da nota") {
                     var items: [KItem] = [KItem(raw ? "Ver formatado" : "Ver Markdown cru", id: "raw") { raw.toggle() },
                      KItem("Largura total nesta nota", id: "width", checked: full(doc)) {

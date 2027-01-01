@@ -66,8 +66,8 @@ public enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// No iPhone e no iPad não há barra lateral nem "Atualizar" por tecla.
-    public var onPhone: Bool { ![.toggleSidebar, .refresh, .moveTabLeft, .moveTabRight].contains(self) }
+    /// No iPhone e no iPad não há barra lateral, "Atualizar" por tecla nem mapa.
+    public var onPhone: Bool { ![.toggleSidebar, .refresh, .moveTabLeft, .moveTabRight, .map, .graph].contains(self) }
 
     public var standard: KeyCombo {
         switch self {

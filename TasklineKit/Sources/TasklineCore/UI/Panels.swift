@@ -144,63 +144,95 @@ struct OutputActions: View {
     }
 }
 
-/// Painel lateral: só ligações.
+/// Ligações de uma nota: o que ela cita e quem a cita, e o envio ao agente.
 struct ConnectionsList<Host: StudioHost>: View {
     @ObservedObject var studio: StudioModel
     @ObservedObject var host: Host
     let id: String
-    @AppStorage("note.links.in.folded") private var inFolded = false
-    @AppStorage("note.links.out.folded") private var outFolded = false
+    @State private var sending = false
 
     var body: some View {
-        let graph = studio.graph(tasks: host.snapshot.tasks)
-        let out = graph.edges.filter { $0.from == id }.compactMap { graph.node($0.to) }
-        let back = graph.edges.filter { $0.to == id }.compactMap { graph.node($0.from) }
+        let links = studio.graph(tasks: host.snapshot.tasks).connections(of: id)
+        let tasks = Dictionary(host.snapshot.tasks.map { (StudioGraph.taskID($0.id), $0) }, uniquingKeysWith: { a, _ in a })
         VStack(alignment: .leading, spacing: 8) {
-            section("Alimenta esta nota", out, folded: $inFolded)
-            section("Citam esta nota", back, folded: $outFolded)
+            Text("Ligações").font(.headline)
+            if links.cites.isEmpty, links.citedBy.isEmpty {
+                Text("Nada ainda. Escreva [[nome]] para ligar.").font(.caption).foregroundStyle(TLColor.muted)
+            }
+            ConnectionRows(title: "Cita", rows: links.cites.map { row($0, tasks) })
+            ConnectionRows(title: "Citada por", rows: links.citedBy.map { row($0, tasks) })
+            if let doc = studio.doc(id), !doc.isPrivate {
+                Button { sending = true } label: { Label("Enviar ao agente", systemImage: "sparkles") }
+                    .buttonStyle(AeliraButtonStyle())
+                    .sheet(isPresented: $sending) {
+                        SendSheet(studio: studio, subject: doc.id, title: doc.title, project: doc.project,
+                                  linked: Markdown.links(doc.body) + doc.uses.map(\.title))
+                    }
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    @ViewBuilder private func section(_ title: String, _ nodes: [GraphNode], folded: Binding<Bool>) -> some View {
-        Button { folded.wrappedValue.toggle() } label: {
-            HStack(spacing: 4) {
-                Image(systemName: folded.wrappedValue ? "chevron.right" : "chevron.down").font(.caption2).frame(width: 10)
-                Text("\(title) (\(nodes.count))").font(.caption.weight(.bold))
-                Spacer(minLength: 0)
-            }
-            .foregroundStyle(TLColor.muted)
-            .frame(minHeight: 28)
-            .contentShape(Rectangle())
+    private func row(_ node: GraphNode, _ tasks: [String: TaskItem]) -> ConnectionRow {
+        if let task = tasks[node.id] {
+            return ConnectionRow(id: node.id, title: node.title, detail: ConnectionRow.detail(task),
+                                 symbol: task.status == .done ? "checkmark.circle.fill" : "circle") { host.showTask(task.id) }
         }
-        .buttonStyle(.plain)
-        if !folded.wrappedValue {
-            if nodes.isEmpty { Text("Nada ainda").font(.caption).foregroundStyle(TLColor.faint) }
-            ForEach(nodes) { node in
-                Button { open(node) } label: {
-                    Label(node.title, systemImage: symbol(node)).font(.callout).multilineTextAlignment(.leading)
+        let doc = studio.doc(node.id)
+        let kind = doc?.kind == .skill ? "Skill" : doc?.kind == .knowledge ? "Conhecimento" : "Nota"
+        return ConnectionRow(id: node.id, title: node.title, detail: [kind, node.project].compactMap { $0 }.joined(separator: " · "),
+                             symbol: node.isPrivate ? "lock" : node.kind.symbol) { studio.open(node.id) }
+    }
+}
+
+/// Uma linha das ligações.
+struct ConnectionRow: Identifiable {
+    let id: String
+    let title: String
+    let detail: String
+    let symbol: String
+    let open: @MainActor () -> Void
+
+    static func detail(_ task: TaskItem) -> String {
+        if task.status == .done { return "Tarefa · feita" }
+        if task.blocker != nil { return "Tarefa · bloqueada" }
+        guard let due = task.dueDate else { return "Tarefa" }
+        let format = Date.FormatStyle.dateTime.day(.twoDigits).month(.twoDigits).locale(Locale(identifier: "pt_BR"))
+        return "Tarefa · prazo " + due.date(minute: 720).formatted(format)
+    }
+}
+
+/// "Cita · 2" e o cartão com as linhas.
+struct ConnectionRows: View {
+    let title: String
+    let rows: [ConnectionRow]
+
+    var body: some View {
+        if !rows.isEmpty {
+            Text("\(title) · \(rows.count)").font(.caption.weight(.bold)).foregroundStyle(TLColor.muted).padding(.top, 4)
+            VStack(spacing: 0) {
+                ForEach(rows) { row in
+                    if row.id != rows.first?.id { Hairline() }
+                    Button { row.open() } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: row.symbol).foregroundStyle(TLColor.accentText).frame(width: 18)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(row.title).font(.callout.weight(.semibold)).foregroundStyle(TLColor.text)
+                                Text(row.detail).font(.caption).foregroundStyle(TLColor.muted)
+                            }
+                            .multilineTextAlignment(.leading)
+                            Spacer(minLength: 0)
+                            Image(systemName: "chevron.right").font(.caption2).foregroundStyle(TLColor.faint)
+                        }
+                        .padding(.horizontal, 10).padding(.vertical, 8)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
             }
-        }
-    }
-
-    private func symbol(_ node: GraphNode) -> String {
-        guard node.kind == .task else { return node.kind.symbol }
-        let done = host.snapshot.tasks.contains { StudioGraph.taskID($0.id) == node.id && $0.status == .done }
-        return done ? "checkmark.circle.fill" : "circle"
-    }
-
-    private func open(_ node: GraphNode) {
-        if studio.doc(node.id) != nil {
-            studio.open(node.id)
-        } else if let task = host.snapshot.tasks.first(where: { StudioGraph.taskID($0.id) == node.id }) {
-            host.showTask(task.id)
-        } else {
-            studio.graphSelection = node.id
-            studio.graphMode = .pulse
-            studio.section = .map
+            .background(TLColor.card2, in: RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(TLColor.line))
         }
     }
 }

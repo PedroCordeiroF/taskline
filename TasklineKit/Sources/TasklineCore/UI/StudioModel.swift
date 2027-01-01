@@ -52,13 +52,33 @@ public protocol StudioHost: HabitHost, ObservableObject {
 /// Estado do Estúdio e da navegação, igual no Mac e no iPhone.
 @MainActor
 public final class StudioModel: ObservableObject {
-    @Published public var section: AeliraSection = .home
+    /// O mapa é só do Mac: no iPhone as ligações aparecem em lista, dentro da nota e da tarefa.
+    public nonisolated static var hasMap: Bool {
+        #if os(iOS)
+        return false
+        #else
+        return true
+        #endif
+    }
+    @Published public var section: AeliraSection = .home {
+        didSet {
+            guard section == .map, oldValue != .map else { return }
+            if !Self.hasMap {
+                section = .studio
+            } else if mapProject == nil, oldValue == .studio {
+                // abrindo de dentro de um projeto, o mapa já começa nele
+                mapProject = contextProject
+            }
+        }
+    }
     @Published public var agendaTab: AgendaTab = .today
     @Published public private(set) var docs: [StudioDoc] = [] {
         didSet {
             guard docs != oldValue else { return }
             linkCache = nil
             graphCache = nil
+            graphScenes = [:]
+            staleCache = nil
             indexForSearch()
         }
     }
@@ -84,7 +104,38 @@ public final class StudioModel: ObservableObject {
         }
         let graph = StudioGraph(docs: docs, projects: projects, tasks: tasks, refs: taskRefs)
         graphCache = (projects, tasks, taskRefs, graph)
+        graphVersion += 1
+        graphScenes = [:]
         return graph
+    }
+    private var staleCache: [(doc: StudioDoc, source: StudioDoc, used: Int)]?
+    /// Notas que declararam usar uma versão antiga.
+    var stale: [(doc: StudioDoc, source: StudioDoc, used: Int)] {
+        if let staleCache { return staleCache }
+        let made = StudioGraph.stale(docs)
+        staleCache = made
+        return made
+    }
+    /// Muda a cada vez que o mapa é refeito (nota, tarefa ou projeto alterado).
+    private(set) var graphVersion = 0
+    /// Desenhos prontos desta versão: reabrir o mapa não recalcula posições.
+    private(set) var graphScenes: [String: GraphScene] = [:]
+    func keepScene(_ scene: GraphScene, for key: String) {
+        guard graphScenes[key] == nil else { return }
+        if graphScenes.count >= 8 { graphScenes = [:] }
+        graphScenes[key] = scene
+    }
+    /// Itens arrastados à mão, por recorte do mapa.
+    @Published var graphMoved: [String: [String: GraphLayout.Point]] = [:]
+    /// Projeto em que se está no Estúdio (pasta aberta ou documento aberto).
+    var contextProject: String? {
+        guard let path = openDoc ?? openFolder, path.hasPrefix("projects/") else { return nil }
+        let slug = path.split(separator: "/").dropFirst().first.map(String.init) ?? ""
+        return projects.first { StudioDoc.slug($0.name) == StudioDoc.slug(slug) }?.name
+    }
+    /// Notas que citam a tarefa, para a lista de ligações dos Detalhes.
+    public func notes(citing task: UUID, tasks: [TaskItem]) -> [StudioDoc] {
+        graph(tasks: tasks).connections(of: StudioGraph.taskID(task)).citedBy.compactMap { doc($0.id) }
     }
     private var promoted: [(task: UUID, doc: String, slug: String)] = []
     /// ⌘Z ainda desfaz a promoção (ninguém escreveu depois).
@@ -122,7 +173,6 @@ public final class StudioModel: ObservableObject {
     @Published public var showProperties = false
     @Published public var graphMode: GraphMode = .xray
     @Published public var graphSelection: String?
-    @Published public var pinned: Set<String> = []
     @Published public var expanded: Set<String> = Set(StudioFolder.allCases.map(\.rawValue))
     @Published public var message = ""
     /// Muda quando tema ou vidro mudam; a raiz usa como identidade.
@@ -194,6 +244,18 @@ public final class StudioModel: ObservableObject {
         try? vault.write("projects/kuroe/smoke-leitura.md", "---\ntype: note\ntitle: Revisão da semana\n---\n\n# Revisão da semana\n\nO que ~~ficou para depois~~ entrou nesta versão. =={a}Destaque== é o padrão, =={w}atenção==, =={p}positivo== e =={n}nota== seguem como no Mac, e ==sem cor escolhida== também.\n\n- Revisar as telas\n- Testar no iPhone\n- Publicar quando aprovado\n\nFim.\n")
         try? vault.write("projects/kuroe/smoke-multi.md", "---\ntype: note\ntitle: Próximos passos\n---\n\n# Próximos passos\n\n- [ ] Revisar as telas\n- [ ] Testar no iPhone\n- [ ] Publicar quando aprovado\n\nFim.\n")
         try? vault.write("projects/kuroe/smoke-auto.md", "---\ntype: note\ntitle: Roteiro do lançamento\n---\n\n# Roteiro do lançamento\n\nLigar este roteiro ao material certo.\n")
+        func note(_ name: String, _ title: String, _ body: String, extra: String = "") {
+            try? vault.write("projects/kuroe/\(name).md",
+                             "---\ntype: note\ntitle: \(title)\n\(extra)---\n\n# \(title)\n\n\(body)\n")
+        }
+        if SmokeHarness.bool("smokeLinks") {
+            note("smoke-ligacoes", "Ideias para a semana", "Seguir o [[Plano da entrega]] e o [[Roteiro do lançamento]].")
+            note("smoke-ata", "Ata de segunda", "Partimos das [[Ideias para a semana]].")
+        }
+        if SmokeHarness.bool("smokeStale") {
+            note("smoke-fonte", "Tom de voz", "Direto e simples.", extra: "rev: 3\n")
+            note("smoke-guia", "Texto do convite", "Escrito a partir do tom de voz.", extra: "uses: [Tom de voz@1]\n")
+        }
         reload()
         if SmokeHarness.string("smokeTabs") != nil { tabs = NoteTabs() }
         if let v = SmokeHarness.string("smokeFolder") { show(folder: v) }
@@ -209,6 +271,11 @@ public final class StudioModel: ObservableObject {
         }
         if let v = SmokeHarness.string("smokeDoc") { open(v) }
         if SmokeHarness.bool("smokeProps") { showProperties = true }
+        if let v = SmokeHarness.string("smokeSection"), let wanted = AeliraSection(rawValue: v) {
+            section = wanted
+            mapProject = SmokeHarness.string("smokeProject")
+        }
+        if let v = SmokeHarness.string("smokeNode") { graphSelection = v }
         if let v = SmokeHarness.string("smokeTab") { settingsTab = v; settingsOpen = true }
         if !SmokeHarness.hasDeferredAction {
             SmokeHarness.markReady(after: 0.9)
@@ -554,6 +621,7 @@ public final class StudioModel: ObservableObject {
     public func xray(_ id: String) {
         graphMode = .xray
         graphSelection = id
+        mapProject = doc(id)?.project
         section = .map
     }
 
@@ -879,9 +947,14 @@ public final class StudioModel: ObservableObject {
         case .open(let doc): open(doc)
         case .task(let id): host.showTask(id)
         case .project(let name):
-            graphSelection = StudioGraph.projectID(name)
-            graphMode = .pulse
-            section = .map
+            if Self.hasMap {
+                graphSelection = StudioGraph.projectID(name)
+                graphMode = .pulse
+                mapProject = name
+                section = .map
+            } else if let folder = projectFolders.first(where: { $0.project.name == name })?.folder {
+                show(folder: folder)
+            }
         case .tag: break
         case .theme(let id): setTheme(id)
         case .command(let id):
