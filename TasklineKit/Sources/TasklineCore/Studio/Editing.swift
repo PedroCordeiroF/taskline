@@ -113,7 +113,7 @@ public enum NoteParts {
     }
 
     public static func split(_ body: String) -> [Part] {
-        splitMemo.value(body) { parse(body) }
+        splitMemo.value(body) { parse($0) }
     }
 
     private static let splitMemo = TextMemo<[Part]>()

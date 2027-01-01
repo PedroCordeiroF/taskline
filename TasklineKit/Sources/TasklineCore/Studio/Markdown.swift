@@ -73,7 +73,7 @@ public enum Markdown {
 
     /// A tela pede o mesmo texto várias vezes a cada tecla; ele só é lido uma vez.
     public static func blocks(_ body: String) -> [Block] {
-        blocksMemo.value(body) { parseBlocks(body) }
+        blocksMemo.value(body) { parseBlocks($0) }
     }
 
     private static let blocksMemo = TextMemo<[Block]>()
@@ -205,7 +205,7 @@ public enum Markdown {
 
     /// Títulos citados com `[[...]]` (tarefas promovidas ficam de fora).
     public static func links(_ body: String) -> [String] {
-        linksMemo.value(body) { parseLinks(body) }
+        linksMemo.value(body) { parseLinks($0) }
     }
 
     private static func parseLinks(_ body: String) -> [String] {
@@ -286,18 +286,29 @@ final class TextMemo<Value>: @unchecked Sendable {
     private let lock = NSLock()
     private var entries: [(text: String, value: Value)] = []
 
-    func value(_ text: String, _ make: () -> Value) -> Value {
+    func value(_ text: String, _ make: (String) -> Value) -> Value {
+        // o texto vindo do editor é do sistema: convertido uma vez, comparar e ler ficam baratos
+        var key = text
+        key.makeContiguousUTF8()
         // texto curto sai mais barato ler de novo do que guardar
-        guard text.utf8.count > 512 else { return make() }
+        guard key.utf8.count > 512 else { return make(key) }
         lock.lock()
-        let found = entries.first { $0.text.utf8.elementsEqual(text.utf8) }?.value
+        let found = entries.first { Self.same($0.text, key) }?.value
         lock.unlock()
         if let found { return found }
-        let value = make()
+        let value = make(key)
         lock.lock()
-        entries.insert((text, value), at: 0)
+        entries.insert((key, value), at: 0)
         if entries.count > 4 { entries.removeLast() }
         lock.unlock()
         return value
+    }
+
+    /// Byte a byte, em bloco (sem a comparação Unicode de `==`).
+    private static func same(_ a: String, _ b: String) -> Bool {
+        guard a.utf8.count == b.utf8.count else { return false }
+        return a.utf8.withContiguousStorageIfAvailable { x in
+            b.utf8.withContiguousStorageIfAvailable { y in memcmp(x.baseAddress!, y.baseAddress!, x.count) == 0 }
+        } == true
     }
 }
