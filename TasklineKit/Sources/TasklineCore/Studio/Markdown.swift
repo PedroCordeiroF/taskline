@@ -25,6 +25,8 @@ public enum Markdown {
         public var id: Int
         public var kind: Kind
         public var text: String
+        /// Só para tabelas: o alinhamento de cada coluna, também na leitura.
+        public var aligns: [MarkdownTable.Align] = []
     }
 
     public struct Segment: Equatable, Sendable {
@@ -119,7 +121,9 @@ public enum Markdown {
                 let cells = rows.enumerated()
                     .filter { !($0.offset == 1 && NoteParts.isDivider($0.element)) }
                     .map { MarkdownTable.split($0.element).map(MarkdownTable.shown) }
-                out.append(Block(id: start, kind: .table(cells), text: ""))
+                var block = Block(id: start, kind: .table(cells), text: "")
+                if rows.count > 1, NoteParts.isDivider(rows[1]) { block.aligns = MarkdownTable.aligns(divider: rows[1]) }
+                out.append(block)
             } else if t == "/tabela" || t == "/board" {
                 out.append(Block(id: start, kind: .tasks(board: t == "/board"), text: ""))
             } else if t == "---" {

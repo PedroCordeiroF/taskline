@@ -149,6 +149,8 @@ public struct KItem: Identifiable {
     /// "Sem …" e afins: separada das escolhas por um fio.
     public var separated: Bool
     public var count: Int?
+    /// Atalho mostrado à direita.
+    public var hint: String? = nil
     public var action: () -> Void
 
     public init(_ title: String, id: String? = nil, symbol: String? = nil, dot: Color? = nil, checked: Bool = false,
@@ -234,6 +236,8 @@ struct KList: View {
     var closesOnPick = true
     /// Busca mesmo com poucos itens.
     var searchable = false
+    var filterable = true
+    var maxHeight: CGFloat = 320
     let close: () -> Void
     @State private var query = ""
     @State private var cursor = 0
@@ -248,7 +252,7 @@ struct KList: View {
         return out
     }
 
-    private var filtering: Bool { searchable || items.count > 7 || create != nil }
+    private var filtering: Bool { filterable && (searchable || items.count > 7 || create != nil) }
 
     var body: some View {
         let shown = shown
@@ -286,7 +290,7 @@ struct KList: View {
                 .onChange(of: cursor) { _, index in proxy.scrollTo(index) }
             }
             #if os(macOS)
-            .frame(height: min(height(shown), 320))
+            .frame(height: min(height(shown), maxHeight))
             #endif
         }
         .padding(6)
@@ -339,6 +343,7 @@ struct KList: View {
                 if let symbol = item.symbol { Image(systemName: symbol).frame(width: 18) }
                 Text(item.title).font(item.font).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 8)
+                if let hint = item.hint { Text(hint).font(.caption).foregroundStyle(TLColor.muted) }
                 if let count = item.count { Text("\(count)").font(.caption).foregroundStyle(TLColor.muted) }
                 if item.checked, !item.keepsOpen { Image(systemName: "checkmark").foregroundStyle(TLColor.accentText) }
             }

@@ -507,7 +507,9 @@ public struct NoteView<Host: StudioHost>: View {
                     .buttonStyle(.plain).font(.caption).foregroundStyle(TLColor.accentText)
             }
         } else {
-            TableEditor(source: partText(index), key: tableKey(doc, part)) { editingTable = part.line }
+            TableEditor(source: partText(index), key: tableKey(doc, part),
+                        editSource: { editingTable = part.line },
+                        delete: { partText(index).wrappedValue = "" })
                 .id(part.line)
         }
     }
@@ -752,7 +754,7 @@ public struct MarkdownBody<Host: StudioHost>: View {
         case .image(let path, let alt):
             NoteImage(studio: studio, note: doc.id, path: path, alt: alt)
         case .table(let rows):
-            NoteTable(rows: rows)
+            NoteTable(rows: rows, aligns: block.aligns)
         case .tasks(let board):
             let linked = StudioCollection.tasks(of: [doc], projects: studio.projects, tasks: host.snapshot.liveTasks)
             if linked.isEmpty {
@@ -919,6 +921,16 @@ struct MermaidView: View {
 
 struct NoteTable: View {
     let rows: [[String]]
+    var aligns: [MarkdownTable.Align] = []
+
+    private func side(_ column: Int) -> HorizontalAlignment {
+        guard aligns.indices.contains(column) else { return .leading }
+        switch aligns[column] {
+        case .center: return .center
+        case .right: return .trailing
+        default: return .leading
+        }
+    }
 
     var body: some View {
         ScrollView(.horizontal) {
@@ -927,6 +939,7 @@ struct NoteTable: View {
                     GridRow {
                         ForEach(rows[r].indices, id: \.self) { c in
                             Text(rows[r][c]).font(r == 0 ? .callout.weight(.bold) : .callout)
+                                .gridColumnAlignment(side(c))
                         }
                     }
                 }
