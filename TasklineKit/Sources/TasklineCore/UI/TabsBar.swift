@@ -153,7 +153,8 @@ public struct NoteTabsBar: View {
             .mask { EdgeFade(leading: offset < -1, trailing: offset + contentWidth > visibleWidth + 1) }
             // a aba ativa fica sempre à vista, fora da borda esmaecida
             .onAppear { DispatchQueue.main.async { reveal(proxy) } }
-            .onChange(of: front) { _, _ in reveal(proxy) }
+            // com o botão apertado a faixa não anda, senão o arraste começaria fora da aba
+            .onChange(of: front) { _, _ in if NSEvent.pressedMouseButtons & 1 == 0 { reveal(proxy) } }
             .onChange(of: contentWidth) { _, _ in reveal(proxy) }
             .onChange(of: visibleWidth) { _, _ in reveal(proxy) }
         }
