@@ -47,8 +47,6 @@ public enum GraphOrbit {
 
     /// Meia largura e meia altura que um item ocupa, contando o nome.
     static let halfItem = Point(62, 46)
-    /// Raio do item sem ninguém em volta.
-    static let leaf = 54.0
 
     public static func layout(_ graph: StudioGraph, rule: some OrbitRule = EqualRing(), aspect: Double = 1.4) -> [String: Point] {
         guard !graph.nodes.isEmpty else { return [:] }
@@ -61,10 +59,15 @@ public enum GraphOrbit {
             return names.0 == names.1 ? a < b : names.0 < names.1
         }
         /// A pasta do item, se ela está no desenho.
+        var belongs: [String: String] = [:]
+        for edge in graph.edges where edge.kind == .belongs {
+            guard let from = byID[edge.from], let to = byID[edge.to] else { continue }
+            if to.kind == .project { belongs[from.id] = to.id } else if from.kind == .project { belongs[to.id] = from.id }
+        }
         func home(_ node: GraphNode) -> String? {
-            guard node.kind != .project, let name = node.project else { return nil }
-            let id = StudioGraph.projectID(name)
-            return byID[id] == nil ? nil : id
+            guard node.kind != .project else { return nil }
+            if let name = node.project, byID[StudioGraph.projectID(name)] != nil { return StudioGraph.projectID(name) }
+            return belongs[node.id]
         }
 
         // quem pode ficar no meio de quem: item do mesmo projeto (ou qualquer um, para item sem pasta)
@@ -133,55 +136,48 @@ public enum GraphOrbit {
             }
         }
 
-        // raio de cada ramo, de baixo para cima
-        var radius: [String: Double] = [:]
-        var distance: [String: Double] = [:]
-        for id in queue.reversed() {
-            guard let below = children[id] else { radius[id] = leaf; continue }
-            let (_, ring) = rule.ring(count: below.count, back: byID[id]!.kind == .project || roots.contains(id) ? nil : 0)
-            let slots = below.count + (byID[id]!.kind == .project || roots.contains(id) ? 0 : 1)
-            let step = 2 * Double.pi / Double(max(slots, 2))
-            var reach = leaf
-            for (i, child) in below.enumerated() {
-                let own = radius[child]!
-                var far = ring
-                if own > leaf, slots <= 2 {
-                    far = ring + own - leaf
-                } else if own > leaf {
-                    // o ramo vai só o bastante para não passar por cima dos vizinhos de lado
-                    let beside = [i - 1, i + 1].filter { below.indices.contains($0) }.map { radius[below[$0]]! }
-                    let side = ring * sin(step), room = own + leaf
-                    if room > side { far = max(far, ring * cos(step) + (room * room - side * side).squareRoot()) }
-                    if let other = beside.max(), other > leaf { far = max(far, (own + other) / (2 * sin(step / 2))) }
-                    far = max(far, own + 20)
-                }
-                distance[child] = far
-                reach = max(reach, far + own)
-            }
-            radius[id] = reach
+        // direção e raio do anel de cada filho, de cima para baixo
+        var angle: [String: Double] = [:]
+        var ringOf: [String: Double] = [:]
+        for id in queue {
+            guard let below = children[id] else { continue }
+            let (angles, ring) = rule.ring(count: below.count, back: angle[id].map { $0 + Double.pi })
+            ringOf[id] = ring
+            for (child, value) in zip(below, angles) { angle[child] = value }
         }
-
-        // posição dentro do grupo, de cima para baixo
-        var local: [String: Point] = [:]
-        var back: [String: Double] = [:]
-        var groups: [[String]] = []
-        for root in roots {
-            local[root] = Point(0, 0)
-            var group = [root]
-            var at = 0
-            while at < group.count {
-                let id = group[at]
-                at += 1
-                guard let below = children[id] else { continue }
-                let angles = rule.ring(count: below.count, back: back[id]).angles
-                for (child, angle) in zip(below, angles) {
-                    let center = local[id]!
-                    local[child] = Point(center.x + distance[child]! * cos(angle), center.y + distance[child]! * sin(angle))
-                    back[child] = angle + Double.pi
-                    group.append(child)
+        // de baixo para cima: cada ramo sai do anel só o bastante para não cair em cima do que já está
+        var branch: [String: [(id: String, at: Point)]] = [:]
+        for id in queue.reversed() {
+            var placedHere: [(id: String, at: Point)] = [(id, Point(0, 0))]
+            // folhas primeiro, para ficarem no anel; os ramos maiores é que se afastam
+            let below = (children[id] ?? []).enumerated()
+                .sorted { a, b in
+                    let x = branch[a.element]!.count, y = branch[b.element]!.count
+                    return x == y ? a.offset < b.offset : x < y
                 }
+            for (_, child) in below {
+                let items = branch.removeValue(forKey: child)!
+                let dx = cos(angle[child]!), dy = sin(angle[child]!)
+                var far = ringOf[id]!
+                if items.count > 1 {
+                    var tries = 0
+                    while tries < 200, items.contains(where: { item in
+                        let x = item.at.x + far * dx, y = item.at.y + far * dy
+                        return placedHere.contains { abs($0.at.x - x) < 112 && abs($0.at.y - y) < 80 }
+                    }) {
+                        far += 16
+                        tries += 1
+                    }
+                }
+                placedHere += items.map { ($0.id, Point($0.at.x + far * dx, $0.at.y + far * dy)) }
             }
-            groups.append(group)
+            branch[id] = placedHere
+        }
+        var local: [String: Point] = [:]
+        let groups = roots.map { root -> [String] in
+            let items = branch[root]!
+            for item in items { local[item.id] = item.at }
+            return items.map(\.id)
         }
         return pack(groups, loose: loose, local: local, aspect: aspect)
     }
@@ -221,7 +217,7 @@ public enum GraphOrbit {
             let spot = offsets.first { offset in
                 !points.contains { p in
                     let x = p.x - mx + offset.x, y = p.y - my + offset.y
-                    return taken.contains { abs($0.x - x) < halfItem.x * 2 && abs($0.y - y) < halfItem.y * 2 }
+                    return taken.contains { abs($0.x - x) < 132 && abs($0.y - y) < 100 }
                 }
             }
             // sem vaga na grade (não acontece com poucos itens): logo abaixo de tudo
