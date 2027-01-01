@@ -25,6 +25,11 @@ enum Format {
     private static let long = formatter("EEEE, MMMM")
     private static let dayMonth = formatter("dd/MM")
 
+    private static let fullDay = formatter("EEEE, d 'de' MMMM")
+    static func longDay(_ day: Day) -> String {
+        let text = fullDay.string(from: day.date(minute: 720))
+        return text.prefix(1).uppercased() + text.dropFirst()
+    }
     static func time(_ date: Date) -> String { clock.string(from: date) }
     static func weekday(_ day: Day) -> String { weekdayShort.string(from: day.date(minute: 720)).capitalized }
     static func number(_ day: Day) -> String { String(Int(day.value.suffix(2)) ?? 0) }

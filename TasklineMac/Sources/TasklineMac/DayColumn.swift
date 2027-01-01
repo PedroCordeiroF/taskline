@@ -280,37 +280,50 @@ struct MoreButton: View {
     @EnvironmentObject private var model: AppModel
 
     var body: some View {
-        Button { open = true } label: {
-            Text("+\(group.hiddenCount)")
-                .font(.system(size: 10, weight: .bold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-                .frame(width: max(width - 2, 1), height: 18)
-                .foregroundStyle(TLColor.text)
-                .overlay(Capsule().strokeBorder(TLColor.edge))
-                .contentShape(Capsule())
+        Button { open = true } label: { badge }
+            .buttonStyle(.plain)
+            .popover(isPresented: $open) { hidden }
+    }
+
+    private var badge: some View {
+        let count: String = "+\(group.hiddenCount)"
+        let side: CGFloat = max(width - 2, 1)
+        return Text(count)
+            .font(.system(size: 10, weight: .bold))
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+            .frame(width: side, height: 18)
+            .foregroundStyle(TLColor.text)
+            .overlay(Capsule().strokeBorder(TLColor.edge))
+            .contentShape(Capsule())
+    }
+
+    private var hidden: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(group.items) { item in
+                row(item)
+            }
+        }
+        .padding(14)
+    }
+
+    private func row(_ item: AgendaItem) -> some View {
+        let label: String = Format.time(item.start) + "  " + item.title
+        return Button { pick(item) } label: {
+            Text(label).font(.system(size: 13))
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .popover(isPresented: $open) {
-            VStack(alignment: .leading, spacing: 8) {
-                ForEach(group.items) { item in
-                    Button {
-                        open = false
-                        if item.id.hasPrefix("habit:") {
-                            model.go(.agenda, agenda: .habits)
-                        } else if item.kind == .meeting {
-                            model.openedMeeting = item.id
-                        } else {
-                            model.inspected = UUID(uuidString: String(item.id.dropFirst(5)))
-                        }
-                    } label: {
-                        Text(Format.time(item.start) + "  " + item.title).font(.system(size: 13))
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(14)
+    }
+
+    private func pick(_ item: AgendaItem) {
+        open = false
+        if item.id.hasPrefix("habit:") {
+            model.go(.agenda, agenda: .habits)
+        } else if item.kind == .meeting {
+            model.openedMeeting = item.id
+        } else {
+            model.inspected = UUID(uuidString: String(item.id.dropFirst(5)))
         }
     }
 }
