@@ -1,9 +1,6 @@
 name: Fumaca
 
 on:
-  # TEMPORARIO (Onda 1): remover depois das capturas
-  push:
-    branches: [feat/kuroe-v080-onda1]
   workflow_dispatch:
     inputs:
       only:
@@ -48,7 +45,7 @@ concurrency:
 
 jobs:
   mac:
-    if: github.event_name == 'push' || inputs.platforms == 'all' || inputs.platforms == 'mac'
+    if: inputs.platforms == 'all' || inputs.platforms == 'mac'
     runs-on: ${{ inputs.mac_runner || 'macos-15' }}
     timeout-minutes: 25
     steps:
@@ -151,7 +148,7 @@ jobs:
           echo "::error title=Erros::$(grep -E 'error:' build.log | sed "s|$GITHUB_WORKSPACE/||" | sort -u | head -40 | awk '{printf "%s%%0A", $0}')"
 
   ios:
-    if: github.event_name == 'push' || inputs.platforms == 'all' || inputs.platforms == 'ios'
+    if: inputs.platforms == 'all' || inputs.platforms == 'ios'
     runs-on: ${{ inputs.ios_runner || 'macos-15' }}
     timeout-minutes: 30
     steps:
