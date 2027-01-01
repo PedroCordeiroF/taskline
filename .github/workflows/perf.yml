@@ -6,7 +6,7 @@ permissions:
   contents: read
   actions: read
 jobs:
-  memoria:
+  mac:
     runs-on: macos-15
     timeout-minutes: 60
     steps:
@@ -15,15 +15,36 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          for v in v0.6.0 v0.7.0 v0.7.2; do
-            mkdir -p /tmp/apps/$v
-            gh release download $v -p 'taskline-macos.zip' -D /tmp/apps/$v
-            ditto -x -k /tmp/apps/$v/*.zip /tmp/apps/$v
-          done
-      - name: Medir memoria
-        run: python3 .github/perf/memory.py v0.6.0 v0.7.0 v0.7.2
+          mkdir -p /tmp/apps/v0.7.2 /tmp/apps/correcao /tmp/art
+          gh release download v0.7.2 -p 'taskline-macos.zip' -D /tmp/apps/v0.7.2
+          ditto -x -k /tmp/apps/v0.7.2/*.zip /tmp/apps/v0.7.2
+          run=$(gh run list -w macOS -b fix/kuroe-v073-desempenho -L 1 --json databaseId -q '.[0].databaseId')
+          gh run watch $run --exit-status > /dev/null
+          gh run download $run -n taskline-macos -D /tmp/art
+          ditto -x -k /tmp/art/*.zip /tmp/apps/correcao
+      - name: Medir digitacao
+        run: python3 .github/perf/measure.py v0.7.2 correcao
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Baixar versoes (sem compilar)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p /tmp/apps/v0.7.2 /tmp/apps/correcao /tmp/art /tmp/old
+          run=$(gh run list -w iOS -b fix/kuroe-v073-desempenho -L 1 --json databaseId -q '.[0].databaseId')
+          gh run watch $run --exit-status > /dev/null
+          gh run download $run -n taskline-ios-simulator -D /tmp/art
+          ditto -x -k /tmp/art/*.zip /tmp/apps/correcao
+          old=$(gh run list -w iOS -b main -c 89d4521e6585177f2012542ad54f0b6e26f25c22 -L 1 --json databaseId -q '.[0].databaseId')
+          gh run download $old -n taskline-ios-simulator -D /tmp/old
+          ditto -x -k /tmp/old/*.zip /tmp/apps/v0.7.2
+      - name: Medir iPhone (simulador)
+        run: python3 .github/perf/ios.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: perf-memoria
+          name: perf-ios
           path: /tmp/perf

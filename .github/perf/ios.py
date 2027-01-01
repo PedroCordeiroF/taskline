@@ -87,6 +87,7 @@ def typing(label, pid, target, size0, rounds, sample=None):
     typed = len(max(re.findall(r"a{2,}", saved) or [""], key=len))
     print(f"{label}: gravou {typed}, arquivo {len(saved) - size0:+d}, erro {r.stderr.strip()[:120]}", flush=True)
     rounds.append(used * 5)
+    print(f"RESULTADO {label} memoria: {int(sh(f'ps -o rss= -p {pid}').strip() or 0) / 1024:.0f} MB rss", flush=True)
 
 def pilha(label, path):
     if not os.path.exists(path): return
@@ -108,7 +109,7 @@ for name, n in (("pequena", 2), ("grande", 60)):
     med(f"piso UITextView puro {name} digitar (simulador)", res, "ms/tecla")
 
 apps = {}
-for v in ("v0.7.0", "correcao"):
+for v in ("v0.7.2", "correcao"):
     found = sh(f"find /tmp/apps/{v} -name '*.app' -maxdepth 4").split()
     if found: apps[v] = found[0]
 for v, app in apps.items():
