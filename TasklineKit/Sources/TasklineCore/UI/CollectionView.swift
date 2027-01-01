@@ -4,6 +4,8 @@ import SwiftUI
 /// Visões de uma coleção (pasta ou projeto).
 public enum CollectionLens: String, CaseIterable, Sendable {
     case list = "Lista", board = "Tarefas", table = "Tabela", graph = "Grafo"
+    /// A lente "Grafo" é só do Mac.
+    static var available: [CollectionLens] { allCases.filter { $0 != .graph || StudioModel.hasMap } }
 }
 
 public struct CollectionView<Host: StudioHost>: View {
@@ -70,7 +72,9 @@ public struct CollectionView<Host: StudioHost>: View {
         let saved = studio.prefs(folder)
         prefs = saved
         if let tag = SmokeHarness.string("smokeFilter") { prefs.filters = [.tag: [tag]] }
-        if let lens = saved.view.flatMap(CollectionLens.init(rawValue:)) { studio.collectionLens = lens }
+        if let lens = saved.view.flatMap(CollectionLens.init(rawValue:)) {
+            studio.collectionLens = CollectionLens.available.contains(lens) ? lens : .list
+        }
     }
 
     private var shownDocs: [StudioDoc] { docs.filter { prefs.matches(ItemFacts($0)) } }
@@ -86,7 +90,7 @@ public struct CollectionView<Host: StudioHost>: View {
         #if os(iOS)
         TLChipFlow(spacing: 8) {
             KMenu("Visão") {
-                CollectionLens.allCases.map { lens in
+                CollectionLens.available.map { lens in
                     KItem(lens.rawValue, checked: lens == studio.collectionLens) { studio.collectionLens = lens }
                 } + (studio.collectionLens == .board
                      ? [KItem("Ver como board", id: "board", checked: !asList, separated: true) { asList = false },
@@ -115,7 +119,7 @@ public struct CollectionView<Host: StudioHost>: View {
     }
 
     private var lensPicker: some View {
-        PillSegments("Visão", selection: $studio.collectionLens, options: CollectionLens.allCases) { $0.rawValue }
+        PillSegments("Visão", selection: $studio.collectionLens, options: CollectionLens.available) { $0.rawValue }
     }
 
     @ViewBuilder private var tools: some View {

@@ -44,6 +44,7 @@ public struct ItemFacts: Equatable, Sendable {
     public var custom: [String: [String]] = [:]
 
     public static let customPrefix = "prop:"
+    public static let noProject = "Sem projeto"
     /// O que já tem filtro próprio, é do app ou não é um valor para escolher.
     private static let standardKeys: Set<String> = ["type", "title", "project", "status", "priority", "assignee",
                                                     "tags", "visibility", "favorite", "width", "due", "rev", "created",
@@ -61,7 +62,7 @@ public struct ItemFacts: Equatable, Sendable {
         case "status": return [status ?? "Sem status"]
         case "priority": return [priority ?? "Sem prioridade"]
         case "assignee": return [assignee ?? Assignee.none]
-        case "project": return [project ?? "Sem projeto"]
+        case "project": return [project ?? Self.noProject]
         case "tag": return tags.isEmpty ? ["Sem tag"] : tags
         case "due": return [due ?? "Sem prazo"]
         case "type": return [type]

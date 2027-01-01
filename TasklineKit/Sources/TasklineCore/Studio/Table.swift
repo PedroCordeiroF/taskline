@@ -168,6 +168,101 @@ public struct MarkdownTable: Equatable, Sendable {
         cells = [cells[0]] + body.map(\.element)
     }
 
+    public mutating func duplicateRow(_ index: Int) {
+        guard index >= 0, index < rowCount else { return }
+        cells.insert(cells[index], at: max(index + 1, 1))
+    }
+
+    public mutating func duplicateColumn(_ index: Int) {
+        guard aligns.indices.contains(index) else { return }
+        for row in cells.indices { cells[row].insert(cells[row][index], at: index + 1) }
+        aligns.insert(aligns[index], at: index + 1)
+    }
+
+    public mutating func clearRow(_ index: Int) {
+        guard cells.indices.contains(index) else { return }
+        cells[index] = Array(repeating: "", count: columnCount)
+    }
+
+    /// Limpa o conteúdo; o nome da coluna fica.
+    public mutating func clearColumn(_ index: Int) {
+        guard aligns.indices.contains(index) else { return }
+        for row in cells.indices.dropFirst() { cells[row][index] = "" }
+    }
+
+    /// O cabeçalho não sai do lugar.
+    public mutating func moveRow(_ index: Int, to target: Int) {
+        guard index > 0, index < rowCount, target > 0, target < rowCount, index != target else { return }
+        let row = cells.remove(at: index)
+        cells.insert(row, at: target)
+    }
+
+    public mutating func moveColumn(_ index: Int, to target: Int) {
+        guard aligns.indices.contains(index), aligns.indices.contains(target), index != target else { return }
+        for row in cells.indices {
+            let value = cells[row].remove(at: index)
+            cells[row].insert(value, at: target)
+        }
+        let align = aligns.remove(at: index)
+        aligns.insert(align, at: target)
+    }
+
+    /// Uma mudança de estrutura, aplicada junto nas larguras ajustadas à mão.
+    public enum Edit: Equatable, Sendable {
+        case insertRow(Int), removeRow(Int), duplicateRow(Int), clearRow(Int), moveRow(Int, to: Int)
+        case insertColumn(Int), removeColumn(Int), duplicateColumn(Int), clearColumn(Int), moveColumn(Int, to: Int)
+        case align(Align, column: Int)
+        case sort(column: Int, ascending: Bool)
+    }
+
+    public mutating func apply(_ edit: Edit, widths: inout [Double]) {
+        let before = columnCount
+        var sized = widths
+        if sized.count < before { sized += Array(repeating: 0, count: before - sized.count) }
+        switch edit {
+        case .insertRow(let i): insertRow(at: i)
+        case .removeRow(let i): removeRow(i)
+        case .duplicateRow(let i): duplicateRow(i)
+        case .clearRow(let i): clearRow(i)
+        case .moveRow(let i, let j): moveRow(i, to: j)
+        case .insertColumn(let i):
+            let at = min(max(i, 0), before)
+            insertColumn(at: at)
+            sized.insert(0, at: at)
+        case .removeColumn(let i):
+            removeColumn(i)
+            if columnCount < before { sized.remove(at: i) }
+        case .duplicateColumn(let i):
+            duplicateColumn(i)
+            if columnCount > before { sized.insert(sized[i], at: i + 1) }
+        case .clearColumn(let i): clearColumn(i)
+        case .moveColumn(let i, let j):
+            if aligns.indices.contains(i), aligns.indices.contains(j), i != j {
+                moveColumn(i, to: j)
+                let width = sized.remove(at: i)
+                sized.insert(width, at: j)
+            }
+        case .align(let align, let column): setAlign(align, column: column)
+        case .sort(let column, let ascending): sort(column: column, ascending: ascending)
+        }
+        widths = sized.contains { $0 > 0 } ? sized : []
+    }
+
+    // MARK: copiar
+
+    public var csv: String {
+        func field(_ value: String) -> String {
+            guard value.contains(where: { ",;\"\n".contains($0) }) else { return value }
+            return "\"" + value.replacingOccurrences(of: "\"", with: "\"\"") + "\""
+        }
+        return cells.map { $0.map(field).joined(separator: ",") }.joined(separator: "\n")
+    }
+
+    /// Alinhamentos da linha divisória (`|:---|---:|`).
+    public static func aligns(divider line: String) -> [Align] {
+        split(line).map { align($0) ?? .none }
+    }
+
     // MARK: teclado
 
     /// `Tab`: próxima célula; na última, abre uma linha.
@@ -256,6 +351,30 @@ public struct MarkdownTable: Equatable, Sendable {
     }
 
     // MARK: larguras
+
+    /// "Ajustar à largura da página": as colunas repartem o espaço na proporção que já têm.
+    public static func fitted(_ widths: [Double], to available: Double) -> [Double] {
+        let total = widths.reduce(0, +)
+        guard available > 0, total > 0 else { return widths }
+        var out = widths
+        var free = Array(widths.indices)
+        var room = available
+        // quem ficaria menor que o mínimo para no mínimo; o resto divide o que sobra
+        while !free.isEmpty {
+            let sum = free.reduce(0) { $0 + widths[$1] }
+            let small = free.filter { widths[$0] / sum * room < minimumWidth }
+            if small.isEmpty {
+                for i in free { out[i] = widths[i] / sum * room }
+                break
+            }
+            for i in small {
+                out[i] = minimumWidth
+                room -= minimumWidth
+            }
+            free.removeAll { small.contains($0) }
+        }
+        return out
+    }
 
     public static let minimumWidth = 88.0
     public static let maximumWidth = 360.0

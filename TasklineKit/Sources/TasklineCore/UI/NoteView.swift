@@ -73,7 +73,8 @@ public struct NoteView<Host: StudioHost>: View {
                     imageBanner(doc)
                     writing(doc)
                     #if os(iOS)
-                    if connections { ConnectionsList(studio: studio, host: host, id: doc.id) }
+                    Hairline()
+                    ConnectionsList(studio: studio, host: host, id: doc.id)
                     #endif
                 }
                 .frame(maxWidth: full(doc) ? .infinity : 760, alignment: .leading)
@@ -103,7 +104,7 @@ public struct NoteView<Host: StudioHost>: View {
                     }
                     .padding(12)
                 }
-                    .frame(width: 220)
+                    .frame(width: 260)
                     .glass(0)
             }
             #endif
@@ -245,15 +246,14 @@ public struct NoteView<Host: StudioHost>: View {
                     }
                     .onChange(of: titleFocused) { _, focused in if !focused { commitTitle() } }
                     .accessibilityLabel("Título da nota")
+                // no iPhone as ligações ficam sempre no fim da nota: não precisa de botão
+                #if os(macOS)
                 Button {
-                    #if os(macOS)
                     if wide { rail = !(connections || rail); connections = false } else { connections.toggle() }
-                    #else
-                    connections.toggle()
-                    #endif
                 } label: { Image(systemName: "point.3.connected.trianglepath.dotted") }
                     .buttonStyle(AeliraButtonStyle())
                     .accessibilityLabel("Conexões")
+                #endif
                 KMenu("Mais opções da nota") {
                     var items: [KItem] = [KItem(raw ? "Ver formatado" : "Ver Markdown cru", id: "raw") { raw.toggle() },
                      KItem("Largura total nesta nota", id: "width", checked: full(doc)) {
@@ -329,6 +329,25 @@ public struct NoteView<Host: StudioHost>: View {
     /// Número, no arquivo, da linha que está no editor.
     private func bodyLine(_ line: Int) -> Int { line + prefix.filter { $0 == "\n" }.count }
 
+    /// No iPhone a folga do editor somada ao espaçamento deixava um vão antes de "Ligações".
+    private func lastGap(_ text: String) -> CGFloat {
+        #if os(iOS)
+        // texto que acaba em quebra de linha já mostra uma linha vazia embaixo
+        return text.hasSuffix("\n") ? -52 : -30
+        #else
+        return 0
+        #endif
+    }
+
+    private func editorHeight(_ index: Int, of count: Int) -> CGFloat {
+        #if os(iOS)
+        // no iPhone o editor tem a altura do texto: "Ligações" vem logo depois, sem vão
+        return count == 1 ? (draft.isEmpty ? 120 : 44) : index == count - 1 ? 44 : 24
+        #else
+        return count == 1 ? 320 : index == count - 1 ? 120 : 24
+        #endif
+    }
+
     @ViewBuilder private func writing(_ doc: StudioDoc) -> some View {
         if raw {
             TextEditor(text: $draft)
@@ -350,11 +369,12 @@ public struct NoteView<Host: StudioHost>: View {
                         media(doc, part.text)
                     }
                 } else {
-                    NoteEditor(text: partText(index), minHeight: parts.count == 1 ? 320 : index == parts.count - 1 ? 120 : 24,
+                    NoteEditor(text: partText(index), minHeight: editorHeight(index, of: parts.count),
                                actions: editorActions(line: part.line))
                         // o editor já traz folga; colado numa imagem sobram só 8 pt
                         .padding(.top, index == 0 ? 0 : isImage(parts, index - 1) ? -12 : -8)
-                        .padding(.bottom, index + 1 == parts.count ? 0 : isImage(parts, index + 1) ? -36 : -18)
+                        .padding(.bottom, index + 1 == parts.count ? lastGap(NoteParts.trimmed(parts, index).text)
+                                 : isImage(parts, index + 1) ? -36 : -18)
                 }
             }
             if draft.isEmpty {
@@ -487,7 +507,9 @@ public struct NoteView<Host: StudioHost>: View {
                     .buttonStyle(.plain).font(.caption).foregroundStyle(TLColor.accentText)
             }
         } else {
-            TableEditor(source: partText(index), key: tableKey(doc, part)) { editingTable = part.line }
+            TableEditor(source: partText(index), key: tableKey(doc, part),
+                        editSource: { editingTable = part.line },
+                        delete: { partText(index).wrappedValue = "" })
                 .id(part.line)
         }
     }
@@ -732,7 +754,7 @@ public struct MarkdownBody<Host: StudioHost>: View {
         case .image(let path, let alt):
             NoteImage(studio: studio, note: doc.id, path: path, alt: alt)
         case .table(let rows):
-            NoteTable(rows: rows)
+            NoteTable(rows: rows, aligns: block.aligns)
         case .tasks(let board):
             let linked = StudioCollection.tasks(of: [doc], projects: studio.projects, tasks: host.snapshot.liveTasks)
             if linked.isEmpty {
@@ -799,6 +821,11 @@ public struct MarkdownBody<Host: StudioHost>: View {
                 let encoded = link.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
                 part.link = URL(string: "aelira://" + encoded)
                 part.foregroundColor = TLColor.accentText
+                if Appearance.theme.underlinesLinks { part.underlineStyle = .single }
+            }
+            // links de fora, do próprio Markdown
+            if Appearance.theme.underlinesLinks {
+                for run in part.runs where run.link != nil { part[run.range].underlineStyle = .single }
             }
             out += part
         }
@@ -894,6 +921,16 @@ struct MermaidView: View {
 
 struct NoteTable: View {
     let rows: [[String]]
+    var aligns: [MarkdownTable.Align] = []
+
+    private func side(_ column: Int) -> HorizontalAlignment {
+        guard aligns.indices.contains(column) else { return .leading }
+        switch aligns[column] {
+        case .center: return .center
+        case .right: return .trailing
+        default: return .leading
+        }
+    }
 
     var body: some View {
         ScrollView(.horizontal) {
@@ -902,6 +939,7 @@ struct NoteTable: View {
                     GridRow {
                         ForEach(rows[r].indices, id: \.self) { c in
                             Text(rows[r][c]).font(r == 0 ? .callout.weight(.bold) : .callout)
+                                .gridColumnAlignment(side(c))
                         }
                     }
                 }

@@ -97,6 +97,39 @@ public struct HomeView<Host: StudioHost>: View {
 
     // MARK: iPhone
 
+    /// No iPhone não há mapa: "versão antiga" vira aviso aqui, só quando houver.
+    @ViewBuilder private var staleNotice: some View {
+        let stale = studio.stale
+        if !stale.isEmpty {
+            VStack(spacing: 0) {
+                ForEach(stale.indices.prefix(3), id: \.self) { i in
+                    if i > 0 { Hairline() }
+                    Button { studio.open(stale[i].doc.id) } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "clock.arrow.circlepath").foregroundStyle(TLColor.warn)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(stale[i].doc.title).font(.callout.weight(.semibold)).foregroundStyle(TLColor.text)
+                                Text("Usa versão antiga de \(stale[i].source.title)").font(.caption).foregroundStyle(TLColor.muted)
+                            }
+                            .multilineTextAlignment(.leading)
+                            Spacer(minLength: 0)
+                            Image(systemName: "chevron.right").font(.caption).foregroundStyle(TLColor.faint)
+                        }
+                        .frame(minHeight: 52)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+                if stale.count > 3 {
+                    Text("e mais \(stale.count - 3)").font(.caption).foregroundStyle(TLColor.muted).padding(.vertical, 6)
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 4)
+            .glass()
+        }
+    }
+
     @ViewBuilder private func phoneHome(_ attention: [AttentionItem]) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(longDate).font(.footnote).foregroundStyle(TLColor.muted)
@@ -117,6 +150,7 @@ public struct HomeView<Host: StudioHost>: View {
             .padding(.vertical, 4)
             .glass()
         }
+        staleNotice
         section("Hoje", link: "Diário", action: { studio.daily(host: host) }) {
             let entries = dayEntries
             if entries.isEmpty {
@@ -228,7 +262,11 @@ public struct HomeView<Host: StudioHost>: View {
         } else {
             VStack(spacing: 8) {
                 HStack(spacing: 8) { newNote; newTask }
-                HStack(spacing: 8) { diary; map; search }
+                HStack(spacing: 8) {
+                    diary
+                    if StudioModel.hasMap { map }
+                    search
+                }
             }
         }
         #endif
@@ -237,7 +275,7 @@ public struct HomeView<Host: StudioHost>: View {
     private var oneRow: some View {
         HStack(spacing: 6) {
             search
-            map
+            if StudioModel.hasMap { map }
             diary
             newTask
             newNote
@@ -292,10 +330,7 @@ public struct HomeView<Host: StudioHost>: View {
         return f.string(from: date)
     }
 
-    private func seeHabits() {
-        studio.section = .agenda
-        studio.agendaTab = .habits
-    }
+    private func seeHabits() { studio.showHabits() }
 
     // MARK: hoje
 
@@ -745,16 +780,103 @@ private struct AttentionRow: View {
     }
 }
 
-/// Lista de tarefas com filtros; arquivo incluso.
+/// Onde os filtros da lista ficam guardados: a mesma escolha vale na lista e na coluna do Mac.
+public enum TaskListPrefs {
+    public static let filterKey = "taskline.filter.tasks"
+    public static let hideAgentsKey = "taskline.filter.tasks.hideAgents"
+
+    @MainActor static func facts<Host: StudioHost>(_ task: TaskItem, _ host: Host) -> ItemFacts {
+        ItemFacts(task, project: host.snapshot.project(task.projectID)?.name, today: host.today)
+    }
+
+    /// As tarefas abertas sem hora, já com o filtro escolhido.
+    @MainActor public static func unscheduled<Host: StudioHost>(_ host: Host) -> [TaskItem] {
+        let data = UserDefaults.standard.data(forKey: filterKey) ?? Data()
+        let chosen = (try? JSONDecoder().decode(PropertyFilter.self, from: data)) ?? PropertyFilter()
+        let hide = UserDefaults.standard.bool(forKey: hideAgentsKey)
+        return TaskList.sorted(host.snapshot.liveTasks.filter { task in
+            task.isOpen && task.scheduledAt == nil && chosen.matches(facts(task, host)) && (!hide || task.holder == nil)
+        })
+    }
+}
+
+private struct ListHeading: View {
+    let text: String
+    let count: Int
+
+    var body: some View {
+        Text("\(text) · \(count)")
+            .font(.subheadline.weight(.bold))
+            .foregroundStyle(TLColor.muted)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// Coluna "Sem hora" da Agenda no Mac: arraste para um horário; solte de volta para tirar a hora.
+public struct TaskColumn<Host: StudioHost, Card: View>: View {
+    @ObservedObject private var host: Host
+    private let trailing: CGFloat
+    private let unschedule: ([String]) -> Bool
+    private let card: (TaskItem) -> Card
+    @AppStorage(TaskListPrefs.filterKey) private var savedFilter = Data()
+    @AppStorage(TaskListPrefs.hideAgentsKey) private var hideAgents = false
+
+    public init(host: Host, trailing: CGFloat = 0, unschedule: @escaping ([String]) -> Bool,
+                @ViewBuilder card: @escaping (TaskItem) -> Card) {
+        self.host = host
+        self.trailing = trailing
+        self.unschedule = unschedule
+        self.card = card
+    }
+
+    private var criteria: Binding<PropertyFilter> {
+        Binding(get: { (try? JSONDecoder().decode(PropertyFilter.self, from: savedFilter)) ?? PropertyFilter() },
+                set: { savedFilter = (try? JSONEncoder().encode($0)) ?? Data() })
+    }
+
+    private var all: [TaskItem] { host.snapshot.liveTasks.filter { $0.isOpen && $0.scheduledAt == nil } }
+
+    public var body: some View {
+        let shown = TaskListPrefs.unscheduled(host)
+        let setup = FilterSetup(filter: criteria, facts: all.map { TaskListPrefs.facts($0, host) },
+                                hideAgents: $hideAgents, shown: shown.count)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                ListHeading(text: "Sem hora", count: shown.count).fixedSize()
+                Spacer(minLength: 0)
+                FilterButton(setup: setup)
+            }
+            FilterChips(setup: setup)
+            ScrollView {
+                LazyVStack(spacing: 8) {
+                    if shown.isEmpty {
+                        if setup.isOn, !all.isEmpty {
+                            FilterEmpty { setup.clear() }
+                        } else {
+                            Text("Inbox zerada.").font(.footnote).foregroundStyle(TLColor.muted).padding(.vertical, 12)
+                        }
+                    }
+                    ForEach(shown) { card($0) }
+                }
+                .padding(.trailing, trailing)
+            }
+        }
+        .frame(maxHeight: .infinity, alignment: .top)
+        .contentShape(Rectangle())
+        .dropDestination(for: String.self) { items, _ in unschedule(items) }
+    }
+}
+
+/// Lista de tarefas por quando vencem, com filtros; arquivo incluso. Fica dentro da Agenda.
 public struct TasksView<Host: StudioHost>: View {
-    enum Filter: String, CaseIterable { case open = "Abertas", blocked = "Bloqueadas", agent = "Com agente", archive = "Arquivo" }
+    typealias Filter = TaskList.Mode
 
     @ObservedObject private var host: Host
     private let trailing: CGFloat
     @State private var filter = Filter.open
     @AppStorage("taskline.assignee.tasks") private var oldAssignee = ""
-    @AppStorage("taskline.filter.tasks") private var savedFilter = Data()
-    @AppStorage("taskline.filter.tasks.hideAgents") private var hideAgents = false
+    @AppStorage(TaskListPrefs.filterKey) private var savedFilter = Data()
+    @AppStorage(TaskListPrefs.hideAgentsKey) private var hideAgents = false
 
     public init(host: Host, trailing: CGFloat = 0) {
         self.host = host
@@ -768,19 +890,10 @@ public struct TasksView<Host: StudioHost>: View {
 
     /// O que a aba mostra, antes dos filtros.
     private var inTab: [TaskItem] {
-        host.snapshot.liveTasks.filter { task in
-            switch filter {
-            case .open: return task.isOpen
-            case .blocked: return task.isOpen && task.blocker != nil
-            case .agent: return task.isOpen && task.holder != nil
-            case .archive: return !task.isOpen
-            }
-        }
+        host.snapshot.liveTasks.filter { TaskList.includes($0, filter) }
     }
 
-    private func facts(_ task: TaskItem) -> ItemFacts {
-        ItemFacts(task, project: host.snapshot.project(task.projectID)?.name, today: Day(date: Date()))
-    }
+    private func facts(_ task: TaskItem) -> ItemFacts { TaskListPrefs.facts(task, host) }
 
     /// Em "Com agente", ocultar as de agentes deixaria a lista sempre vazia.
     private var hidingAgents: Bool { hideAgents && filter != .agent }
@@ -791,8 +904,7 @@ public struct TasksView<Host: StudioHost>: View {
     }
 
     private var tasks: [TaskItem] {
-        matching.filter { !hidingAgents || $0.holder == nil }
-            .sorted { ($0.dueDate?.value ?? "9999", $0.title) < ($1.dueDate?.value ?? "9999", $1.title) }
+        TaskList.sorted(matching.filter { !hidingAgents || $0.holder == nil })
     }
 
     private var setup: FilterSetup {
@@ -815,51 +927,116 @@ public struct TasksView<Host: StudioHost>: View {
     }
 
     public var body: some View {
-        ScrollView {
+        let shown = tasks
+        return ScrollView {
             VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Text("Tarefas").screenTitle().foregroundStyle(TLColor.text)
-                    Spacer()
-                    // no iPhone o + da barra já cria
-                    #if os(macOS)
-                    Button("Nova tarefa") { host.startNewTask() }.buttonStyle(AeliraButtonStyle(filled: true))
-                    #endif
-                }
-                PillSegments("Filtro", selection: $filter, options: Filter.allCases, expands: true) { $0.rawValue }
-                TLChipFlow(spacing: 8) { FilterButton(setup: setup) }
+                controls
                 FilterChips(setup: setup)
-                let hidden = matching.count - tasks.count
+                let hidden = matching.count - shown.count
                 if hidden > 0 {
                     Text(hidden == 1 ? "1 tarefa de agente oculta" : "\(hidden) tarefas de agentes ocultas")
                         .font(.footnote).foregroundStyle(TLColor.muted)
                 }
-                if tasks.isEmpty {
+                if shown.isEmpty {
                     if setup.isOn, !inTab.isEmpty {
                         FilterEmpty { setup.clear() }
                     } else {
                         Text("Nenhuma tarefa aqui.").foregroundStyle(TLColor.muted).padding(.vertical, 20)
                     }
-                }
-                if !tasks.isEmpty {
-                    LazyVStack(spacing: 0) {
-                        ForEach(Array(tasks.enumerated()), id: \.element.id) { index, task in
-                            if index > 0 { Hairline() }
-                            row(task)
-                        }
+                } else if filter == .archive {
+                    card(shown)
+                } else {
+                    ForEach(TaskList.groups(shown, today: host.today)) { group in
+                        ListHeading(text: group.bucket.rawValue, count: group.tasks.count)
+                            .padding(.top, 4)
+                        card(group.tasks)
                     }
-                    .glass()
                 }
             }
             .frame(maxWidth: 860)
-            .padding(20)
+            .padding(.horizontal, 20)
+            .padding(.top, 10)
+            .padding(.bottom, 20)
             .padding(.trailing, trailing)
             .frame(maxWidth: .infinity)
         }
         .onAppear { migrateAssignee() }
     }
 
+    @ViewBuilder private var controls: some View {
+        #if os(iOS)
+        HStack(spacing: 6) {
+            ForEach([Filter.open, .blocked, .agent]) { mode in modeChip(mode) }
+            if filter == .archive { modeChip(.archive) }
+            Spacer(minLength: 0)
+            FilterButton(setup: setup, compact: true)
+            KMenu("Mais opções") {
+                [KItem("Arquivo", symbol: "archivebox", checked: filter == .archive) {
+                    filter = filter == .archive ? .open : .archive
+                }]
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.callout.weight(.bold))
+                    .foregroundStyle(TLColor.text)
+                    .frame(width: 40, height: 36)
+                    .background(TLColor.card2, in: Capsule())
+                    .overlay(Capsule().strokeBorder(TLColor.line))
+            }
+        }
+        #else
+        HStack(spacing: 8) {
+            PillSegments("Filtro", selection: $filter, options: Filter.allCases, expands: false) { $0.rawValue }
+            Spacer(minLength: 0)
+            FilterButton(setup: setup)
+        }
+        #endif
+    }
+
+    private func modeChip(_ mode: Filter) -> some View {
+        let selected = filter == mode
+        return Button { filter = mode } label: {
+            Text(mode.rawValue)
+                .font(.footnote.weight(.semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .foregroundStyle(TLColor.text)
+                .padding(.horizontal, 10)
+                .frame(height: 36)
+                .background(selected ? TLColor.accentSoft : TLColor.card2, in: Capsule())
+                .overlay(Capsule().strokeBorder(selected ? TLColor.edge : TLColor.line))
+                .contentShape(Rectangle().inset(by: -4))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private func card(_ list: [TaskItem]) -> some View {
+        LazyVStack(spacing: 0) {
+            ForEach(Array(list.enumerated()), id: \.element.id) { index, task in
+                if index > 0 { Hairline() }
+                row(task)
+            }
+        }
+        // a cor da tarefa não pode vazar dos cantos do cartão
+        .clipShape(RoundedRectangle(cornerRadius: TLShape.card, style: .continuous))
+        .glass()
+    }
+
+    /// "10:15" quando é hoje; senão o prazo, ou o dia marcado.
+    private func when(_ task: TaskItem) -> String? {
+        let scheduled = task.scheduledAt.map { Day(date: $0) }
+        if let start = task.scheduledAt, scheduled == host.today { return MonthText.time(start) }
+        if let due = task.dueDate { return "prazo " + Self.dayMonth(due) }
+        return scheduled.map { "marcada " + Self.dayMonth($0) }
+    }
+
+    private static func dayMonth(_ day: Day) -> String {
+        day.value.suffix(5).split(separator: "-").reversed().joined(separator: "/")
+    }
+
     private func row(_ task: TaskItem) -> some View {
         let owner = host.snapshot.project(task.projectID)
+        let time = when(task)
         return HStack(spacing: 10) {
             Button { host.toggleDone(task) } label: {
                 Image(systemName: task.status == .done ? "checkmark.circle.fill" : "circle")
@@ -873,12 +1050,13 @@ public struct TasksView<Host: StudioHost>: View {
                 HStack(spacing: 8) {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(task.title).font(.callout.weight(.semibold)).strikethrough(task.status == .done)
+                            .multilineTextAlignment(.leading)
                         HStack(spacing: 6) {
                             if let owner {
                                 Circle().fill(TLColor.project(owner.color)).frame(width: 8, height: 8)
                                 Text(owner.name)
                             }
-                            if let due = task.dueDate { Text("prazo " + String(due.value.suffix(5).split(separator: "-").reversed().joined(separator: "/"))) }
+                            if let time { Text(owner == nil ? time : "· " + time) }
                         }
                         .font(.caption)
                         .foregroundStyle(TLColor.muted)

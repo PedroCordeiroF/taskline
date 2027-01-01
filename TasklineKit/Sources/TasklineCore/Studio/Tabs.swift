@@ -46,7 +46,55 @@ public struct NoteTabs: Codable, Equatable, Sendable {
     /// Aba → grupo. Abas do mesmo grupo ficam sempre vizinhas.
     public private(set) var membership: [String: String] = [:]
 
+    /// O que cada aba mostrou antes, para o "voltar". Só em memória.
+    private var past: [String: [String]] = [:]
+
+    enum CodingKeys: String, CodingKey { case ids, groups, membership }
+
     public init(_ ids: [String] = []) { self.ids = ids }
+
+    /// Clique simples (TL-49): troca o que a aba atual mostra, sem criar outra.
+    /// Se o destino já está aberto, só vai até ele.
+    public mutating func navigate(to id: String, from current: String?) {
+        guard !ids.contains(id), let current, let i = ids.firstIndex(of: current) else {
+            open(id, after: current)
+            return
+        }
+        var trail = past.removeValue(forKey: current) ?? []
+        trail.append(current)
+        past[id] = Array(trail.suffix(30))
+        swap(at: i, to: id)
+    }
+
+    /// Volta a aba para o que ela mostrava antes; `nil` se não há para onde voltar.
+    public mutating func back(from id: String, exists: (String) -> Bool = { _ in true }) -> String? {
+        guard let i = ids.firstIndex(of: id), var trail = past[id] else { return nil }
+        while let target = trail.popLast() {
+            guard exists(target) else { continue }
+            past[id] = nil
+            past[target] = trail
+            // já está aberta em outra aba: só vai até ela, sem duplicar
+            if ids.contains(target) {
+                ids.remove(at: i)
+                membership[id] = nil
+                tidy()
+                return target
+            }
+            swap(at: i, to: target)
+            return target
+        }
+        past[id] = nil
+        return nil
+    }
+
+    private mutating func swap(at i: Int, to id: String) {
+        let old = ids[i]
+        ids[i] = id
+        if let key = membership.removeValue(forKey: old) {
+            membership[id] = key
+            update(key) { $0.collapsed = false }
+        }
+    }
 
     /// Um pedaço da faixa: uma aba solta ou um grupo com as suas.
     public struct Segment: Equatable, Identifiable, Sendable {
@@ -116,6 +164,8 @@ public struct NoteTabs: Codable, Equatable, Sendable {
 
     public mutating func rename(_ old: String, _ new: String) {
         ids = ids.map { $0 == old ? new : $0 }
+        past = past.mapValues { $0.map { $0 == old ? new : $0 } }
+        if let trail = past.removeValue(forKey: old) { past[new] = trail }
         if let key = membership.removeValue(forKey: old) { membership[new] = key }
     }
 
@@ -172,6 +222,56 @@ public struct NoteTabs: Codable, Equatable, Sendable {
         var moved = self
         moved.shift(id, by: step)
         return moved != self
+    }
+
+    /// Arrastar o grupo inteiro: as abas dele vão juntas para antes ou depois de `target`.
+    /// Um grupo nunca entra em outro: soltar sobre uma aba agrupada encosta no grupo inteiro.
+    public mutating func moveGroup(_ key: String, next target: String, after: Bool) {
+        let block = ids.filter { membership[$0] == key }
+        guard !block.isEmpty, ids.contains(target), membership[target] != key else { return }
+        var rest = ids.filter { membership[$0] != key }
+        var anchor = target
+        if let other = membership[target] {
+            let neighbors = rest.filter { membership[$0] == other }
+            anchor = (after ? neighbors.last : neighbors.first) ?? target
+        }
+        guard let i = rest.firstIndex(of: anchor) else { return }
+        rest.insert(contentsOf: block, at: after ? i + 1 : i)
+        ids = rest
+    }
+
+    /// Menu: o grupo pula a aba solta ou o grupo vizinho.
+    public mutating func shiftGroup(_ key: String, by step: Int) {
+        let parts = segments
+        guard step != 0, let i = parts.firstIndex(where: { $0.group?.id == key }) else { return }
+        let j = i + (step < 0 ? -1 : 1)
+        guard parts.indices.contains(j), let target = parts[j].ids.first else { return }
+        moveGroup(key, next: target, after: step > 0)
+    }
+
+    public func canShiftGroup(_ key: String, by step: Int) -> Bool {
+        var moved = self
+        moved.shiftGroup(key, by: step)
+        return moved != self
+    }
+
+    /// O que viaja no arraste quando se puxa o nome do grupo (uma aba viaja só com o id dela).
+    public static func dragPayload(group key: String) -> String { "grupo:" + key }
+
+    public static func draggedGroup(_ payload: String) -> String? {
+        payload.hasPrefix("grupo:") ? String(payload.dropFirst(6)) : nil
+    }
+
+    /// Grupo solto sobre uma aba. Sobre outro grupo, vai para o lado de onde vinha;
+    /// sobre uma aba solta, vale a metade em que foi solto.
+    public mutating func drop(group key: String, on target: String, rightHalf: Bool) {
+        var after = rightHalf
+        if membership[target] != nil,
+           let from = ids.firstIndex(where: { membership[$0] == key }),
+           let to = ids.firstIndex(of: target) {
+            after = from < to
+        }
+        moveGroup(key, next: target, after: after)
     }
 
     /// Soltar uma aba em cima de outra: entra no grupo dela, ou cria um com as duas.
@@ -245,6 +345,7 @@ public struct NoteTabs: Codable, Equatable, Sendable {
     /// Some com grupos vazios e referências a abas fechadas.
     private mutating func tidy() {
         let open = Set(ids)
+        past = past.filter { open.contains($0.key) }
         membership = membership.filter { open.contains($0.key) }
         let used = Set(membership.values)
         groups.removeAll { !used.contains($0.id) }

@@ -38,7 +38,6 @@ final class AppModel: ObservableObject, StudioHost {
     }
     private var checklists: [UUID: [ChecklistItem]]?
     /// Tela Hábitos, aberta por "Ver todos".
-    @Published var showHabits = false
     @Published var inspected: UUID?
     /// Evento do Calendário com a ficha aberta (`event:<chave>`).
     @Published var openedMeeting: String?

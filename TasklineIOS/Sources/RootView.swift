@@ -44,17 +44,20 @@ struct RootView: View {
                         if !typing { FloatingBar(studio: studio) }
                     }
             }
-            if studio.paletteOpen {
-                PaletteView(studio: studio, host: model)
-                    .background(TLColor.bg.ignoresSafeArea())
-                    .transition(.opacity)
-            }
             ToastView()
             CaptureLayer()
         }
         .background { hardwareKeys }
         // redesenha quando o tema ou o vidro mudam
         .id(studio.stamp)
+        // a busca fica fora do redesenho: a prévia de tema não pode apagar o que foi digitado
+        .overlay {
+            if studio.paletteOpen {
+                PaletteView(studio: studio, host: model)
+                    .background(TLColor.bg.ignoresSafeArea())
+                    .transition(.opacity)
+            }
+        }
         .kExternalEntry(studio, host: model)
         .background(TLColor.bg.ignoresSafeArea().id(studio.stamp))
         .background {
@@ -95,9 +98,6 @@ struct RootView: View {
         .sensoryFeedback(.success, trigger: model.createdCount)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in typing = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in typing = false }
-        .onChange(of: model.inspected) { _, id in
-            if let id { studio.openTab(task: id) }
-        }
         .onChange(of: studio.message) { _, text in
             if !text.isEmpty {
                 model.toast = Toast(text: text)
@@ -133,7 +133,8 @@ struct RootView: View {
         case .home: model.go(.home)
         case .agenda: model.go(.agenda)
         case .tasks: model.go(.tasks)
-        case .map, .graph: model.go(.map)
+        // sem mapa no iPhone: as teclas antigas caem no Estúdio
+        case .map, .graph: model.go(StudioModel.hasMap ? .map : .studio)
         case .changes: model.go(.changes)
         case .daily: studio.daily(host: model)
         case .properties: studio.showProperties.toggle()
@@ -198,31 +199,63 @@ struct RootView: View {
     @ViewBuilder private var content: some View {
         switch studio.section {
         case .home: HomeView(studio: studio, host: model)
-        case .agenda: agenda
+        // "Tarefas" vira Agenda › Tarefas assim que é escolhido
+        case .agenda, .tasks: agenda
         case .studio: StudioScreen(studio: studio, github: model.github)
         case .changes:
             ChangesView(studio: studio, sync: model.github, isDemo: model.isDemo) {
                 studio.settingsTab = "sync"
                 studio.settingsOpen = true
             }
-        case .tasks: TasksView(host: model)
-        case .map: MapView(studio: studio, host: model)
+        case .map:
+            if StudioModel.hasMap {
+                MapView(studio: studio, host: model)
+            } else {
+                StudioScreen(studio: studio, github: model.github)
+            }
         }
     }
 
+    /// Hoje · Calendário · Tarefas (TL-43).
+    private enum AgendaPart: String, CaseIterable {
+        case today = "Hoje", calendar = "Calendário", tasks = "Tarefas"
+    }
+
+    private var part: Binding<AgendaPart> {
+        Binding(get: {
+            switch studio.agendaTab {
+            case .today: return .today
+            case .week, .month: return .calendar
+            case .list: return .tasks
+            }
+        }, set: { value in
+            switch value {
+            case .today: studio.agendaTab = .today
+            case .calendar: studio.agendaTab = .week
+            case .tasks: studio.agendaTab = .list
+            }
+        })
+    }
+
     private var agenda: some View {
-        VStack(spacing: 0) {
-            PillSegments("Agenda", selection: $studio.agendaTab, options: AgendaTab.allCases, expands: true) { $0.rawValue }
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Agenda").screenTitle().foregroundStyle(TLColor.text)
                 .padding(.horizontal, 16)
-                .padding(.top, 4)
+            PillSegments("Agenda", selection: part, options: AgendaPart.allCases, expands: true) { $0.rawValue }
+                .padding(.horizontal, 16)
             switch studio.agendaTab {
             case .today: TodayView()
-            case .week: WeekView(showsMonth: false)
-            case .month: WeekView(showsMonth: true)
-            case .habits:
-                ScrollView { HabitsBoard(host: model).padding(16) }
+            case .week, .month:
+                HStack {
+                    Spacer()
+                    PillSegments("Calendário", selection: $studio.agendaTab, options: [AgendaTab.week, .month]) { $0.title }
+                }
+                .padding(.horizontal, 16)
+                WeekView(showsMonth: studio.agendaTab == .month)
+            case .list: TasksView(host: model)
             }
         }
+        .sheet(isPresented: $studio.habitsOpen) { HabitsSheet() }
     }
 }
 
@@ -255,18 +288,6 @@ private struct StudioScreen: View {
                             .frame(maxWidth: .infinity, minHeight: TLShape.row, alignment: .leading)
                             .padding(.horizontal, 12)
                             .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .glass()
-                    Button { model.go(.tasks) } label: {
-                        HStack {
-                            Label("Todas as tarefas", systemImage: "checklist")
-                            Spacer()
-                            Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(TLColor.faint)
-                        }
-                        .frame(minHeight: TLShape.row)
-                        .padding(.horizontal, 12)
-                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .glass()
@@ -372,7 +393,7 @@ private struct FloatingBar: View {
                 item(.home, "Início", "house", badge: badge)
                 item(.agenda, "Agenda", "calendar")
                 item(.studio, "Estúdio", "folder")
-                item(.map, "Grafo", "point.3.connected.trianglepath.dotted")
+                if StudioModel.hasMap { item(.map, "Grafo", "point.3.connected.trianglepath.dotted") }
             }
             .padding(6)
             .glass(30, floating: true)

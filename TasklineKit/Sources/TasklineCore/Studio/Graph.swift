@@ -26,6 +26,10 @@ public struct GraphNode: Identifiable, Equatable, Sendable {
     public var kind: Kind
     public var project: String?
     public var isPrivate: Bool = false
+    /// Quantos itens este disco "+N" guarda (`nil` num item comum).
+    public var more: Int? = nil
+    /// Projeto de um item de fora, no mapa filtrado em outro projeto.
+    public var outside: String? = nil
 }
 
 public struct GraphEdge: Hashable, Sendable {
@@ -112,6 +116,41 @@ public struct StudioGraph: Sendable {
 
     public func neighbors(_ id: String) -> Set<String> {
         Set(edges.compactMap { $0.from == id ? $0.to : $0.to == id ? $0.from : nil })
+    }
+
+    /// O recorte que a tela mostra: uma lista fechada de itens, a vizinhança de um item,
+    /// ou um projeto (com o que se liga a ele), sem os tipos escondidos.
+    public func filtered(only: Set<String>? = nil, focus: String? = nil, project: String? = nil,
+                         hidden: Set<GraphNode.Kind> = []) -> StudioGraph {
+        var keep: Set<String>
+        if let only {
+            keep = only
+        } else if let focus {
+            keep = neighbors(focus).union([focus])
+        } else {
+            keep = Set(nodes.map(\.id))
+            if let project {
+                let wanted = StudioDoc.slug(project)
+                let own = Set(nodes.filter { $0.project.map(StudioDoc.slug) == wanted }.map(\.id))
+                keep = own
+                for edge in edges {
+                    if own.contains(edge.from) { keep.insert(edge.to) }
+                    if own.contains(edge.to) { keep.insert(edge.from) }
+                }
+            }
+            if !hidden.isEmpty { keep = Set(nodes.filter { keep.contains($0.id) && !hidden.contains($0.kind) }.map(\.id)) }
+        }
+        var out = self
+        out.nodes.removeAll { !keep.contains($0.id) }
+        out.edges.removeAll { !keep.contains($0.from) || !keep.contains($0.to) }
+        return out
+    }
+
+    /// O que o item cita e quem cita o item (a pasta do projeto não conta).
+    public func connections(of id: String) -> (cites: [GraphNode], citedBy: [GraphNode]) {
+        let cites = Set(edges.filter { $0.from == id && $0.kind != .belongs }.map(\.to))
+        let citedBy = Set(edges.filter { $0.to == id && $0.kind != .belongs }.map(\.from))
+        return (nodes.filter { cites.contains($0.id) }, nodes.filter { citedBy.contains($0.id) })
     }
 
     /// Quem depende deste, direta e indiretamente (distância 1, 2...).
@@ -221,138 +260,27 @@ public struct ContextPack: Equatable, Sendable {
     }
 }
 
-/// Molas: empurra todos, puxa os ligados e traz para o centro. Nós fixados não se mexem.
+/// Pontos do mapa e o modo em andares ("Camadas").
 public enum GraphLayout {
     public struct Point: Equatable, Sendable {
         public var x, y: Double
         public init(_ x: Double, _ y: Double) { self.x = x; self.y = y }
     }
 
-    /// Posição inicial em espiral, sempre igual para os mesmos nós.
-    public static func seed(_ ids: [String], spacing: Double = 46) -> [String: Point] {
+    /// Andares: projetos, conhecimento e skills, notas, tarefas.
+    public static func layers(_ nodes: [GraphNode]) -> [String: Point] {
+        let order: [[GraphNode.Kind]] = [[.project], [.knowledge, .skill], [.doc], [.task]]
         var out: [String: Point] = [:]
-        for (i, id) in ids.enumerated() {
-            let angle = Double(i) * 2.399963, radius = spacing * (Double(i) + 0.6).squareRoot()
-            out[id] = Point(radius * cos(angle), radius * sin(angle))
-        }
-        return out
-    }
-
-    /// Centraliza e estica para ocupar a área (meia largura e meia altura), sem deformar demais.
-    public static func fit(_ positions: [String: Point], half: Point) -> [String: Point] {
-        let xs = positions.values.map(\.x), ys = positions.values.map(\.y)
-        guard let minX = xs.min(), let maxX = xs.max(), let minY = ys.min(), let maxY = ys.max() else { return positions }
-        let cx = (minX + maxX) / 2, cy = (minY + maxY) / 2
-        var sx = half.x / max((maxX - minX) / 2, 1), sy = half.y / max((maxY - minY) / 2, 1)
-        let base = min(sx, sy, 2)
-        sx = min(sx, base * 1.8)
-        sy = min(sy, base * 1.8)
-        return positions.mapValues { Point(($0.x - cx) * sx, ($0.y - cy) * sy) }
-    }
-
-    /// Afasta aos pares o que está um em cima do outro, sem sair da área.
-    public static func separate(_ positions: [String: Point], cell: Point, half: Point) -> [String: Point] {
-        var out = positions
-        let ids = positions.keys.sorted()
-        for _ in 0..<80 {
-            var moved = false
-            for (i, a) in ids.enumerated() {
-                for b in ids.dropFirst(i + 1) {
-                    var p = out[a]!, q = out[b]!
-                    let ox = cell.x - abs(p.x - q.x), oy = cell.y - abs(p.y - q.y)
-                    guard ox > 0.5, oy > 0.5 else { continue }
-                    moved = true
-                    // empurra pelo eixo em que falta menos
-                    if ox / cell.x < oy / cell.y {
-                        let push = (p.x < q.x ? -ox : ox) / 2
-                        p.x += push; q.x -= push
-                    } else {
-                        let push = (p.y < q.y ? -oy : oy) / 2
-                        p.y += push; q.y -= push
-                    }
-                    p.x = min(max(p.x, -half.x), half.x); p.y = min(max(p.y, -half.y), half.y)
-                    q.x = min(max(q.x, -half.x), half.x); q.y = min(max(q.y, -half.y), half.y)
-                    out[a] = p; out[b] = q
-                }
+        var y = 0.0
+        for kinds in order {
+            let row = nodes.filter { kinds.contains($0.kind) }
+            let columns = min(max(Int(Double(row.count).squareRoot() * 2), 3), 8)
+            for (i, node) in row.enumerated() {
+                out[node.id] = Point((Double(i % columns) - Double(min(row.count, columns) - 1) / 2) * 140, y + Double(i / columns) * 84)
             }
-            if !moved { break }
+            if !row.isEmpty { y += Double((row.count + columns - 1) / columns) * 84 + 40 }
         }
-        return out
-    }
-
-    /// Espaço de cada item: ícone mais rótulo.
-    public static let cell = Point(120, 56)
-
-    /// Arruma o resultado das molas sem um item cobrir outro: cada um vai para a vaga livre mais próxima.
-    /// `half` é meia largura e meia altura da área; se não couber, cresce para baixo.
-    public static func declutter(_ positions: [String: Point], pinned: Set<String>, half: Point) -> [String: Point] {
-        let columns = max(2, Int(half.x * 2 / cell.x))
-        var rows = max(1, Int(half.y * 2 / cell.y))
-        // metade a mais de vagas, para o desenho respirar
-        while columns * rows < positions.count * 3 / 2 { rows += 1 }
-        var free: [Point] = []
-        for row in 0..<rows {
-            // linhas alternadas deslocadas, para não parecer uma planilha
-            let shift = row % 2 == 0 ? -0.2 : 0.2
-            for column in 0..<columns {
-                free.append(Point((Double(column) - Double(columns - 1) / 2 + shift) * cell.x,
-                                  (Double(row) - Double(rows - 1) / 2) * cell.y))
-            }
-        }
-        var out = positions.filter { pinned.contains($0.key) }
-        for p in out.values { free.removeAll { abs($0.x - p.x) < cell.x && abs($0.y - p.y) < cell.y } }
-        func distance(_ a: Point, _ b: Point) -> Double { (a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y) }
-        let loose = positions.keys.filter { !pinned.contains($0) }.sorted {
-            let a = distance(positions[$0]!, Point(0, 0)), b = distance(positions[$1]!, Point(0, 0))
-            return a == b ? $0 < $1 : a < b
-        }
-        for id in loose {
-            let target = positions[id]!
-            guard let best = free.indices.min(by: { distance(free[$0], target) < distance(free[$1], target) }) else {
-                out[id] = target
-                continue
-            }
-            out[id] = free.remove(at: best)
-        }
-        return out
-    }
-
-    /// Um passo. Devolve o maior deslocamento (perto de zero = parou).
-    @discardableResult
-    public static func step(_ positions: inout [String: Point], edges: [GraphEdge], pinned: Set<String>, heat: Double = 1) -> Double {
-        let ids = positions.keys.sorted()
-        var force = Dictionary(uniqueKeysWithValues: ids.map { ($0, Point(0, 0)) })
-        for (i, a) in ids.enumerated() {
-            for b in ids[(i + 1)...] {
-                let p = positions[a]!, q = positions[b]!
-                var dx = p.x - q.x, dy = p.y - q.y
-                if dx == 0, dy == 0 { dx = 1; dy = 1 }
-                let d2 = max(dx * dx + dy * dy, 100), push = 5200 / d2
-                let d = d2.squareRoot()
-                force[a]!.x += dx / d * push; force[a]!.y += dy / d * push
-                force[b]!.x -= dx / d * push; force[b]!.y -= dy / d * push
-            }
-        }
-        for edge in edges {
-            guard let p = positions[edge.from], let q = positions[edge.to] else { continue }
-            let dx = q.x - p.x, dy = q.y - p.y
-            let d = max((dx * dx + dy * dy).squareRoot(), 1), pull = (d - 90) * 0.02
-            force[edge.from]!.x += dx / d * pull; force[edge.from]!.y += dy / d * pull
-            force[edge.to]!.x -= dx / d * pull; force[edge.to]!.y -= dy / d * pull
-        }
-        var moved = 0.0
-        for id in ids where !pinned.contains(id) {
-            var p = positions[id]!, f = force[id]!
-            f.x -= p.x * 0.006; f.y -= p.y * 0.006
-            let length = (f.x * f.x + f.y * f.y).squareRoot()
-            let limit = min(length, 9 * heat)
-            if length > 0.0001 {
-                p.x += f.x / length * limit
-                p.y += f.y / length * limit
-                moved = max(moved, limit)
-            }
-            positions[id] = p
-        }
-        return moved
+        let middle = ((out.values.map(\.y).max() ?? 0) + (out.values.map(\.y).min() ?? 0)) / 2
+        return out.mapValues { Point($0.x, $0.y - middle) }
     }
 }

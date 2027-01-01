@@ -5,6 +5,8 @@ import TasklineCore
 struct DetailView: View {
     @EnvironmentObject private var model: AppModel
     let taskID: UUID
+    /// Meia altura é o "pop-up"; inteira é a página da tarefa (TL-50).
+    @State private var detent: PresentationDetent = .medium
 
     var body: some View {
         TaskDetailView(stored: model.snapshot.task(taskID),
@@ -14,14 +16,29 @@ struct DetailView: View {
                        today: model.today,
                        notes: notes,
                        people: model.snapshot.liveTasks.compactMap(\.holder),
-                       actions: actions) {
+                       actions: actions,
+                       back: detent == .large ? backTitle : nil,
+                       expand: detent == .large ? nil : { detent = .large }) {
             EmptyView()
+        }
+        .presentationDetents([.medium, .large], selection: $detent)
+        .presentationDragIndicator(.visible)
+        .onAppear { if SmokeHarness.bool("smokeDetent") { detent = .large } }
+    }
+
+    private var backTitle: String {
+        switch model.studio.section {
+        case .home: return "Início"
+        case .agenda, .tasks: return model.studio.agendaTab == .list ? "Tarefas" : "Agenda"
+        case .map: return "Mapa"
+        default: return "Voltar"
         }
     }
 
     private var notes: TaskNoteLinks {
         let model = model
         return TaskNoteLinks(docs: model.studio.docs, refs: model.studio.taskRefs[taskID] ?? [],
+            citedBy: model.studio.notes(citing: taskID, tasks: model.snapshot.tasks), studio: model.studio,
             open: {
                 model.studio.open($0)
                 model.inspected = nil

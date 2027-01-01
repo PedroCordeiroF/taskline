@@ -1,4 +1,7 @@
 import Foundation
+#if os(iOS)
+import UIKit
+#endif
 
 /// Uma combinação de teclas. `key` é o caractere sem os modificadores, em minúscula.
 public struct KeyCombo: Codable, Equatable, Hashable, Sendable {
@@ -32,6 +35,22 @@ public struct KeyCombo: Codable, Equatable, Hashable, Sendable {
 }
 
 /// Tudo que dá para remapear.
+/// Em que aparelho o app está. O iPad mantém o mapa; o iPhone não.
+public enum DeviceKind: Sendable, CaseIterable {
+    case mac, phone, pad
+    public var hasMap: Bool { self != .phone }
+
+    public static var current: DeviceKind {
+        #if os(iOS)
+        // UIDevice é da thread principal; só a interface pergunta isto
+        guard Thread.isMainThread else { return .phone }
+        return MainActor.assumeIsolated { UIDevice.current.userInterfaceIdiom == .pad ? .pad : .phone }
+        #else
+        return .mac
+        #endif
+    }
+}
+
 public enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
     case toggleSidebar, palette, newTask, newNote, settings, toggleScheme, themes, refresh
     case home, agenda, tasks, map, changes, graph, daily, properties
@@ -66,8 +85,12 @@ public enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// No iPhone e no iPad não há barra lateral nem "Atualizar" por tecla.
-    public var onPhone: Bool { ![.toggleSidebar, .refresh, .moveTabLeft, .moveTabRight].contains(self) }
+    /// No iPhone e no iPad não há barra lateral nem "Atualizar" por tecla; o mapa, só no iPad.
+    public func onTouch(_ device: DeviceKind) -> Bool {
+        if [.toggleSidebar, .refresh, .moveTabLeft, .moveTabRight].contains(self) { return false }
+        return device.hasMap || ![.map, .graph].contains(self)
+    }
+    public var onPhone: Bool { onTouch(.current) }
 
     public var standard: KeyCombo {
         switch self {

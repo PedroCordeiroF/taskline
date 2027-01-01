@@ -5,6 +5,8 @@ import TasklineCore
 struct InspectorView: View {
     @EnvironmentObject private var model: AppModel
     let taskID: UUID
+    /// Página inteira na aba, em vez de pop-up ou painel lateral.
+    var page = false
 
     var body: some View {
         TaskDetailView(stored: model.snapshot.task(taskID),
@@ -15,14 +17,25 @@ struct InspectorView: View {
                        trailingSpace: TLLayout.scrollGutter,
                        notes: notes,
                        people: model.snapshot.liveTasks.compactMap(\.holder),
-                       actions: actions) {
-            Button { model.detailPresentation = model.detailPresentation.other } label: {
-                Label(popup ? "Fixar na lateral" : "Abrir como popup",
-                      systemImage: popup ? "sidebar.right" : "rectangle.on.rectangle")
+                       actions: actions,
+                       back: page ? model.studio.pageBackTitle : nil,
+                       expand: page ? nil : expand) {
+            Button {
+                if page {
+                    model.detailPresentation = .sidebar
+                    model.studio.leavePage()
+                    model.inspected = taskID
+                } else {
+                    model.detailPresentation = model.detailPresentation.other
+                }
+            } label: {
+                Label(popup || page ? "Fixar na lateral" : "Abrir como popup",
+                      systemImage: popup || page ? "sidebar.right" : "rectangle.on.rectangle")
                     .font(.system(size: 11, weight: .semibold))
                     .padding(.horizontal, 10)
                     .frame(height: 30)
-                    .background(Color.white.opacity(0.55), in: Capsule())
+                    .background(page ? .clear : Color.white.opacity(0.55), in: Capsule())
+                    .overlay(Capsule().strokeBorder(page ? TLColor.line : .clear))
                     .contentShape(Capsule())
             }
             .buttonStyle(.plain)
@@ -31,20 +44,32 @@ struct InspectorView: View {
 
     private var popup: Bool { model.detailPresentation == .popup }
 
+    /// A aba atual vira a tarefa; com ⌘, uma aba nova.
+    private func expand() {
+        let newTab = StudioModel.commandClick
+        model.inspected = nil
+        model.studio.showPage(task: taskID, newTab: newTab)
+    }
+
+    private func leave() {
+        if page { model.studio.leavePage() } else { model.inspected = nil }
+    }
+
     private var notes: TaskNoteLinks {
         let model = model
         return TaskNoteLinks(docs: model.studio.docs, refs: model.studio.taskRefs[taskID] ?? [],
+            citedBy: model.studio.notes(citing: taskID, tasks: model.snapshot.tasks), studio: model.studio,
             open: {
                 model.studio.open($0)
-                if model.detailPresentation == .popup { model.inspected = nil }
+                if !page, model.detailPresentation == .popup { model.inspected = nil }
             })
     }
 
     private var actions: TaskDetailActions {
-        let model = model, id = taskID
+        let model = model, id = taskID, leave = leave
         return TaskDetailActions(
             patch: { model.patch(id, $0) },
-            close: { model.inspected = nil },
+            close: { leave() },
             setItemDone: { model.perform([.patch(.checklist, id: model.key($0.id), ["done": .bool($1)])]) },
             deleteItem: { model.perform([.delete(.checklist, id: model.key($0.id))]) },
             addItem: { if let add = Mutation.add(.checklist, $0) { model.perform([add]) } },
@@ -55,7 +80,7 @@ struct InspectorView: View {
             copy: { Open.copy($0) },
             archive: { task in
                 model.archive(task)
-                model.inspected = nil
+                leave()
             },
             delete: { model.delete($0) })
     }

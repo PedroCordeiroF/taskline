@@ -23,7 +23,6 @@ private struct TodayScreen: View {
             scroll(proxy)
         }
         .sheet(isPresented: $closing) { CloseDaySheet() }
-        .sheet(isPresented: $model.showHabits) { HabitsSheet() }
     }
 
     private var nextID: String? { AgendaItem.nextMeetingID(agenda, after: model.now) }
@@ -35,7 +34,7 @@ private struct TodayScreen: View {
                 if !model.status.isEmpty {
                     Text(model.status).font(.caption).foregroundStyle(TLColor.muted)
                 }
-                HabitFold(host: model) { model.showHabits = true }
+                HabitFold(host: model) { model.studio.habitsOpen = true }
                 nowCard
                 HStack {
                     SectionTitle(text: "Linha do dia")
@@ -135,7 +134,7 @@ private struct TodayScreen: View {
     }
 }
 
-private struct HabitsSheet: View {
+struct HabitsSheet: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
 

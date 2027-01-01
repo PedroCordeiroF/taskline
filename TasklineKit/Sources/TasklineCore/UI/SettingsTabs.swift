@@ -253,7 +253,7 @@ public struct SettingRow<Control: View>: View {
     }
 }
 
-/// Aba "Aparência & Temas": o mesmo leque do ⌘K, embutido.
+/// Aba "Aparência & Temas": modo, superfície e a grade de temas na ordem das cores.
 public struct AppearanceSettings<Host: StudioHost>: View {
     @ObservedObject private var studio: StudioModel
     @ObservedObject private var host: Host
@@ -264,54 +264,130 @@ public struct AppearanceSettings<Host: StudioHost>: View {
         self.host = host
     }
 
-    private var deck: ThemeDeck<Host> { ThemeDeck(studio: studio, host: host) }
+    #if os(macOS)
+    private let columns = 5
+    #else
+    private let columns = 3
+    #endif
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 24) {
-            SettingGroup("Sistema") {
-                SettingRow("Seguir o sistema", divider: false) {
-                    Toggle("Seguir o sistema", isOn: Binding(
-                        get: { host.schemeName == "Sistema" },
-                        set: { host.schemeName = $0 ? "Sistema" : (scheme == .dark ? "Escuro" : "Claro") }))
-                        .toggleStyle(.kuroeHidden)
+            VStack(alignment: .leading, spacing: 16) {
+                #if os(macOS)
+                HStack(spacing: 12) {
+                    mode
+                    surface
+                    Spacer(minLength: 8)
+                    follow
                 }
-            }
-            SettingGroup("Temas") {
-                VStack(alignment: .leading, spacing: 12) {
-                    deck
-                        .frame(maxWidth: 320)
-                        .frame(maxWidth: .infinity)
-                    HStack(spacing: 8) {
-                        // as setas valem no teclado sem ocupar a tela
-                        HStack(spacing: 0) {
-                            Button("Tema anterior") { deck.step(-1) }.keyboardShortcut(.upArrow, modifiers: [])
-                            Button("Próximo tema") { deck.step(1) }.keyboardShortcut(.downArrow, modifiers: [])
-                        }
-                        .opacity(0.001)
-                        .frame(width: 1, height: 1)
-                        .clipped()
-                        .accessibilityHidden(true)
-                        Spacer()
-                        if studio.lookBefore != nil {
-                            Button("Desfazer") { studio.cancelLook() }
-                                .buttonStyle(AeliraButtonStyle())
-                                .keyboardShortcut(.cancelAction)
-                            Button("Aplicar tema") { studio.applyLook() }
-                                .buttonStyle(AeliraButtonStyle(.primary))
-                                .keyboardShortcut(.defaultAction)
-                        }
-                    }
-                    #if os(macOS)
-                    Text("↑↓ navegar · ↩ aplica · esc desfaz").font(.caption2).foregroundStyle(TLColor.faint)
-                    #endif
-                }
-                .padding(12)
+                #else
+                mode
+                surface
+                follow
+                #endif
+                grid
             }
             FontSettings(studio: studio)
             #if os(macOS)
             VimSettings()
             #endif
         }
+    }
+
+    private var mode: some View {
+        PillSegments("Modo", selection: Binding(
+            get: { host.schemeName == "Sistema" ? (scheme == .dark ? "Escuro" : "Claro") : host.schemeName },
+            set: { host.schemeName = $0 }), options: ["Escuro", "Claro"]) { $0 }
+            .id(studio.stamp)
+    }
+
+    private var surface: some View {
+        PillSegments("Superfície", selection: Binding(get: { Appearance.surface }, set: { studio.setSurface($0) }),
+                     options: SurfaceStyle.allCases) { $0.title }
+            .id(studio.stamp)
+    }
+
+    private var follow: some View {
+        HStack(spacing: 8) {
+            Text("Seguir o sistema").font(.callout)
+            Toggle("Seguir o sistema", isOn: Binding(
+                get: { host.schemeName == "Sistema" },
+                set: { host.schemeName = $0 ? "Sistema" : (scheme == .dark ? "Escuro" : "Claro") }))
+                .toggleStyle(.kuroeHidden)
+        }
+    }
+
+    private var grid: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: columns), spacing: 12) {
+            ForEach(ThemeCatalog.all) { theme in
+                ThemeThumb(theme: theme, dark: scheme == .dark, selected: Appearance.themeID == theme.id) {
+                    studio.setTheme(theme.id)
+                }
+            }
+        }
+    }
+}
+
+/// Miniatura do tema: fundo, barra lateral, linhas, cartão e destaque nas cores dele.
+private struct ThemeThumb: View {
+    let theme: AeliraTheme
+    let dark: Bool
+    let selected: Bool
+    let pick: () -> Void
+
+    var body: some View {
+        let palette = dark ? theme.dark : theme.light
+        Button(action: pick) {
+            VStack(alignment: .leading, spacing: 5) {
+                preview(palette)
+                HStack(spacing: 3) {
+                    Text(theme.name).font(.caption.weight(selected ? .bold : .regular))
+                        .lineLimit(1).minimumScaleFactor(0.8)
+                    Spacer(minLength: 0)
+                    if selected { Image(systemName: "checkmark").font(.caption2.weight(.bold)).foregroundStyle(TLColor.accentText) }
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Tema " + theme.name)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private func line(_ color: UInt32, width: CGFloat, height: CGFloat = 3) -> some View {
+        Capsule().fill(TLColor.swatch(color)).frame(width: width, height: height)
+    }
+
+    private func preview(_ palette: ThemePalette) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        return HStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 4) {
+                line(palette.acc, width: 13)
+                line(palette.tx3, width: 13)
+                line(palette.tx3, width: 13)
+                Spacer(minLength: 0)
+            }
+            .padding(6)
+            .frame(maxHeight: .infinity)
+            .background(TLColor.swatch(palette.side))
+            VStack(alignment: .leading, spacing: 4) {
+                line(palette.tx, width: 32, height: 4)
+                line(palette.tx3, width: 48)
+                line(palette.acc, width: 22)
+                HStack(spacing: 4) {
+                    Circle().strokeBorder(TLColor.swatch(palette.acc), lineWidth: 1.5).frame(width: 6, height: 6)
+                    line(palette.tx3, width: 30)
+                }
+                .padding(4)
+                .background(TLColor.swatch(palette.s1), in: RoundedRectangle(cornerRadius: 4))
+            }
+            .padding(8)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+        .frame(height: 68)
+        .background(TLColor.swatch(palette.bg))
+        .clipShape(shape)
+        .overlay(shape.strokeBorder(selected ? TLColor.accent : TLColor.edge, lineWidth: selected ? 2 : 1))
     }
 }
 

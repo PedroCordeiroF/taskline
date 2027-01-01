@@ -28,11 +28,26 @@ cat <<L
 16-cor-da-tag|-smokeDoc $D -smokeProps YES -smokeColor release
 17-filtros|-smokeFolder projects/kuroe -smokeFilter release
 18-atalhos|-smokeTab atalhos
+21-mapa|-smokeLinks YES -smokeSection map
+22-mapa-projeto|-smokeLinks YES -smokeSection map -smokeProject kuroe
+23-mapa-selecionado|-smokeLinks YES -smokeSection map -smokeNode projects/kuroe/smoke-ligacoes.md
+24-ligacoes-nota|-smokeLinks YES -smokeDoc projects/kuroe/smoke-ligacoes.md
+25-versao-antiga|-smokeStale YES
+26-ligacoes-tarefa|-smokeTask build-mac -smokeScroll YES
 21-alteracoes|-smokeDest changes
+27-pagina-tarefa|-smokeLinks YES -smokePage build-mac
+29-agenda-dia|-smokeAgenda today
+30-agenda-lista|-smokeAgenda list
+31-temas|-smokeThemes YES
+32-tabela-puxadores|-smokeDoc projects/kuroe/smoke-tabela.md -smokeTableMenu hover
+33-tabela-coluna|-smokeDoc projects/kuroe/smoke-tabela.md -smokeTableMenu column
+34-tabela-linha|-smokeDoc projects/kuroe/smoke-tabela.md -smokeTableMenu row
+35-tabela-opcoes|-smokeDoc projects/kuroe/smoke-tabela.md -smokeTableMenu table
 L
 }
 iphone_shots() {
 cat <<L
+28-tarefa-pagina-iphone|-smokeTask build-mac -smokeDetent YES
 19-abas-folha|-smokeTabs $R,$V,$D -smokeGroup YES -smokeDoc $D -smokeTabsSheet YES
 20-abas-folha-recolhida|-smokeTabs $R,$V,$D,projects/kuroe/smoke-leitura.md -smokeCollapse YES -smokeDoc projects/kuroe/smoke-leitura.md -smokeTabsSheet YES
 L

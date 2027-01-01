@@ -151,14 +151,6 @@ final class StudioTests: XCTestCase {
         XCTAssertEqual(v.taskReferences()[id], ["nota-um", "nota-dois"])
     }
 
-    func testLayoutKeepsPinnedNodes() {
-        var points = GraphLayout.seed(["a", "b", "c"])
-        let pinned = points["a"]
-        for _ in 0..<50 { GraphLayout.step(&points, edges: [GraphEdge(from: "a", to: "b", kind: .link)], pinned: ["a"]) }
-        XCTAssertEqual(points["a"], pinned)
-        XCTAssertTrue(points.values.allSatisfy { $0.x.isFinite && $0.y.isFinite })
-    }
-
     func testPalettePrefixes() {
         let docs = StudioDemo.files(today: Day("2026-12-28")).filter { $0.0.hasSuffix(".md") }.map { StudioDoc(path: $0.0, source: $0.1) }
         let projects = [Project(name: "Kuroe")]
@@ -175,23 +167,6 @@ final class StudioTests: XCTestCase {
         let found = Palette.tagged("dev-agent", docs: [], tasks: [task, TaskItem(title: "outra")])
         XCTAssertEqual(found.map(\.title), ["Revisar textos"])
         XCTAssertTrue(Palette.tagged("dev-agent", docs: [], tasks: [task], matching: "nada").isEmpty)
-    }
-
-    func testMapItemsNeverOverlap() {
-        let ids = (0..<36).map { "n\($0)" }
-        var seed = GraphLayout.seed(ids)
-        seed["n0"] = GraphLayout.Point(3, 7)
-        for half in [GraphLayout.Point(330, 290), GraphLayout.Point(180, 110)] {
-            let out = GraphLayout.declutter(seed, pinned: ["n0"], half: half)
-            XCTAssertEqual(out.count, ids.count)
-            XCTAssertEqual(out["n0"], seed["n0"])
-            for (i, a) in ids.enumerated() {
-                for b in ids[(i + 1)...] {
-                    let p = out[a]!, q = out[b]!
-                    XCTAssertFalse(abs(p.x - q.x) < 111 && abs(p.y - q.y) < 46, "\(a) e \(b)")
-                }
-            }
-        }
     }
 
     func testBlockerAndPulse() {

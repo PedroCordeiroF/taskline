@@ -2,6 +2,8 @@
 import SwiftUI
 #if os(macOS)
 import AppKit
+#else
+import UIKit
 #endif
 
 /// Aparência antes da prévia, para o Esc devolver tudo como estava.
@@ -54,10 +56,34 @@ extension StudioModel {
 
     /// Leva a frente do leque ao primeiro tema que bate com a busca.
     func focusDeck(filtered query: String) {
-        guard !query.isEmpty,
-              let first = ThemeCatalog.all.first(where: { $0.name.localizedStandardContains(query) }) else { return }
+        guard !query.isEmpty, let first = ThemeCatalog.search(query).first else { return }
         deckFront = first.id
         previewTheme(first.id)
+    }
+
+    /// Digitar no leque: leva a frente ao tema e mostra a prévia.
+    public func typeTheme<H: StudioHost>(_ query: String, host: H) {
+        beginLook(host)
+        themeQuery = query
+        focusDeck(filtered: query)
+    }
+
+    /// ← → no leque: troca claro e escuro.
+    public func flipLookScheme<H: StudioHost>(_ host: H) {
+        beginLook(host)
+        #if os(macOS)
+        let system = NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        #else
+        let system = UITraitCollection.current.userInterfaceStyle == .dark
+        #endif
+        let dark = host.schemeName == "Sistema" ? system : host.schemeName == "Escuro"
+        host.schemeName = dark ? "Claro" : "Escuro"
+    }
+
+    /// Tab no leque: troca vidro e sólido.
+    public func flipLookSurface<H: StudioHost>(_ host: H) {
+        beginLook(host)
+        setSurface(Appearance.surface == .glass ? .solid : .glass)
     }
 
     public func closeThemeHud(apply: Bool) {
@@ -66,7 +92,7 @@ extension StudioModel {
     }
 }
 
-/// Modo, superfície e o leque de temas. Vale no ⌘K, nas Configurações e no iPhone.
+/// Modo, superfície e o leque de temas, no painel "Tema do Kuroe".
 public struct ThemeDeck<Host: StudioHost>: View {
     @ObservedObject private var studio: StudioModel
     @ObservedObject private var host: Host
@@ -76,6 +102,8 @@ public struct ThemeDeck<Host: StudioHost>: View {
     #if os(macOS)
     @State private var wheel = WheelMonitor()
     #endif
+    @State private var dragging = false
+    private let railStep: CGFloat = 13
 
     public init(studio: StudioModel, host: Host, applied: @escaping () -> Void = {}) {
         self.studio = studio
@@ -92,13 +120,13 @@ public struct ThemeDeck<Host: StudioHost>: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            row("Modo") {
+            row("Modo", key: "← →") {
                 PillSegments("Modo", selection: Binding(
                     get: { host.schemeName == "Sistema" ? (scheme == .dark ? "Escuro" : "Claro") : host.schemeName },
                     set: { studio.beginLook(host); host.schemeName = $0 }), options: ["Escuro", "Claro"]) { $0 }
                     .id(studio.stamp)
             }
-            row("Superfície") {
+            row("Superfície", key: "⇥") {
                 PillSegments("Superfície", selection: Binding(
                     get: { Appearance.surface },
                     set: { studio.beginLook(host); studio.setSurface($0) }),
@@ -112,9 +140,12 @@ public struct ThemeDeck<Host: StudioHost>: View {
         }
     }
 
-    private func row<Control: View>(_ label: String, @ViewBuilder control: () -> Control) -> some View {
+    private func row<Control: View>(_ label: String, key: String, @ViewBuilder control: () -> Control) -> some View {
         HStack {
             Text(label).font(.caption).foregroundStyle(TLColor.muted).accessibilityHidden(true)
+            #if os(macOS)
+            Keycap(key).accessibilityHidden(true)
+            #endif
             Spacer(minLength: 8)
             control()
         }
@@ -139,12 +170,26 @@ public struct ThemeDeck<Host: StudioHost>: View {
                 card(slot.theme, depth: distance)
                     .scaleEffect([1, 0.9, 0.8][distance])
                     .opacity([1, 0.75, 0.45][distance])
-                    .offset(y: CGFloat(slot.depth * 46))
+                    // o passo cresce para o nome do cartão de trás não ficar cortado
+                    .offset(y: CGFloat([0, 60, 108][distance] * slot.depth.signum()))
                     .zIndex(Double(-distance))
             }
         }
         .frame(maxWidth: .infinity)
-        .frame(height: 264)
+        .frame(height: 280)
+        .overlay {
+            if !studio.themeQuery.isEmpty {
+                Text(studio.themeQuery + "|")
+                    .font(.system(size: 13, weight: .bold))
+                    .lineLimit(1)
+                    .padding(.horizontal, 12).padding(.vertical, 6)
+                    .background(TLColor.text, in: Capsule())
+                    .foregroundStyle(TLColor.bg)
+                    .offset(y: -46)
+                    .allowsHitTesting(false)
+                    .accessibilityLabel("Buscando " + studio.themeQuery)
+            }
+        }
         .contentShape(Rectangle())
         .animation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.72), value: front)
         #if os(macOS)
@@ -194,15 +239,15 @@ public struct ThemeDeck<Host: StudioHost>: View {
         .accessibilityAddTraits(Appearance.themeID == theme.id ? .isSelected : [])
     }
 
-    /// Um ponto por tema; o da frente fica alongado.
+    /// Um ponto por tema, na cor dele; o da frente fica alongado. No iPhone dá para arrastar.
     private var rail: some View {
         VStack(spacing: 0) {
             ForEach(Array(themes.enumerated()), id: \.element.id) { index, theme in
                 Button { show(theme.id) } label: {
-                    Capsule().fill(index == front ? TLColor.accent : TLColor.faint.opacity(0.5))
-                        .frame(width: 6, height: index == front ? 16 : 6)
-                        .frame(width: 20)
-                        .padding(.vertical, 2.5)
+                    Capsule().fill(TLColor.swatch(scheme == .dark ? theme.dark.acc : theme.light.acc))
+                        .opacity(index == front ? 1 : 0.75)
+                        .frame(width: index == front ? 8 : 6, height: index == front ? 18 : 6)
+                        .frame(width: 20, height: railStep)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -210,6 +255,30 @@ public struct ThemeDeck<Host: StudioHost>: View {
                 .accessibilityAddTraits(index == front ? .isSelected : [])
             }
         }
+        #if os(iOS)
+        .frame(width: 32)
+        .contentShape(Rectangle())
+        .highPriorityGesture(DragGesture(minimumDistance: 4)
+            .onChanged { value in
+                dragging = true
+                let index = min(max(Int(value.location.y / railStep), 0), themes.count - 1)
+                if index != front { show(themes[index].id) }
+            }
+            .onEnded { _ in dragging = false })
+        .overlay(alignment: .topTrailing) {
+            if dragging {
+                Text(themes[front].name)
+                    .font(.system(size: 13, weight: .bold))
+                    .fixedSize()
+                    .padding(.horizontal, 12).padding(.vertical, 7)
+                    .background(TLColor.text, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .foregroundStyle(TLColor.bg)
+                    .offset(x: -32, y: CGFloat(front) * railStep - 10)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
+        #endif
     }
 
     private func show(_ id: String) {
@@ -261,17 +330,17 @@ public struct ThemeDeck<Host: StudioHost>: View {
 #endif
 
 #if os(macOS)
-/// ↑↓, Enter e Esc valem com o foco na busca ou fora dela: o campo de texto engole as setas.
+/// As teclas do leque valem com o foco na busca ou fora dela: o campo de texto engoliria tudo.
 @MainActor private final class HudKeys {
     private var monitor: Any?
 
-    func start(_ handle: @escaping @MainActor (UInt16) -> Bool) {
+    func start(_ handle: @escaping @MainActor (UInt16, String) -> Bool) {
         stop()
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             MainActor.assumeIsolated {
                 if let editor = event.window?.firstResponder as? NSTextView, editor.hasMarkedText() { return event }
                 guard event.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return event }
-                return handle(event.keyCode) ? nil : event
+                return handle(event.keyCode, event.characters ?? "") ? nil : event
             }
         }
     }
@@ -309,9 +378,9 @@ public struct ThemeHud<Host: StudioHost>: View {
             deck
             #if os(macOS)
             HStack {
-                Text("↑↓ navegar · ↩ aplica")
+                Text("digite · ↑↓ · ↩ aplica")
                 Spacer()
-                Text("esc desfaz")
+                Text(studio.themeQuery.isEmpty ? "esc desfaz" : "esc limpa")
             }
             .font(.caption2).foregroundStyle(TLColor.muted)
             #endif
@@ -325,13 +394,22 @@ public struct ThemeHud<Host: StudioHost>: View {
             .shadow(color: Color.black.opacity(0.18), radius: 20, y: 8))
         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(TLColor.edge).allowsHitTesting(false))
         .onAppear {
-            keys.start { code in
+            keys.start { code, typed in
                 switch code {
                 case 126: deck.step(-1)
                 case 125: deck.step(1)
+                case 123, 124: studio.flipLookScheme(host)
+                case 48: studio.flipLookSurface(host)
                 case 36, 76: studio.closeThemeHud(apply: true)
-                case 53: studio.closeThemeHud(apply: false)
-                default: return false
+                // o primeiro Esc limpa a busca; o segundo desfaz e fecha
+                case 53:
+                    if studio.themeQuery.isEmpty { studio.closeThemeHud(apply: false) } else { studio.themeQuery = "" }
+                case 51:
+                    if !studio.themeQuery.isEmpty { studio.typeTheme(String(studio.themeQuery.dropLast()), host: host) }
+                default:
+                    let plain = typed.allSatisfy { $0.isLetter || $0.isNumber || $0 == "+" || $0 == "&" || $0 == " " }
+                    guard !typed.isEmpty, plain, !(studio.themeQuery.isEmpty && typed == " ") else { return false }
+                    studio.typeTheme(studio.themeQuery + typed, host: host)
                 }
                 return true
             }
@@ -356,6 +434,9 @@ public struct ThemeHud<Host: StudioHost>: View {
             HStack {
                 Button("Tema anterior") { deck.step(-1) }.keyboardShortcut(.upArrow, modifiers: [])
                 Button("Próximo tema") { deck.step(1) }.keyboardShortcut(.downArrow, modifiers: [])
+                Button("Escuro") { studio.flipLookScheme(host) }.keyboardShortcut(.leftArrow, modifiers: [])
+                Button("Claro") { studio.flipLookScheme(host) }.keyboardShortcut(.rightArrow, modifiers: [])
+                Button("Superfície") { studio.flipLookSurface(host) }.keyboardShortcut(.tab, modifiers: [])
                 Button("Cancelar") { studio.closeThemeHud(apply: false) }.keyboardShortcut(.cancelAction)
                 Button("Aplicar") { studio.closeThemeHud(apply: true) }.keyboardShortcut(.defaultAction)
             }

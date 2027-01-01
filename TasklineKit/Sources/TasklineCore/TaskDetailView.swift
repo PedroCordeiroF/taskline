@@ -49,11 +49,18 @@ public struct TaskNoteLinks {
     public var docs: [StudioDoc]
     /// O que o arquivo da tarefa cita com `[[…]]` fora da descrição.
     public var refs: [String]
+    /// Notas que citam a tarefa.
+    public var citedBy: [StudioDoc]
+    /// Para o "Enviar ao agente".
+    public var studio: StudioModel?
     public var open: @MainActor (String) -> Void
 
-    public init(docs: [StudioDoc], refs: [String], open: @escaping @MainActor (String) -> Void) {
+    public init(docs: [StudioDoc], refs: [String], citedBy: [StudioDoc] = [], studio: StudioModel? = nil,
+                open: @escaping @MainActor (String) -> Void) {
         self.docs = docs
         self.refs = refs
+        self.citedBy = citedBy
+        self.studio = studio
         self.open = open
     }
 }
@@ -72,6 +79,10 @@ public struct TaskDetailView<Accessory: View>: View {
     /// Quem já aparece em outras tarefas, para escolher no Responsável.
     private let people: [String]
     private let accessory: Accessory
+    /// Com valor, é a página inteira: este é o destino do "‹".
+    private let back: String?
+    /// "Abrir como página", quando o app oferece.
+    private let expand: (() -> Void)?
 
     #if os(iOS)
     /// Cresce com o tamanho de texto do sistema, para o rótulo não quebrar no meio.
@@ -87,7 +98,7 @@ public struct TaskDetailView<Accessory: View>: View {
 
     public init(stored: TaskItem?, projects: [Project], checklist: [ChecklistItem], links: [TaskAttachment],
                 today: Day, trailingSpace: CGFloat = 0, notes: TaskNoteLinks? = nil, people: [String] = [],
-                actions: TaskDetailActions,
+                actions: TaskDetailActions, back: String? = nil, expand: (() -> Void)? = nil,
                 @ViewBuilder accessory: () -> Accessory) {
         self.stored = stored
         self.projects = projects
@@ -98,31 +109,46 @@ public struct TaskDetailView<Accessory: View>: View {
         self.notes = notes
         self.people = people
         self.actions = actions
+        self.back = back
+        self.expand = expand
         self.accessory = accessory()
     }
 
+    @State private var sending = false
     private var project: Project? { projects.first { $0.id == draft.projectID } }
     private var tint: Color { TLColor.project(draft.color ?? project?.color) }
 
     public var body: some View {
         VStack(spacing: 0) {
-            header
+            if let back { pageHeader(back) } else { header }
+            ScrollViewReader { scroll in
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
+                    if back != nil { projectPill }
                     basics
                     properties
                     placeAndMeeting
                     checklistCard
+                    if let notes, !notes.docs.isEmpty { connectionsCard(notes).id("ligacoes") }
                     linksCard
                     footer
                 }
                 .padding(16)
+                .frame(maxWidth: back == nil ? .infinity : 720)
+                .frame(maxWidth: .infinity)
                 .padding(.trailing, trailingSpace)
+            }
+            .task {
+                // captura de tela: a lista de ligações fica no fim da tarefa
+                guard SmokeHarness.bool("smokeScroll") else { return }
+                try? await Task.sleep(for: .seconds(1))
+                scroll.scrollTo("ligacoes", anchor: .center)
+            }
             }
         }
         .foregroundStyle(TLColor.text)
         .tint(TLColor.text)
-        .background(TLColor.card)
+        .background(back == nil ? TLColor.card : TLColor.bg)
         .environment(\.timeZone, .app)
         .onAppear { load() }
         .onDisappear { save() }
@@ -158,12 +184,17 @@ public struct TaskDetailView<Accessory: View>: View {
             Circle().fill(TLColor.ink).frame(width: 8, height: 8)
             Text(project?.name ?? "Sem projeto").font(.footnote.weight(.bold)).lineLimit(1)
             Spacer()
-            Button { draft.pinned.toggle() } label: { iconLabel(draft.pinned ? "pin.fill" : "pin") }
-                .buttonStyle(.plain)
-                .help(draft.pinned ? "Tirar de Urgentes" : "Fixar em Urgentes")
-                .accessibilityLabel("Fixar em Urgentes")
-                .accessibilityAddTraits(draft.pinned ? .isSelected : [])
+            pinButton
             accessory
+            if let expand {
+                Button {
+                    save()
+                    expand()
+                } label: { iconLabel("arrow.up.left.and.arrow.down.right") }
+                    .buttonStyle(.plain)
+                    .help("Abrir como página")
+                    .accessibilityLabel("Abrir como página")
+            }
             Button { actions.close() } label: { iconLabel("xmark") }
                 .buttonStyle(.plain)
                 .help("Salvar e fechar")
@@ -175,11 +206,55 @@ public struct TaskDetailView<Accessory: View>: View {
         .background(tint)
     }
 
+    private var pinButton: some View {
+        Button { draft.pinned.toggle() } label: { iconLabel(draft.pinned ? "pin.fill" : "pin") }
+            .buttonStyle(.plain)
+            .help(draft.pinned ? "Tirar de Urgentes" : "Fixar em Urgentes")
+            .accessibilityLabel("Fixar em Urgentes")
+            .accessibilityAddTraits(draft.pinned ? .isSelected : [])
+    }
+
+    private func pageHeader(_ title: String) -> some View {
+        HStack(spacing: 8) {
+            Button {
+                save()
+                actions.close()
+            } label: {
+                Label(title, systemImage: "chevron.left")
+                    .font(.footnote.weight(.semibold))
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 32)
+                    .overlay(Capsule().strokeBorder(TLColor.line))
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Voltar para \(title)")
+            Spacer()
+            pinButton
+            accessory
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+    }
+
+    private var projectPill: some View {
+        HStack(spacing: 6) {
+            Circle().fill(TLColor.ink).frame(width: 7, height: 7)
+            Text(project?.name ?? "Sem projeto").font(.footnote.weight(.bold)).lineLimit(1)
+        }
+        .foregroundStyle(TLColor.ink)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(tint, in: Capsule())
+    }
+
     private func iconLabel(_ name: String) -> some View {
         Image(systemName: name)
             .font(.footnote.weight(.bold))
             .frame(width: 30, height: 30)
-            .background(Color.white.opacity(0.55), in: Circle())
+            // na página não há cor de projeto atrás: só contorno, como o botão de voltar
+            .background(back == nil ? Color.white.opacity(0.55) : .clear, in: Circle())
+            .overlay(Circle().strokeBorder(back == nil ? .clear : TLColor.line))
             .contentShape(Circle())
     }
 
@@ -251,7 +326,6 @@ public struct TaskDetailView<Accessory: View>: View {
                 KDateDropdown("Lembrar em", date: $draft.remindAt, time: true, fallback: nextHour,
                               clear: "Sem lembrete", style: .inline)
             }
-            if let notes, !notes.docs.isEmpty { row("Notas", "link") { linkedNotes(notes) } }
         }
     }
 
@@ -306,45 +380,55 @@ public struct TaskDetailView<Accessory: View>: View {
         return out
     }
 
-    private func linkedNotes(_ notes: TaskNoteLinks) -> some View {
+    /// O que a tarefa cita e quem cita a tarefa, no lugar do mapa.
+    private func connectionsCard(_ notes: TaskNoteLinks) -> some View {
         let linked = Wikilink.notes(of: draft, refs: notes.refs, docs: notes.docs)
         let ids = Set(linked.map(\.id))
         let choices = notes.docs.filter { !ids.contains($0.id) && $0.folder != .templates }
             .sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
-        return VStack(alignment: .leading, spacing: 2) {
-            ForEach(linked) { doc in
-                Button {
-                    save()
-                    notes.open(doc.id)
-                } label: {
-                    Label(doc.title, systemImage: doc.isPrivate ? "lock" : "doc.text")
-                        .font(.callout)
-                        .multilineTextAlignment(.leading)
-                        .foregroundStyle(TLColor.accentText)
-                        .padding(.horizontal, 12)
-                        .frame(minHeight: 32, alignment: .leading)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            }
-            KMenu("Ligar nota") {
-                choices.map { doc in
-                    // títulos repetidos em pastas diferentes: o caminho diz qual é qual
-                    let name = Wikilink.isAmbiguous(doc.title, docs: notes.docs) ? "\(doc.title) — \(doc.id)" : doc.title
-                    return KItem(doc.isPrivate ? "\(name) (privada)" : name, id: doc.id,
+        let row: (StudioDoc) -> ConnectionRow = { doc in
+            let kind = doc.kind == .skill ? "Skill" : doc.kind == .knowledge ? "Conhecimento" : "Nota"
+            return ConnectionRow(id: doc.id, title: doc.title, detail: [kind, doc.project].compactMap { $0 }.joined(separator: " · "),
                                  symbol: doc.isPrivate ? "lock" : "doc.text") {
-                        // o vínculo é o próprio `[[…]]` na descrição, legível fora do app
-                        let link = Wikilink.link(to: doc, docs: notes.docs)
-                        draft.description += (draft.description.isEmpty ? "" : "\n") + link
-                        save()
-                    }
-                }
-            } label: {
-                KCapsule("Ligar nota", empty: linked.isEmpty, style: .inline)
+                save()
+                notes.open(doc.id)
             }
-            .fixedSize()
         }
-        .padding(.vertical, 4)
+        return softCard {
+            label("Ligações")
+            ConnectionRows(title: "Cita", rows: linked.map(row))
+            ConnectionRows(title: "Citada por", rows: notes.citedBy.map(row))
+            HStack(spacing: 8) {
+                KMenu("Ligar nota") {
+                    choices.map { doc in
+                        // títulos repetidos em pastas diferentes: o caminho diz qual é qual
+                        let name = Wikilink.isAmbiguous(doc.title, docs: notes.docs) ? "\(doc.title) — \(doc.id)" : doc.title
+                        return KItem(doc.isPrivate ? "\(name) (privada)" : name, id: doc.id,
+                                     symbol: doc.isPrivate ? "lock" : "doc.text") {
+                            // o vínculo é o próprio `[[…]]` na descrição, legível fora do app
+                            let link = Wikilink.link(to: doc, docs: notes.docs)
+                            draft.description += (draft.description.isEmpty ? "" : "\n") + link
+                            save()
+                        }
+                    }
+                } label: {
+                    KCapsule("Ligar nota", empty: linked.isEmpty, style: .inline, chevron: true)
+                }
+                .fixedSize()
+                Spacer(minLength: 0)
+                if let studio = notes.studio {
+                    Button {
+                        save()
+                        sending = true
+                    } label: { Label("Enviar ao agente", systemImage: "sparkles") }
+                        .buttonStyle(AeliraButtonStyle())
+                        .sheet(isPresented: $sending) {
+                            SendSheet(studio: studio, subject: StudioGraph.taskID(draft.id), title: draft.title,
+                                      project: project?.name, linked: (linked + notes.citedBy).map(\.title))
+                        }
+                }
+            }
+        }
     }
 
     private var duration: some View {
