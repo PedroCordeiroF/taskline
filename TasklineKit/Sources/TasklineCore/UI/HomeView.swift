@@ -1014,6 +1014,8 @@ public struct TasksView<Host: StudioHost>: View {
                 row(task)
             }
         }
+        // a cor da tarefa não pode vazar dos cantos do cartão
+        .clipShape(RoundedRectangle(cornerRadius: TLShape.card, style: .continuous))
         .glass()
     }
 

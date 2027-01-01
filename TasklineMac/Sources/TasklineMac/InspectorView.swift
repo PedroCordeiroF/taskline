@@ -34,7 +34,8 @@ struct InspectorView: View {
                     .font(.system(size: 11, weight: .semibold))
                     .padding(.horizontal, 10)
                     .frame(height: 30)
-                    .background(Color.white.opacity(0.55), in: Capsule())
+                    .background(page ? .clear : Color.white.opacity(0.55), in: Capsule())
+                    .overlay(Capsule().strokeBorder(page ? TLColor.line : .clear))
                     .contentShape(Capsule())
             }
             .buttonStyle(.plain)

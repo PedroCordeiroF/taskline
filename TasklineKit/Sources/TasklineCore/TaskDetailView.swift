@@ -252,7 +252,9 @@ public struct TaskDetailView<Accessory: View>: View {
         Image(systemName: name)
             .font(.footnote.weight(.bold))
             .frame(width: 30, height: 30)
-            .background(Color.white.opacity(0.55), in: Circle())
+            // na página não há cor de projeto atrás: só contorno, como o botão de voltar
+            .background(back == nil ? Color.white.opacity(0.55) : .clear, in: Circle())
+            .overlay(Circle().strokeBorder(back == nil ? .clear : TLColor.line))
             .contentShape(Circle())
     }
 
