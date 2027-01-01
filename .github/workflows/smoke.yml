@@ -1,9 +1,6 @@
 name: Fumaca
 
 on:
-  push:
-    branches: [feat/kuroe-v080-onda1]
-    paths: [.github/workflows/smoke.yml]
   workflow_dispatch:
     inputs:
       only:
@@ -48,7 +45,7 @@ concurrency:
 
 jobs:
   mac:
-    if: github.event_name == 'push' || inputs.platforms == 'all' || inputs.platforms == 'mac'
+    if: inputs.platforms == 'all' || inputs.platforms == 'mac'
     runs-on: ${{ inputs.mac_runner || 'macos-15' }}
     timeout-minutes: 25
     steps:
@@ -62,7 +59,7 @@ jobs:
             echo "reused=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          run_id="53176421116"
+          run_id="${{ inputs.mac_run_id }}"
           if [ -z "$run_id" ]; then
             run_id=$(gh run list --workflow macos.yml --commit "$GITHUB_SHA" --status success --limit 1 --json databaseId --jq '.[0].databaseId // ""' || true)
           fi
