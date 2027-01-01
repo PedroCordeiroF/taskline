@@ -26,6 +26,10 @@ public struct GraphNode: Identifiable, Equatable, Sendable {
     public var kind: Kind
     public var project: String?
     public var isPrivate: Bool = false
+    /// Quantos itens este disco "+N" guarda (`nil` num item comum).
+    public var more: Int? = nil
+    /// Projeto de um item de fora, no mapa filtrado em outro projeto.
+    public var outside: String? = nil
 }
 
 public struct GraphEdge: Hashable, Sendable {

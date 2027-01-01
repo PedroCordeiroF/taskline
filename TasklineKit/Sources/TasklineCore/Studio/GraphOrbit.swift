@@ -50,6 +50,8 @@ public enum GraphOrbit {
         public var positions: [String: Point] = [:]
         public var labels: [String: LabelSide] = [:]
         public var parents: [String: String] = [:]
+        /// Onde ficam os itens sem ligação, separados dos projetos.
+        public var looseArea: Box? = nil
     }
 
     /// Retângulo que um disco ou um nome ocupa.
@@ -82,7 +84,15 @@ public enum GraphOrbit {
         let r = folder ? 20.0 : 15.0
         let most = side == .below || side == .above ? 128.0 : 112.0
         let text = Double(node.title.count) * (folder ? folderLetter : letter) + 4
-        let wide = min(most, text), tall = text > most ? line * 2 + 2 : line + 2
+        var wide = min(most, text), tall = text > most ? line * 2 + 2 : line + 2
+        // "em <Projeto>" é mais uma linha
+        if let outside = node.outside {
+            wide = min(most, max(wide, Double(outside.count + 3) * letter + 4))
+            tall += line
+        }
+        // o "+N" do cofre não tem nome embaixo
+        if node.title.isEmpty { return [Box(minX: -r - 8, minY: -r - 8, maxX: r + 8, maxY: r + 8),
+                                        Box(minX: 0, minY: 0, maxX: 0, maxY: 0)] }
         let label: Box
         switch side {
         case .below: label = Box(minX: -wide / 2, minY: r + 4, maxX: wide / 2, maxY: r + 4 + tall)
@@ -333,9 +343,148 @@ public enum GraphOrbit {
             for item in items { local[item.id] = item.at }
             return items.map(\.id)
         }
-        let positions = pack(groups, loose: loose, local: local, shape: shape, parents: parents, aspect: aspect)
+        var positions = pack(groups, loose: groups.isEmpty ? loose : [], local: local, shape: shape,
+                             parents: parents, aspect: aspect)
+        var area: Box?
+        if !groups.isEmpty, !loose.isEmpty {
+            for id in loose { labels[id] = .below; shape[id] = boxes(byID[id]!, side: .below) }
+            area = shelf(loose, positions: &positions, shape: shape, aspect: aspect)
+        }
         clearNames(graph, positions: positions, parents: parents, labels: &labels)
-        return Arrangement(positions: positions, labels: labels, parents: parents)
+        return Arrangement(positions: positions, labels: labels, parents: parents, looseArea: area)
+    }
+
+    /// Os itens sem ligação numa área própria, ao lado ou embaixo dos projetos (o que couber melhor).
+    private static func shelf(_ loose: [String], positions: inout [String: Point], shape: [String: [Box]],
+                              aspect: Double) -> Box {
+        let all = positions.flatMap { id, at in (shape[id] ?? []).map { $0.moved(at) } }
+        let minX = all.map(\.minX).min()!, maxX = all.map(\.maxX).max()!
+        let minY = all.map(\.minY).min()!, maxY = all.map(\.maxY).max()!
+        let beside = (maxX - minX) / max(maxY - minY, 1) < aspect
+        let cell = (w: 140.0, h: 86.0), pad = 12.0, head = 22.0
+        let columns = beside ? max(1, (loose.count * Int(cell.h) + Int(maxY - minY) - 1) / max(Int(maxY - minY), 1))
+            : min(loose.count, max(1, Int((maxX - minX) / cell.w)))
+        let rows = (loose.count + columns - 1) / columns
+        let width = Double(columns) * cell.w + pad * 2, height = Double(rows) * cell.h + pad * 2 + head
+        let left = beside ? maxX + 32 : (minX + maxX) / 2 - width / 2
+        let top = beside ? (minY + maxY) / 2 - height / 2 : maxY + 32
+        for (i, id) in loose.enumerated() {
+            positions[id] = Point(left + pad + (Double(i % columns) + 0.5) * cell.w,
+                                  top + pad + head + Double(i / columns) * cell.h + 23)
+        }
+        return Box(minX: left, minY: top, maxX: left + width, maxY: top + height)
+    }
+
+    /// Dentro de um projeto: a pasta no meio e dois anéis. Dentro, o que pede atenção e quem cita;
+    /// fora, o resto, com o citado na direção de quem cita. Itens de outros projetos ficam na borda.
+    public static func rings(_ graph: StudioGraph, states: [String: GraphState], aspect: Double = 1.4) -> Arrangement {
+        guard let folder = graph.nodes.first(where: { $0.kind == .project }) else { return arrange(graph, aspect: aspect) }
+        let byID = Dictionary(graph.nodes.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        func order(_ a: GraphNode, _ b: GraphNode) -> Bool {
+            if (a.more == nil) != (b.more == nil) { return a.more == nil }
+            if rank(a.kind) != rank(b.kind) { return rank(a.kind) < rank(b.kind) }
+            let names = (StudioDoc.slug(a.title), StudioDoc.slug(b.title))
+            return names.0 == names.1 ? a.id < b.id : names.0 < names.1
+        }
+        let members = graph.nodes.filter { $0.id != folder.id && $0.outside == nil }.sorted(by: order)
+        let strangers = graph.nodes.filter { $0.outside != nil }.sorted(by: order)
+        var cites: [String: [String]] = [:], citedBy: [String: [String]] = [:]
+        for edge in graph.edges where edge.kind != .belongs {
+            cites[edge.from, default: []].append(edge.to)
+            citedBy[edge.to, default: []].append(edge.from)
+        }
+        var inner = members.filter { GraphDigest.needsAttention(states[$0.id]) || cites[$0.id] != nil }
+        var outer = members.filter { m in !inner.contains { $0.id == m.id } }
+        if inner.isEmpty { (inner, outer) = (outer, []) }
+
+        let stretch = min(max(aspect, 1), 1.6)
+        var out = Arrangement()
+        out.positions[folder.id] = Point(0, 0)
+        out.labels[folder.id] = .below
+        var taken = boxes(folder, side: .below)
+        var angle: [String: Double] = [:]
+        func point(_ a: Double, _ radius: Double) -> Point { Point(radius * stretch * cos(a), radius * sin(a)) }
+        func label(_ a: Double) -> LabelSide { side(outward: a, lines: [a + Double.pi]) }
+
+        /// Afasta o anel até nenhum disco nem nome encostar em outro.
+        func place(_ ring: [(node: GraphNode, angle: Double)], from start: Double) -> Double {
+            guard !ring.isEmpty else { return start }
+            var radius = max(start, Double(ring.count) * 70 / (2 * Double.pi * (1 + stretch) / 2))
+            for attempt in 0..<200 {
+                var seen = taken
+                let free = ring.allSatisfy { item in
+                    let mine = boxes(item.node, side: label(item.angle)).map { $0.moved(point(item.angle, radius)) }
+                    if clash(mine, seen, gap: 4) { return false }
+                    seen += mine
+                    return true
+                }
+                if free || attempt == 199 { break }
+                radius += max(8, radius * 0.04)
+            }
+            for item in ring {
+                let at = point(item.angle, radius), chosen = label(item.angle)
+                angle[item.node.id] = item.angle
+                out.positions[item.node.id] = at
+                out.labels[item.node.id] = chosen
+                taken += boxes(item.node, side: chosen).map { $0.moved(at) }
+            }
+            return radius
+        }
+
+        let first = inner.enumerated().map { i, node in
+            (node: node, angle: -Double.pi / 2 + (Double(i) + 0.5) * 2 * Double.pi / Double(inner.count))
+        }
+        let near = place(first, from: 100)
+        // vagas iguais no anel de fora: o citado pega a mais perto de quem cita, o resto preenche
+        var slots = outer.indices.map { -Double.pi / 2 + (Double($0) + 0.25) * 2 * Double.pi / Double(outer.count) }
+        var second: [(node: GraphNode, angle: Double)] = []
+        func apart(_ a: Double, _ b: Double) -> Double { abs(atan2(sin(a - b), cos(a - b))) }
+        var waiting: [GraphNode] = []
+        for node in outer {
+            guard let citer = citedBy[node.id]?.sorted().first(where: { angle[$0] != nil }), let wanted = angle[citer],
+                  let best = slots.indices.min(by: { apart(slots[$0], wanted) < apart(slots[$1], wanted) })
+            else { waiting.append(node); continue }
+            second.append((node, slots.remove(at: best)))
+        }
+        for (node, slot) in zip(waiting, slots) { second.append((node, slot)) }
+        let far = place(second, from: near + 90)
+
+        // de fora: na direção de quem cita (ou de quem é citado), um pouco além do último anel
+        var edge = (second.isEmpty ? near : far) + 90
+        for node in strangers {
+            let links = (citedBy[node.id] ?? []) + (cites[node.id] ?? [])
+            let base = links.sorted().compactMap { angle[$0] }.first ?? Double.pi / 2
+            var placed = false
+            for step in 0..<40 where !placed {
+                for turn in [0, 0.18, -0.18, 0.36, -0.36, 0.6, -0.6] {
+                    let a = base + turn, at = point(a, edge + Double(step) * 14), chosen = label(a)
+                    let mine = boxes(node, side: chosen).map { $0.moved(at) }
+                    if clash(mine, taken, gap: 6), !(step == 39 && turn == -0.6) { continue }
+                    out.positions[node.id] = at
+                    out.labels[node.id] = chosen
+                    taken += mine
+                    placed = true
+                    break
+                }
+            }
+            edge = max(edge, near + 90)
+        }
+
+        // o citado pende de quem cita; os outros, da pasta
+        let mine = Set(members.map(\.id))
+        for node in members {
+            out.parents[node.id] = citedBy[node.id]?.sorted().first { mine.contains($0) && byID[$0] != nil } ?? folder.id
+        }
+        // duas citando uma à outra não podem ficar soltas da pasta
+        for node in members {
+            var walk = node.id, seen: Set<String> = []
+            while let up = out.parents[walk], up != folder.id {
+                if !seen.insert(walk).inserted { out.parents[walk] = folder.id; break }
+                walk = up
+            }
+        }
+        clearNames(graph, positions: out.positions, parents: out.parents, labels: &out.labels)
+        return out
     }
 
     /// Nome atravessado por uma linha muda de lado, se houver um lado livre.
@@ -549,10 +698,14 @@ public struct GraphScene: Sendable {
     public var lines: [GraphEdge]
     /// O que o desenho ocupa, contando os nomes.
     public var bounds: GraphOrbit.Box
+    /// Ligações entre projetos diferentes: tracejadas.
+    public var crossing: Set<GraphEdge>
+    public var looseArea: GraphOrbit.Box?
 
-    public init(graph: StudioGraph, docs: [StudioDoc], tasks: [TaskItem], proposals: Set<String>,
-                layered: Bool = false, aspect: Double = 1.4) {
-        self.graph = graph
+    /// `collapsing`: a tela cheia do Mapa, que resume projeto grande. `project`: o filtro dela.
+    public init(graph full: StudioGraph, docs: [StudioDoc], tasks: [TaskItem], proposals: Set<String>,
+                layered: Bool = false, aspect: Double = 1.4, collapsing: Bool = false, project: String? = nil,
+                pinned: Set<String> = [], expanded: Bool = false) {
         // uma passada em cada lista, em vez de uma busca por item a cada quadro
         var states: [String: GraphState] = [:]
         for item in StudioGraph.stale(docs) { states[item.doc.id] = .stale }
@@ -564,12 +717,27 @@ public struct GraphScene: Sendable {
         }
         for id in proposals { states[id] = .proposal }
         self.states = states
+        var graph = full
+        if collapsing, !layered {
+            if let project {
+                graph = GraphDigest.project(full, name: project, states: states, pinned: pinned, expanded: expanded)
+            } else {
+                graph = GraphDigest.vault(full, states: states, pinned: pinned)
+            }
+        }
+        self.graph = graph
+        var owners: [String: String] = [:]
+        for node in graph.nodes where node.kind != .project { if let p = node.project { owners[node.id] = p } }
+        crossing = Set(graph.edges.filter { GraphDigest.crosses($0, projects: owners) })
+        looseArea = nil
         if layered {
             positions = GraphLayout.layers(graph.nodes)
             labels = GraphOrbit.labelSides(graph, positions: positions)
             lines = graph.edges
         } else {
-            let arranged = GraphOrbit.arrange(graph, aspect: aspect)
+            let arranged = collapsing && project != nil ? GraphOrbit.rings(graph, states: states, aspect: aspect)
+                : GraphOrbit.arrange(graph, aspect: aspect)
+            looseArea = arranged.looseArea
             positions = arranged.positions
             labels = arranged.labels
             lines = graph.edges.filter { edge in
@@ -577,6 +745,11 @@ public struct GraphScene: Sendable {
                 return arranged.parents[edge.from] == edge.to || arranged.parents[edge.to] == edge.from
             }
         }
-        bounds = GraphOrbit.bounds(graph, positions: positions, labels: labels)
+        var box = GraphOrbit.bounds(graph, positions: positions, labels: labels)
+        if let area = looseArea {
+            box = GraphOrbit.Box(minX: min(box.minX, area.minX), minY: min(box.minY, area.minY),
+                                 maxX: max(box.maxX, area.maxX), maxY: max(box.maxY, area.maxY))
+        }
+        bounds = box
     }
 }

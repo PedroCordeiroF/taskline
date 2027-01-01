@@ -443,6 +443,7 @@ public struct KCapsule: View {
     private let symbol: String?
     private let empty: Bool
     private let style: KCapsuleStyle
+    private let chevron: Bool
     @State private var hover = false
     @Environment(\.kMenuOpen) private var open
     @Environment(\.isEnabled) private var enabled
@@ -453,7 +454,8 @@ public struct KCapsule: View {
     #endif
 
     public init(_ text: String, dot: Color? = nil, symbol: String? = nil, empty: Bool = false,
-                style: KCapsuleStyle = .field) {
+                style: KCapsuleStyle = .field, chevron: Bool = false) {
+        self.chevron = chevron
         self.text = text
         self.dot = dot
         self.symbol = symbol
@@ -471,7 +473,7 @@ public struct KCapsule: View {
             Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(TLColor.muted)
                 // em linha, a setinha do Mac só aparece sob o ponteiro
-                .opacity(style == .inline && !active && !Self.touch ? 0 : 1)
+                .opacity(style == .inline && !active && !Self.touch && !chevron ? 0 : 1)
         }
         .font(.system(size: size, weight: .semibold))
         .foregroundStyle(empty ? TLColor.muted : TLColor.text)

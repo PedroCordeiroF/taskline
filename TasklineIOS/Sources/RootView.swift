@@ -134,7 +134,7 @@ struct RootView: View {
         case .agenda: model.go(.agenda)
         case .tasks: model.go(.tasks)
         // sem mapa no iPhone: as teclas antigas caem no Estúdio
-        case .map, .graph: model.go(.studio)
+        case .map, .graph: model.go(StudioModel.hasMap ? .map : .studio)
         case .changes: model.go(.changes)
         case .daily: studio.daily(host: model)
         case .properties: studio.showProperties.toggle()
@@ -207,7 +207,12 @@ struct RootView: View {
                 studio.settingsOpen = true
             }
         case .tasks: TasksView(host: model)
-        case .map: StudioScreen(studio: studio, github: model.github)
+        case .map:
+            if StudioModel.hasMap {
+                MapView(studio: studio, host: model)
+            } else {
+                StudioScreen(studio: studio, github: model.github)
+            }
         }
     }
 
@@ -373,6 +378,7 @@ private struct FloatingBar: View {
                 item(.home, "Início", "house", badge: badge)
                 item(.agenda, "Agenda", "calendar")
                 item(.studio, "Estúdio", "folder")
+                if StudioModel.hasMap { item(.map, "Grafo", "point.3.connected.trianglepath.dotted") }
             }
             .padding(6)
             .glass(30, floating: true)

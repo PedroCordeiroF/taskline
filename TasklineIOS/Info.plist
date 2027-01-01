@@ -18,6 +18,13 @@
   <key>UILaunchScreen</key><dict/>
   <key>UISupportedInterfaceOrientations</key>
   <array><string>UIInterfaceOrientationPortrait</string></array>
+  <key>UISupportedInterfaceOrientations~ipad</key>
+  <array>
+    <string>UIInterfaceOrientationPortrait</string>
+    <string>UIInterfaceOrientationPortraitUpsideDown</string>
+    <string>UIInterfaceOrientationLandscapeLeft</string>
+    <string>UIInterfaceOrientationLandscapeRight</string>
+  </array>
   <key>NSCalendarsUsageDescription</key>
   <string>O Kuroe mostra suas reuniões no dia. Local, link e notas ficam só neste iPhone.</string>
   <key>NSCalendarsFullAccessUsageDescription</key>

@@ -52,14 +52,8 @@ public protocol StudioHost: HabitHost, ObservableObject {
 /// Estado do Estúdio e da navegação, igual no Mac e no iPhone.
 @MainActor
 public final class StudioModel: ObservableObject {
-    /// O mapa é só do Mac: no iPhone as ligações aparecem em lista, dentro da nota e da tarefa.
-    public nonisolated static var hasMap: Bool {
-        #if os(iOS)
-        return false
-        #else
-        return true
-        #endif
-    }
+    /// Mac e iPad têm o mapa; no iPhone as ligações aparecem em lista, dentro da nota e da tarefa.
+    public nonisolated static var hasMap: Bool { DeviceKind.current.hasMap }
     @Published public var section: AeliraSection = .home {
         didSet {
             guard section == .map, oldValue != .map else { return }
@@ -125,6 +119,8 @@ public final class StudioModel: ObservableObject {
         if graphScenes.count >= 8 { graphScenes = [:] }
         graphScenes[key] = scene
     }
+    /// Item pedido de fora do mapa (Raio-X, Impacto): não pode ficar dentro de um "+N".
+    @Published var graphPinned: String?
     /// Itens arrastados à mão, por recorte do mapa.
     @Published var graphMoved: [String: [String: GraphLayout.Point]] = [:]
     /// Projeto em que se está no Estúdio (pasta aberta ou documento aberto).
@@ -620,6 +616,7 @@ public final class StudioModel: ObservableObject {
 
     public func xray(_ id: String) {
         graphMode = .xray
+        graphPinned = id
         graphSelection = id
         mapProject = doc(id)?.project
         section = .map

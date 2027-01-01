@@ -354,7 +354,7 @@ public struct TaskDetailView<Accessory: View>: View {
                         }
                     }
                 } label: {
-                    KCapsule("Ligar nota", empty: linked.isEmpty, style: .inline)
+                    KCapsule("Ligar nota", empty: linked.isEmpty, style: .inline, chevron: true)
                 }
                 .fixedSize()
                 Spacer(minLength: 0)

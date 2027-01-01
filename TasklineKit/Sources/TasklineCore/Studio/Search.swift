@@ -28,12 +28,10 @@ public enum Palette {
     public static let prefixes: [(Character, String)] = [(">", "ações"), ("@", "projetos e agentes"), ("#", "tags"), ("/", "aparência")]
 
     /// O mapa não existe no iPhone: nem no ⌘K.
-    public static let commands = allCommands.filter {
-        #if os(iOS)
-        return $0.id != "map"
-        #else
-        return true
-        #endif
+    public static var commands: [(id: String, title: String, symbol: String)] { commands(on: .current) }
+
+    public static func commands(on device: DeviceKind) -> [(id: String, title: String, symbol: String)] {
+        allCommands.filter { device.hasMap || $0.id != "map" }
     }
 
     private static let allCommands: [(id: String, title: String, symbol: String)] = [

@@ -15,6 +15,12 @@ struct GraphCanvas<Host: StudioHost>: View {
     /// Arrastar o fundo, beliscar e rolar com dois dedos (tela cheia do Mapa).
     var movable = false
     var onSelect: ((String) -> Void)? = nil
+    /// Tela cheia do Mapa: projeto grande vira "+N" e, filtrado, os itens ficam em dois anéis.
+    var collapsing = false
+    /// Clique no "+N" ou num item de fora: leva o mapa àquele projeto.
+    var onProject: ((String) -> Void)? = nil
+    /// Proporção da área inteira, para o painel abrir e fechar sem refazer o desenho.
+    var shape: Double? = nil
 
     @State private var scene: GraphScene?
     @State private var shownScope: String?
@@ -26,13 +32,16 @@ struct GraphCanvas<Host: StudioHost>: View {
     @State private var panStart: CGSize?
     @State private var zoom: CGFloat = 1
     @State private var zoomStart: CGFloat?
+    /// "+N concluídas" aberto, por projeto.
+    @State private var expanded: Set<String> = []
 
     var body: some View {
         GeometryReader { geo in
             // a proporção em degraus, para redimensionar a janela não refazer o desenho a cada ponto
-            let aspect = (max(geo.size.width, 1) / max(geo.size.height, 1) * 4).rounded() / 4
+            let aspect = ((shape ?? max(geo.size.width, 1) / max(geo.size.height, 1)) * 4).rounded() / 4
             let scope = [only.map { $0.sorted().joined(separator: ",") } ?? "", focus ?? "", project ?? "",
-                         kinds.map(\.rawValue).sorted().joined(separator: ","), "\(layered)", "\(reorganize)"]
+                         kinds.map(\.rawValue).sorted().joined(separator: ","), "\(layered)", "\(reorganize)",
+                         "\(collapsing)", collapsing ? studio.graphPinned ?? "" : "", project.map { "\(expanded.contains($0))" } ?? ""]
                 .joined(separator: "|")
             // pedir o mapa aqui é o que mostra se algo mudou (a conta só é refeita quando muda)
             let full = studio.graph(tasks: host.snapshot.tasks)
@@ -62,9 +71,12 @@ struct GraphCanvas<Host: StudioHost>: View {
         if next == nil {
             let docs = studio.docs, tasks = host.snapshot.tasks, proposals = Set(studio.proposals.map(\.target))
             let only = only, focus = focus, project = project, kinds = kinds, layered = layered
+            let collapsing = collapsing, pinned = Set([studio.graphPinned].compactMap { $0 })
+            let open = project.map { expanded.contains($0) } ?? false
             next = await Task.detached(priority: .userInitiated) {
                 GraphScene(graph: full.filtered(only: only, focus: focus, project: project, hidden: kinds),
-                           docs: docs, tasks: tasks, proposals: proposals, layered: layered, aspect: aspect)
+                           docs: docs, tasks: tasks, proposals: proposals, layered: layered, aspect: aspect,
+                           collapsing: collapsing, project: project, pinned: pinned, expanded: open)
             }.value
         }
         guard !Task.isCancelled, let next else { return }
@@ -103,7 +115,15 @@ struct GraphCanvas<Host: StudioHost>: View {
         // só vira tela o que está à vista: em cofre grande, mover o mapa não redesenha tudo
         let window = CGRect(origin: .zero, size: size).insetBy(dx: -140, dy: -100)
         Canvas { context, _ in
+            if let area = scene.looseArea {
+                let rect = CGRect(x: center.x + area.minX * zoom, y: center.y + area.minY * zoom,
+                                  width: (area.maxX - area.minX) * zoom, height: (area.maxY - area.minY) * zoom)
+                context.fill(Path(roundedRect: rect, cornerRadius: 14), with: .color(TLColor.muted.opacity(0.07)))
+                context.draw(Text("Sem ligação").font(.caption.weight(.semibold)).foregroundColor(TLColor.muted),
+                             at: CGPoint(x: rect.minX + 12, y: rect.minY + 8), anchor: .topLeading)
+            }
             var plain = Path(), faded = Path(), chosen = Path(), heads = Path()
+            var farPlain = Path(), farFaded = Path(), farChosen = Path()
             for edge in scene.lines {
                 let a = place(edge.from), b = place(edge.to)
                 let box = CGRect(x: min(a.x, b.x), y: min(a.y, b.y), width: abs(a.x - b.x) + 1, height: abs(a.y - b.y) + 1)
@@ -116,15 +136,29 @@ struct GraphCanvas<Host: StudioHost>: View {
                 let tail = CGPoint(x: b.x - dx / length * to, y: b.y - dy / length * to)
                 let hot = selected == edge.from || selected == edge.to
                 let lit = marked.map { $0.contains(edge.from) && $0.contains(edge.to) } ?? true
+                let far = scene.crossing.contains(edge)
                 if hot {
-                    chosen.move(to: head)
-                    chosen.addLine(to: tail)
+                    if far {
+                        farChosen.move(to: head)
+                        farChosen.addLine(to: tail)
+                    } else {
+                        chosen.move(to: head)
+                        chosen.addLine(to: tail)
+                    }
                     if edge.kind != .belongs {
                         let ux = dx / length, uy = dy / length
                         heads.move(to: tail)
                         heads.addLine(to: CGPoint(x: tail.x - ux * 9 - uy * 4.5, y: tail.y - uy * 9 + ux * 4.5))
                         heads.addLine(to: CGPoint(x: tail.x - ux * 9 + uy * 4.5, y: tail.y - uy * 9 - ux * 4.5))
                         heads.closeSubpath()
+                    }
+                } else if far {
+                    if lit {
+                        farPlain.move(to: head)
+                        farPlain.addLine(to: tail)
+                    } else {
+                        farFaded.move(to: head)
+                        farFaded.addLine(to: tail)
                     }
                 } else if lit {
                     plain.move(to: head)
@@ -137,6 +171,9 @@ struct GraphCanvas<Host: StudioHost>: View {
             context.stroke(plain, with: .color(TLColor.muted.opacity(0.4)), lineWidth: 1)
             context.stroke(faded, with: .color(TLColor.muted.opacity(0.12)), lineWidth: 1)
             context.stroke(chosen, with: .color(TLColor.accent), lineWidth: 1.6)
+            context.stroke(farPlain, with: .color(TLColor.muted.opacity(0.45)), style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
+            context.stroke(farFaded, with: .color(TLColor.muted.opacity(0.12)), style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
+            context.stroke(farChosen, with: .color(TLColor.accent), style: StrokeStyle(lineWidth: 1.6, dash: [6, 4]))
             context.fill(heads, with: .color(TLColor.accent))
         }
         .allowsHitTesting(false)
@@ -145,12 +182,12 @@ struct GraphCanvas<Host: StudioHost>: View {
             GraphDisc(node: node, state: scene.states[node.id], side: scene.labels[node.id] ?? .below,
                       selected: selected == node.id, dim: dim,
                       // muito afastado, os nomes se atropelam: ficam os das pastas e os destacados
-                      labeled: zoom >= 0.55 || node.kind == .project || marked?.contains(node.id) == true)
+                      labeled: !node.title.isEmpty && (zoom >= 0.55 || node.kind == .project || marked?.contains(node.id) == true))
                 .equatable()
                 .scaleEffect(shrink)
                 .position(place(node.id))
                 .gesture(drag(node.id, scene: scene, scope: scope))
-                .onTapGesture { select(node.id) }
+                .onTapGesture { tap(node) }
         }
     }
 
@@ -180,7 +217,24 @@ struct GraphCanvas<Host: StudioHost>: View {
     private func highlights(_ graph: StudioGraph, _ selected: String?) -> Set<String>? {
         guard let selected else { return nil }
         if studio.graphMode == .impact { return Set(graph.dependents(of: selected).keys).union([selected]) }
-        return graph.neighbors(selected).union([selected])
+        var out = graph.neighbors(selected).union([selected])
+        // ligação com outro projeto acende também a pasta de lá
+        let home = graph.node(selected)?.project.map(StudioDoc.slug)
+        for id in out {
+            if let other = graph.node(id)?.project, StudioDoc.slug(other) != home { out.insert(StudioGraph.projectID(other)) }
+        }
+        return out
+    }
+
+    private func tap(_ node: GraphNode) {
+        if node.more != nil {
+            if node.id.hasPrefix("done:"), let project { expanded.insert(project) }
+            else if let name = node.project { onProject?(name) }
+        } else if let name = node.outside, let onProject {
+            onProject(name)
+        } else {
+            select(node.id)
+        }
     }
 
     private func select(_ id: String) {
@@ -219,6 +273,12 @@ private struct GraphDisc: View, Equatable {
     let selected: Bool
     let dim: Bool
     let labeled: Bool
+    @Environment(\.colorScheme) private var scheme
+
+    static func == (a: Self, b: Self) -> Bool {
+        a.node == b.node && a.state == b.state && a.side == b.side && a.selected == b.selected
+            && a.dim == b.dim && a.labeled == b.labeled
+    }
 
     private var symbol: String {
         if node.isPrivate { return "lock" }
@@ -239,13 +299,24 @@ private struct GraphDisc: View, Equatable {
     var body: some View {
         let width = node.kind == .project ? Self.folder : Self.item
         let tint = node.kind == .task ? TLColor.muted : node.kind.color
-        Image(systemName: symbol)
-            .font(.system(size: width * 0.44, weight: .medium))
-            .foregroundStyle(tint)
+        Group {
+            if let more = node.more {
+                Text("+\(more)").font(.system(size: 11, weight: .bold)).foregroundStyle(TLColor.muted)
+            } else {
+                Image(systemName: symbol)
+                    .font(.system(size: width * 0.44, weight: .medium))
+                    .foregroundStyle(tint)
+            }
+        }
             .frame(width: width, height: width)
-            .background(tint.opacity(0.13), in: Circle())
+            .background(node.more == nil && node.outside == nil ? tint.opacity(0.13) : Color.clear, in: Circle())
             .background(TLColor.bg, in: Circle())
             .overlay {
+                if node.outside != nil && ring == nil {
+                    Circle().strokeBorder(TLColor.muted, style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                } else if node.more != nil {
+                    Circle().strokeBorder(TLColor.line)
+                }
                 if let ring {
                     Circle().strokeBorder(ring, style: StrokeStyle(lineWidth: 2, dash: state == .stale && !selected ? [3, 2] : []))
                         .padding(-3)
@@ -254,11 +325,17 @@ private struct GraphDisc: View, Equatable {
             .overlay(alignment: alignment) {
                 if labeled { label }
             }
-            .opacity(dim ? 0.35 : 1)
+            // no escuro o disco esmaecido some mais: precisa de um pouco mais
+            .opacity(dim ? (scheme == .dark ? 0.5 : 0.35) : 1)
             .contentShape(Circle().inset(by: -6))
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(node.title + (state == .stale ? ", usa versão antiga" : ""))
+            .accessibilityLabel(spoken)
             .accessibilityAddTraits(.isButton)
+    }
+
+    private var spoken: String {
+        if let more = node.more { return "Mais \(more) \(node.title.isEmpty ? "itens de " + (node.project ?? "") : node.title)" }
+        return node.title + (node.outside.map { ", em " + $0 } ?? "") + (state == .stale ? ", usa versão antiga" : "")
     }
 
     private var alignment: Alignment {
@@ -271,10 +348,18 @@ private struct GraphDisc: View, Equatable {
     }
 
     private var label: some View {
-        let text = Text(node.title)
-            .font(node.kind == .project ? .callout.weight(.bold) : .caption.weight(.semibold))
-            .foregroundStyle(TLColor.text)
-            .lineLimit(2)
+        // fundo discreto: uma linha que passe perto não encosta nas letras
+        let text = VStack(spacing: 0) {
+            Text(node.title)
+                .font(node.kind == .project ? .callout.weight(.bold) : .caption.weight(.semibold))
+                .foregroundStyle(TLColor.text)
+                .lineLimit(2)
+            if let outside = node.outside {
+                Text("em " + outside).font(.caption2).foregroundStyle(TLColor.muted).lineLimit(1)
+            }
+        }
+        .padding(.horizontal, 3)
+        .background(TLColor.bg.opacity(0.85), in: RoundedRectangle(cornerRadius: 5))
         return Group {
             switch side {
             case .below:
@@ -349,9 +434,13 @@ public struct MapView<Host: StudioHost>: View {
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
             Hairline()
-            HStack(spacing: 0) {
-                canvas
-                ScrollView { panel.padding(14) }.frame(width: 280).glass().padding([.vertical, .trailing], 12)
+            GeometryReader { geo in
+                HStack(spacing: 0) {
+                    canvas(shape: project == nil ? nil : Double(max(geo.size.width, 1) / max(geo.size.height - 40, 1)))
+                    if showsPanel {
+                        ScrollView { panel.padding(14) }.frame(width: 280).glass().padding([.vertical, .trailing], 12)
+                    }
+                }
             }
             #else
             VStack(alignment: .leading, spacing: 8) {
@@ -361,7 +450,7 @@ public struct MapView<Host: StudioHost>: View {
             }
             .padding(.horizontal, 16).padding(.vertical, 10)
             Hairline()
-            canvas
+            canvas(shape: nil)
             ScrollView { panel.padding(.horizontal, 16) }.frame(maxHeight: studio.graphSelection == nil ? 72 : 200)
             #endif
         }
@@ -382,11 +471,21 @@ public struct MapView<Host: StudioHost>: View {
         studio.mapProject = nil
     }
 
-    private var canvas: some View {
+    /// Dentro de um projeto e sem nada escolhido, o painel sai e o mapa fica com a largura.
+    private var showsPanel: Bool {
+        guard studio.graphMode == .xray, project != nil else { return true }
+        return studio.graphSelection.flatMap(subject) != nil
+    }
+
+    private func canvas(shape: Double?) -> some View {
         // a legenda tem faixa própria, para nunca cobrir um nó
         VStack(spacing: 0) {
             GraphCanvas(studio: studio, host: host, project: project, kinds: hidden, layered: layered,
-                        reorganize: reorganize, movable: true)
+                        reorganize: reorganize, movable: true, collapsing: true,
+                        onProject: { name in
+                            project = studio.projects.first { StudioDoc.slug($0.name) == StudioDoc.slug(name) }?.name ?? name
+                            studio.graphSelection = nil
+                        }, shape: shape)
             legend.padding(.top, 4)
         }
     }
@@ -504,6 +603,7 @@ public struct MapView<Host: StudioHost>: View {
             if stale.isEmpty { Text("Tudo em dia.").foregroundStyle(TLColor.muted) }
             ForEach(stale.indices, id: \.self) { i in
                 Button {
+                    studio.graphPinned = stale[i].source.id
                     studio.graphSelection = stale[i].source.id
                 } label: {
                     VStack(alignment: .leading) {

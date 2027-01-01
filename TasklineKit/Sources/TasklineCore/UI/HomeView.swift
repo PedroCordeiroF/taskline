@@ -262,7 +262,11 @@ public struct HomeView<Host: StudioHost>: View {
         } else {
             VStack(spacing: 8) {
                 HStack(spacing: 8) { newNote; newTask }
-                HStack(spacing: 8) { diary; search }
+                HStack(spacing: 8) {
+                    diary
+                    if StudioModel.hasMap { map }
+                    search
+                }
             }
         }
         #endif
