@@ -1,0 +1,5897 @@
+{
+ "core": {
+  "space": {
+   "1": {
+    "$type": "spacing",
+    "$value": "4",
+    "$description": "Único espaçamento permitido junto com os outros da escala."
+   },
+   "2": {
+    "$type": "spacing",
+    "$value": "8",
+    "$description": "Único espaçamento permitido junto com os outros da escala."
+   },
+   "3": {
+    "$type": "spacing",
+    "$value": "12",
+    "$description": "Único espaçamento permitido junto com os outros da escala."
+   },
+   "4": {
+    "$type": "spacing",
+    "$value": "16",
+    "$description": "Único espaçamento permitido junto com os outros da escala."
+   },
+   "6": {
+    "$type": "spacing",
+    "$value": "24",
+    "$description": "Único espaçamento permitido junto com os outros da escala."
+   },
+   "8": {
+    "$type": "spacing",
+    "$value": "32",
+    "$description": "Único espaçamento permitido junto com os outros da escala."
+   }
+  },
+  "radius": {
+   "field": {
+    "$type": "borderRadius",
+    "$value": "8",
+    "$description": "Campo e linha"
+   },
+   "card": {
+    "$type": "borderRadius",
+    "$value": "12",
+    "$description": "Cartão e menu"
+   },
+   "modal": {
+    "$type": "borderRadius",
+    "$value": "24",
+    "$description": "Modal e folha"
+   },
+   "capsule": {
+    "$type": "borderRadius",
+    "$value": "999",
+    "$description": "Botão e chip"
+   }
+  },
+  "stroke": {
+   "hairline": {
+    "$type": "borderWidth",
+    "$value": "1",
+    "$description": "Fio e borda de controle"
+   },
+   "focus": {
+    "$type": "borderWidth",
+    "$value": "2",
+    "$description": "Só foco de teclado"
+   },
+   "project": {
+    "$type": "borderWidth",
+    "$value": "3",
+    "$description": "Barra da cor do projeto ou da tarefa. Nunca 4 ou 6."
+   }
+  },
+  "icon": {
+   "sm": {
+    "$type": "sizing",
+    "$value": "12"
+   },
+   "md": {
+    "$type": "sizing",
+    "$value": "16"
+   },
+   "lg": {
+    "$type": "sizing",
+    "$value": "20"
+   }
+  },
+  "opacity": {
+   "disabled": {
+    "$type": "opacity",
+    "$value": "0.45",
+    "$description": "Estado desligado"
+   },
+   "scrim": {
+    "$type": "opacity",
+    "$value": "0.4",
+    "$description": "Fundo atrás de modal"
+   }
+  },
+  "motion": {
+   "duration": {
+    "fast": {
+     "$type": "number",
+     "$value": "150",
+     "$description": "ms. Hover, foco, aparecer"
+    },
+    "spring": {
+     "$type": "number",
+     "$value": "300",
+     "$description": "ms. Resposta da única mola. Respeitar Reduzir Movimento"
+    },
+    "toast": {
+     "$type": "number",
+     "$value": "8000",
+     "$description": "ms. Aviso com Desfazer (hoje 5000)"
+    }
+   }
+  },
+  "font": {
+   "family": {
+    "ui": {
+     "$type": "fontFamilies",
+     "$value": [
+      "Inter"
+     ],
+     "$description": "No app é a fonte do sistema (SF). Inter é o substituto no Penpot."
+    },
+    "title": {
+     "$type": "fontFamilies",
+     "$value": [
+      "Source Serif 4"
+     ],
+     "$description": "No app é a serifa do sistema (New York)."
+    }
+   },
+   "weight": {
+    "regular": {
+     "$type": "fontWeights",
+     "$value": "400"
+    },
+    "semibold": {
+     "$type": "fontWeights",
+     "$value": "600"
+    }
+   }
+  },
+  "project": {
+   "blue": {
+    "$type": "color",
+    "$value": "#A9CCFF",
+    "$description": "Cor de projeto. Só em ponto e barra, nunca preenchendo a linha."
+   },
+   "lilac": {
+    "$type": "color",
+    "$value": "#C9BBFF",
+    "$description": "Cor de projeto. Só em ponto e barra, nunca preenchendo a linha."
+   },
+   "pink": {
+    "$type": "color",
+    "$value": "#FFB2DF",
+    "$description": "Cor de projeto. Só em ponto e barra, nunca preenchendo a linha."
+   },
+   "mint": {
+    "$type": "color",
+    "$value": "#AEEAC6",
+    "$description": "Cor de projeto. Só em ponto e barra, nunca preenchendo a linha."
+   },
+   "peach": {
+    "$type": "color",
+    "$value": "#FFC4A3",
+    "$description": "Cor de projeto. Só em ponto e barra, nunca preenchendo a linha."
+   },
+   "aqua": {
+    "$type": "color",
+    "$value": "#9FE6E6",
+    "$description": "Cor de projeto. Só em ponto e barra, nunca preenchendo a linha."
+   },
+   "coral": {
+    "$type": "color",
+    "$value": "#FFAAA5",
+    "$description": "Cor de projeto. Só em ponto e barra, nunca preenchendo a linha."
+   },
+   "lime": {
+    "$type": "color",
+    "$value": "#D6E89A",
+    "$description": "Cor de projeto. Só em ponto e barra, nunca preenchendo a linha."
+   },
+   "slate": {
+    "$type": "color",
+    "$value": "#D3D6E4",
+    "$description": "Cor de projeto. Só em ponto e barra, nunca preenchendo a linha."
+   }
+  }
+ },
+ "platform/mac": {
+  "size": {
+   "control": {
+    "sm": {
+     "$type": "sizing",
+     "$value": "28"
+    },
+    "md": {
+     "$type": "sizing",
+     "$value": "32"
+    },
+    "lg": {
+     "$type": "sizing",
+     "$value": "40"
+    }
+   },
+   "hit": {
+    "$type": "sizing",
+    "$value": "32",
+    "$description": "Área mínima de clique ou toque, mesmo quando o desenho é menor."
+   },
+   "row": {
+    "$type": "sizing",
+    "$value": "32"
+   }
+  },
+  "layout": {
+   "screen-margin": {
+    "$type": "spacing",
+    "$value": "24",
+    "$description": "Toda tela começa aqui."
+   }
+  },
+  "font": {
+   "size": {
+    "page": {
+     "$type": "fontSizes",
+     "$value": "26",
+     "$description": "Estilo de texto do sistema; cresce com o Dynamic Type."
+    },
+    "section": {
+     "$type": "fontSizes",
+     "$value": "13",
+     "$description": "Estilo de texto do sistema; cresce com o Dynamic Type."
+    },
+    "body": {
+     "$type": "fontSizes",
+     "$value": "13",
+     "$description": "Estilo de texto do sistema; cresce com o Dynamic Type."
+    },
+    "secondary": {
+     "$type": "fontSizes",
+     "$value": "11",
+     "$description": "Estilo de texto do sistema; cresce com o Dynamic Type."
+    },
+    "caption": {
+     "$type": "fontSizes",
+     "$value": "10",
+     "$description": "Estilo de texto do sistema; cresce com o Dynamic Type."
+    }
+   }
+  }
+ },
+ "platform/iphone": {
+  "size": {
+   "control": {
+    "sm": {
+     "$type": "sizing",
+     "$value": "32"
+    },
+    "md": {
+     "$type": "sizing",
+     "$value": "44"
+    },
+    "lg": {
+     "$type": "sizing",
+     "$value": "50"
+    }
+   },
+   "hit": {
+    "$type": "sizing",
+    "$value": "44",
+    "$description": "Área mínima de clique ou toque, mesmo quando o desenho é menor."
+   },
+   "row": {
+    "$type": "sizing",
+    "$value": "44"
+   }
+  },
+  "layout": {
+   "screen-margin": {
+    "$type": "spacing",
+    "$value": "16",
+    "$description": "Toda tela começa aqui."
+   }
+  },
+  "font": {
+   "size": {
+    "page": {
+     "$type": "fontSizes",
+     "$value": "34",
+     "$description": "Estilo de texto do sistema; cresce com o Dynamic Type."
+    },
+    "section": {
+     "$type": "fontSizes",
+     "$value": "17",
+     "$description": "Estilo de texto do sistema; cresce com o Dynamic Type."
+    },
+    "body": {
+     "$type": "fontSizes",
+     "$value": "17",
+     "$description": "Estilo de texto do sistema; cresce com o Dynamic Type."
+    },
+    "secondary": {
+     "$type": "fontSizes",
+     "$value": "15",
+     "$description": "Estilo de texto do sistema; cresce com o Dynamic Type."
+    },
+    "caption": {
+     "$type": "fontSizes",
+     "$value": "12",
+     "$description": "Estilo de texto do sistema; cresce com o Dynamic Type."
+    }
+   }
+  }
+ },
+ "typography": {
+  "type": {
+   "page": {
+    "$type": "typography",
+    "$value": {
+     "fontFamilies": [
+      "{font.family.title}"
+     ],
+     "fontSizes": "{font.size.page}",
+     "fontWeights": "{font.weight.semibold}",
+     "lineHeight": "1.2"
+    }
+   },
+   "section": {
+    "$type": "typography",
+    "$value": {
+     "fontFamilies": [
+      "{font.family.ui}"
+     ],
+     "fontSizes": "{font.size.section}",
+     "fontWeights": "{font.weight.semibold}",
+     "lineHeight": "1.3"
+    }
+   },
+   "body": {
+    "$type": "typography",
+    "$value": {
+     "fontFamilies": [
+      "{font.family.ui}"
+     ],
+     "fontSizes": "{font.size.body}",
+     "fontWeights": "{font.weight.regular}",
+     "lineHeight": "1.4"
+    }
+   },
+   "secondary": {
+    "$type": "typography",
+    "$value": {
+     "fontFamilies": [
+      "{font.family.ui}"
+     ],
+     "fontSizes": "{font.size.secondary}",
+     "fontWeights": "{font.weight.regular}",
+     "lineHeight": "1.4"
+    }
+   },
+   "caption": {
+    "$type": "typography",
+    "$value": {
+     "fontFamilies": [
+      "{font.family.ui}"
+     ],
+     "fontSizes": "{font.size.caption}",
+     "fontWeights": "{font.weight.regular}",
+     "lineHeight": "1.3"
+    }
+   }
+  }
+ },
+ "color/blue-dark": {
+  "color": {
+   "bg": {
+    "app": {
+     "$type": "color",
+     "$value": "#0D0E11"
+    },
+    "sidebar": {
+     "$type": "color",
+     "$value": "#111216"
+    }
+   },
+   "surface": {
+    "1": {
+     "$type": "color",
+     "$value": "#16171C"
+    },
+    "2": {
+     "$type": "color",
+     "$value": "#1D1F25"
+    },
+    "3": {
+     "$type": "color",
+     "$value": "#262830"
+    }
+   },
+   "text": {
+    "primary": {
+     "$type": "color",
+     "$value": "#E9EAEE"
+    },
+    "secondary": {
+     "$type": "color",
+     "$value": "#B4B7C0"
+    },
+    "tertiary": {
+     "$type": "color",
+     "$value": "#90939E"
+    }
+   },
+   "accent": {
+    "fill": {
+     "$type": "color",
+     "$value": "#2D5BFF"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#FFFFFF"
+    },
+    "text": {
+     "$type": "color",
+     "$value": "#6C8CFF"
+    },
+    "ui": {
+     "$type": "color",
+     "$value": "#2D5BFF"
+    },
+    "soft": {
+     "$type": "color",
+     "$value": "#2D5BFF29"
+    }
+   },
+   "border": {
+    "subtle": {
+     "$type": "color",
+     "$value": "#E9EAEE17"
+    },
+    "strong": {
+     "$type": "color",
+     "$value": "#E9EAEE2B"
+    },
+    "control": {
+     "$type": "color",
+     "$value": "#757679"
+    }
+   },
+   "status": {
+    "ok": {
+     "$type": "color",
+     "$value": "#6FDC9A"
+    },
+    "warn": {
+     "$type": "color",
+     "$value": "#F2BD5B"
+    },
+    "bad": {
+     "$type": "color",
+     "$value": "#FF8F8A"
+    },
+    "info": {
+     "$type": "color",
+     "$value": "#72C8F5"
+    },
+    "ai": {
+     "$type": "color",
+     "$value": "#B4B7C0"
+    }
+   },
+   "danger": {
+    "fill": {
+     "$type": "color",
+     "$value": "#C0362C"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#FFFFFF"
+    }
+   },
+   "highlight": {
+    "focus": {
+     "$type": "color",
+     "$value": "#182862"
+    },
+    "attention": {
+     "$type": "color",
+     "$value": "#5B4A2A"
+    },
+    "positive": {
+     "$type": "color",
+     "$value": "#2E5440"
+    },
+    "note": {
+     "$type": "color",
+     "$value": "#194C54"
+    }
+   }
+  }
+ },
+ "color/blue-light": {
+  "color": {
+   "bg": {
+    "app": {
+     "$type": "color",
+     "$value": "#FCFCFA"
+    },
+    "sidebar": {
+     "$type": "color",
+     "$value": "#F1F1ED"
+    }
+   },
+   "surface": {
+    "1": {
+     "$type": "color",
+     "$value": "#F7F7F4"
+    },
+    "2": {
+     "$type": "color",
+     "$value": "#EEEEEA"
+    },
+    "3": {
+     "$type": "color",
+     "$value": "#E4E4DF"
+    }
+   },
+   "text": {
+    "primary": {
+     "$type": "color",
+     "$value": "#16171B"
+    },
+    "secondary": {
+     "$type": "color",
+     "$value": "#42454E"
+    },
+    "tertiary": {
+     "$type": "color",
+     "$value": "#595C66"
+    }
+   },
+   "accent": {
+    "fill": {
+     "$type": "color",
+     "$value": "#2450E6"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#FFFFFF"
+    },
+    "text": {
+     "$type": "color",
+     "$value": "#224CDA"
+    },
+    "ui": {
+     "$type": "color",
+     "$value": "#224CDA"
+    },
+    "soft": {
+     "$type": "color",
+     "$value": "#2450E61C"
+    }
+   },
+   "border": {
+    "subtle": {
+     "$type": "color",
+     "$value": "#16171B17"
+    },
+    "strong": {
+     "$type": "color",
+     "$value": "#16171B2B"
+    },
+    "control": {
+     "$type": "color",
+     "$value": "#7D7D7C"
+    }
+   },
+   "status": {
+    "ok": {
+     "$type": "color",
+     "$value": "#126938"
+    },
+    "warn": {
+     "$type": "color",
+     "$value": "#815100"
+    },
+    "bad": {
+     "$type": "color",
+     "$value": "#AC241D"
+    },
+    "info": {
+     "$type": "color",
+     "$value": "#0D5F8C"
+    },
+    "ai": {
+     "$type": "color",
+     "$value": "#42454E"
+    }
+   },
+   "danger": {
+    "fill": {
+     "$type": "color",
+     "$value": "#C0362C"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#FFFFFF"
+    }
+   },
+   "highlight": {
+    "focus": {
+     "$type": "color",
+     "$value": "#C4CFF5"
+    },
+    "attention": {
+     "$type": "color",
+     "$value": "#DCD0B9"
+    },
+    "positive": {
+     "$type": "color",
+     "$value": "#BFD6C8"
+    },
+    "note": {
+     "$type": "color",
+     "$value": "#BEE0E3"
+    }
+   }
+  }
+ },
+ "color/aura-dark": {
+  "color": {
+   "bg": {
+    "app": {
+     "$type": "color",
+     "$value": "#15141B"
+    },
+    "sidebar": {
+     "$type": "color",
+     "$value": "#110F18"
+    }
+   },
+   "surface": {
+    "1": {
+     "$type": "color",
+     "$value": "#21202E"
+    },
+    "2": {
+     "$type": "color",
+     "$value": "#29263C"
+    },
+    "3": {
+     "$type": "color",
+     "$value": "#332F4A"
+    }
+   },
+   "text": {
+    "primary": {
+     "$type": "color",
+     "$value": "#EDECEE"
+    },
+    "secondary": {
+     "$type": "color",
+     "$value": "#BDBBC8"
+    },
+    "tertiary": {
+     "$type": "color",
+     "$value": "#9E9AAE"
+    }
+   },
+   "accent": {
+    "fill": {
+     "$type": "color",
+     "$value": "#A277FF"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#15141B"
+    },
+    "text": {
+     "$type": "color",
+     "$value": "#B795FF"
+    },
+    "ui": {
+     "$type": "color",
+     "$value": "#A277FF"
+    },
+    "soft": {
+     "$type": "color",
+     "$value": "#A277FF29"
+    }
+   },
+   "border": {
+    "subtle": {
+     "$type": "color",
+     "$value": "#EDECEE17"
+    },
+    "strong": {
+     "$type": "color",
+     "$value": "#EDECEE2B"
+    },
+    "control": {
+     "$type": "color",
+     "$value": "#7C7B84"
+    }
+   },
+   "status": {
+    "ok": {
+     "$type": "color",
+     "$value": "#61FFCA"
+    },
+    "warn": {
+     "$type": "color",
+     "$value": "#FFCA85"
+    },
+    "bad": {
+     "$type": "color",
+     "$value": "#FF8A8A"
+    },
+    "info": {
+     "$type": "color",
+     "$value": "#82E2FF"
+    },
+    "ai": {
+     "$type": "color",
+     "$value": "#BDBBC8"
+    }
+   },
+   "danger": {
+    "fill": {
+     "$type": "color",
+     "$value": "#C0362C"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#FFFFFF"
+    }
+   },
+   "highlight": {
+    "focus": {
+     "$type": "color",
+     "$value": "#4B3A72"
+    },
+    "attention": {
+     "$type": "color",
+     "$value": "#65523F"
+    },
+    "positive": {
+     "$type": "color",
+     "$value": "#2F6456"
+    },
+    "note": {
+     "$type": "color",
+     "$value": "#624069"
+    }
+   }
+  }
+ },
+ "color/aura-light": {
+  "color": {
+   "bg": {
+    "app": {
+     "$type": "color",
+     "$value": "#F8F6FD"
+    },
+    "sidebar": {
+     "$type": "color",
+     "$value": "#EFEBF8"
+    }
+   },
+   "surface": {
+    "1": {
+     "$type": "color",
+     "$value": "#FFFFFF"
+    },
+    "2": {
+     "$type": "color",
+     "$value": "#EDE8F7"
+    },
+    "3": {
+     "$type": "color",
+     "$value": "#E2DBF2"
+    }
+   },
+   "text": {
+    "primary": {
+     "$type": "color",
+     "$value": "#25222F"
+    },
+    "secondary": {
+     "$type": "color",
+     "$value": "#4A4559"
+    },
+    "tertiary": {
+     "$type": "color",
+     "$value": "#5D586D"
+    }
+   },
+   "accent": {
+    "fill": {
+     "$type": "color",
+     "$value": "#6B3FD4"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#FFFFFF"
+    },
+    "text": {
+     "$type": "color",
+     "$value": "#5F32C6"
+    },
+    "ui": {
+     "$type": "color",
+     "$value": "#5F32C6"
+    },
+    "soft": {
+     "$type": "color",
+     "$value": "#6B3FD41C"
+    }
+   },
+   "border": {
+    "subtle": {
+     "$type": "color",
+     "$value": "#25222F17"
+    },
+    "strong": {
+     "$type": "color",
+     "$value": "#25222F2B"
+    },
+    "control": {
+     "$type": "color",
+     "$value": "#7C7C7D"
+    }
+   },
+   "status": {
+    "ok": {
+     "$type": "color",
+     "$value": "#0F6E52"
+    },
+    "warn": {
+     "$type": "color",
+     "$value": "#875200"
+    },
+    "bad": {
+     "$type": "color",
+     "$value": "#B3262C"
+    },
+    "info": {
+     "$type": "color",
+     "$value": "#0B6285"
+    },
+    "ai": {
+     "$type": "color",
+     "$value": "#4A4559"
+    }
+   },
+   "danger": {
+    "fill": {
+     "$type": "color",
+     "$value": "#C0362C"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#FFFFFF"
+    }
+   },
+   "highlight": {
+    "focus": {
+     "$type": "color",
+     "$value": "#D6CAF3"
+    },
+    "attention": {
+     "$type": "color",
+     "$value": "#DBCBBB"
+    },
+    "positive": {
+     "$type": "color",
+     "$value": "#BBD3D1"
+    },
+    "note": {
+     "$type": "color",
+     "$value": "#E1C6E6"
+    }
+   }
+  }
+ },
+ "color/dracula-dark": {
+  "color": {
+   "bg": {
+    "app": {
+     "$type": "color",
+     "$value": "#242633"
+    },
+    "sidebar": {
+     "$type": "color",
+     "$value": "#1E1F29"
+    }
+   },
+   "surface": {
+    "1": {
+     "$type": "color",
+     "$value": "#282A36"
+    },
+    "2": {
+     "$type": "color",
+     "$value": "#2D3040"
+    },
+    "3": {
+     "$type": "color",
+     "$value": "#343746"
+    }
+   },
+   "text": {
+    "primary": {
+     "$type": "color",
+     "$value": "#F8F8F2"
+    },
+    "secondary": {
+     "$type": "color",
+     "$value": "#D3D5E1"
+    },
+    "tertiary": {
+     "$type": "color",
+     "$value": "#B8BBCF"
+    }
+   },
+   "accent": {
+    "fill": {
+     "$type": "color",
+     "$value": "#BD93F9"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#0D1008"
+    },
+    "text": {
+     "$type": "color",
+     "$value": "#CEAEFA"
+    },
+    "ui": {
+     "$type": "color",
+     "$value": "#BD93F9"
+    },
+    "soft": {
+     "$type": "color",
+     "$value": "#BD93F929"
+    }
+   },
+   "border": {
+    "subtle": {
+     "$type": "color",
+     "$value": "#F8F8F217"
+    },
+    "strong": {
+     "$type": "color",
+     "$value": "#F8F8F22B"
+    },
+    "control": {
+     "$type": "color",
+     "$value": "#818389"
+    }
+   },
+   "status": {
+    "ok": {
+     "$type": "color",
+     "$value": "#6FDC9A"
+    },
+    "warn": {
+     "$type": "color",
+     "$value": "#F2BD5B"
+    },
+    "bad": {
+     "$type": "color",
+     "$value": "#FFA4A0"
+    },
+    "info": {
+     "$type": "color",
+     "$value": "#72C8F5"
+    },
+    "ai": {
+     "$type": "color",
+     "$value": "#72C8F5"
+    }
+   },
+   "danger": {
+    "fill": {
+     "$type": "color",
+     "$value": "#C0362C"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#FFFFFF"
+    }
+   },
+   "highlight": {
+    "focus": {
+     "$type": "color",
+     "$value": "#584B76"
+    },
+    "attention": {
+     "$type": "color",
+     "$value": "#6A5941"
+    },
+    "positive": {
+     "$type": "color",
+     "$value": "#3E6456"
+    },
+    "note": {
+     "$type": "color",
+     "$value": "#285C6A"
+    }
+   }
+  }
+ },
+ "color/dracula-light": {
+  "color": {
+   "bg": {
+    "app": {
+     "$type": "color",
+     "$value": "#FCFBFD"
+    },
+    "sidebar": {
+     "$type": "color",
+     "$value": "#F3F2F8"
+    }
+   },
+   "surface": {
+    "1": {
+     "$type": "color",
+     "$value": "#F6F5FA"
+    },
+    "2": {
+     "$type": "color",
+     "$value": "#ECEAF4"
+    },
+    "3": {
+     "$type": "color",
+     "$value": "#E2E0EA"
+    }
+   },
+   "text": {
+    "primary": {
+     "$type": "color",
+     "$value": "#1E1F29"
+    },
+    "secondary": {
+     "$type": "color",
+     "$value": "#474A5D"
+    },
+    "tertiary": {
+     "$type": "color",
+     "$value": "#585B6E"
+    }
+   },
+   "accent": {
+    "fill": {
+     "$type": "color",
+     "$value": "#7C3AED"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#FFFFFF"
+    },
+    "text": {
+     "$type": "color",
+     "$value": "#7034D5"
+    },
+    "ui": {
+     "$type": "color",
+     "$value": "#7034D5"
+    },
+    "soft": {
+     "$type": "color",
+     "$value": "#7C3AED1C"
+    }
+   },
+   "border": {
+    "subtle": {
+     "$type": "color",
+     "$value": "#1E1F2917"
+    },
+    "strong": {
+     "$type": "color",
+     "$value": "#1E1F292B"
+    },
+    "control": {
+     "$type": "color",
+     "$value": "#7D7D81"
+    }
+   },
+   "status": {
+    "ok": {
+     "$type": "color",
+     "$value": "#116837"
+    },
+    "warn": {
+     "$type": "color",
+     "$value": "#7F5000"
+    },
+    "bad": {
+     "$type": "color",
+     "$value": "#AA241C"
+    },
+    "info": {
+     "$type": "color",
+     "$value": "#0D5F8C"
+    },
+    "ai": {
+     "$type": "color",
+     "$value": "#0D5F8C"
+    }
+   },
+   "danger": {
+    "fill": {
+     "$type": "color",
+     "$value": "#C0362C"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#FFFFFF"
+    }
+   },
+   "highlight": {
+    "focus": {
+     "$type": "color",
+     "$value": "#DBC9F9"
+    },
+    "attention": {
+     "$type": "color",
+     "$value": "#DCCFBB"
+    },
+    "positive": {
+     "$type": "color",
+     "$value": "#BFD5CA"
+    },
+    "note": {
+     "$type": "color",
+     "$value": "#BEDFE6"
+    }
+   }
+  }
+ },
+ "color/catppuccin-dark": {
+  "color": {
+   "bg": {
+    "app": {
+     "$type": "color",
+     "$value": "#1E1E2E"
+    },
+    "sidebar": {
+     "$type": "color",
+     "$value": "#181825"
+    }
+   },
+   "surface": {
+    "1": {
+     "$type": "color",
+     "$value": "#27273A"
+    },
+    "2": {
+     "$type": "color",
+     "$value": "#313244"
+    },
+    "3": {
+     "$type": "color",
+     "$value": "#45475A"
+    }
+   },
+   "text": {
+    "primary": {
+     "$type": "color",
+     "$value": "#DBE1F7"
+    },
+    "secondary": {
+     "$type": "color",
+     "$value": "#BAC2DE"
+    },
+    "tertiary": {
+     "$type": "color",
+     "$value": "#A6ADC8"
+    }
+   },
+   "accent": {
+    "fill": {
+     "$type": "color",
+     "$value": "#CBA6F7"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#1E1E2E"
+    },
+    "text": {
+     "$type": "color",
+     "$value": "#CBA6F7"
+    },
+    "ui": {
+     "$type": "color",
+     "$value": "#CBA6F7"
+    },
+    "soft": {
+     "$type": "color",
+     "$value": "#CBA6F729"
+    }
+   },
+   "border": {
+    "subtle": {
+     "$type": "color",
+     "$value": "#DBE1F717"
+    },
+    "strong": {
+     "$type": "color",
+     "$value": "#DBE1F72B"
+    },
+    "control": {
+     "$type": "color",
+     "$value": "#9596A1"
+    }
+   },
+   "status": {
+    "ok": {
+     "$type": "color",
+     "$value": "#A6E3A1"
+    },
+    "warn": {
+     "$type": "color",
+     "$value": "#F9E2AF"
+    },
+    "bad": {
+     "$type": "color",
+     "$value": "#F38BA8"
+    },
+    "info": {
+     "$type": "color",
+     "$value": "#89DCEB"
+    },
+    "ai": {
+     "$type": "color",
+     "$value": "#BAC2DE"
+    }
+   },
+   "danger": {
+    "fill": {
+     "$type": "color",
+     "$value": "#C0362C"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#FFFFFF"
+    }
+   },
+   "highlight": {
+    "focus": {
+     "$type": "color",
+     "$value": "#60527A"
+    },
+    "attention": {
+     "$type": "color",
+     "$value": "#625B56"
+    },
+    "positive": {
+     "$type": "color",
+     "$value": "#4C6155"
+    },
+    "note": {
+     "$type": "color",
+     "$value": "#515475"
+    }
+   }
+  }
+ },
+ "color/catppuccin-light": {
+  "color": {
+   "bg": {
+    "app": {
+     "$type": "color",
+     "$value": "#EFF1F5"
+    },
+    "sidebar": {
+     "$type": "color",
+     "$value": "#E6E9EF"
+    }
+   },
+   "surface": {
+    "1": {
+     "$type": "color",
+     "$value": "#FFFFFF"
+    },
+    "2": {
+     "$type": "color",
+     "$value": "#E6E9EF"
+    },
+    "3": {
+     "$type": "color",
+     "$value": "#DCE0E8"
+    }
+   },
+   "text": {
+    "primary": {
+     "$type": "color",
+     "$value": "#42455B"
+    },
+    "secondary": {
+     "$type": "color",
+     "$value": "#4C4F69"
+    },
+    "tertiary": {
+     "$type": "color",
+     "$value": "#55586E"
+    }
+   },
+   "accent": {
+    "fill": {
+     "$type": "color",
+     "$value": "#8839EF"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#FFFFFF"
+    },
+    "text": {
+     "$type": "color",
+     "$value": "#7A2BE0"
+    },
+    "ui": {
+     "$type": "color",
+     "$value": "#7A2BE0"
+    },
+    "soft": {
+     "$type": "color",
+     "$value": "#8839EF1C"
+    }
+   },
+   "border": {
+    "subtle": {
+     "$type": "color",
+     "$value": "#42455B17"
+    },
+    "strong": {
+     "$type": "color",
+     "$value": "#42455B2B"
+    },
+    "control": {
+     "$type": "color",
+     "$value": "#7F7F81"
+    }
+   },
+   "status": {
+    "ok": {
+     "$type": "color",
+     "$value": "#2D741D"
+    },
+    "warn": {
+     "$type": "color",
+     "$value": "#8F5A0B"
+    },
+    "bad": {
+     "$type": "color",
+     "$value": "#C00F36"
+    },
+    "info": {
+     "$type": "color",
+     "$value": "#04657F"
+    },
+    "ai": {
+     "$type": "color",
+     "$value": "#4C4F69"
+    }
+   },
+   "danger": {
+    "fill": {
+     "$type": "color",
+     "$value": "#C0362C"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#FFFFFF"
+    }
+   },
+   "highlight": {
+    "focus": {
+     "$type": "color",
+     "$value": "#D6C5F4"
+    },
+    "attention": {
+     "$type": "color",
+     "$value": "#D6CAB8"
+    },
+    "positive": {
+     "$type": "color",
+     "$value": "#BDD2BD"
+    },
+    "note": {
+     "$type": "color",
+     "$value": "#C7CDE9"
+    }
+   }
+  }
+ },
+ "color/punchplum-dark": {
+  "color": {
+   "bg": {
+    "app": {
+     "$type": "color",
+     "$value": "#1C1724"
+    },
+    "sidebar": {
+     "$type": "color",
+     "$value": "#16121B"
+    }
+   },
+   "surface": {
+    "1": {
+     "$type": "color",
+     "$value": "#211B2B"
+    },
+    "2": {
+     "$type": "color",
+     "$value": "#272032"
+    },
+    "3": {
+     "$type": "color",
+     "$value": "#332A42"
+    }
+   },
+   "text": {
+    "primary": {
+     "$type": "color",
+     "$value": "#F5EEFC"
+    },
+    "secondary": {
+     "$type": "color",
+     "$value": "#C8BED5"
+    },
+    "tertiary": {
+     "$type": "color",
+     "$value": "#B0A6BE"
+    }
+   },
+   "accent": {
+    "fill": {
+     "$type": "color",
+     "$value": "#E05297"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#0D1008"
+    },
+    "text": {
+     "$type": "color",
+     "$value": "#EB8DBA"
+    },
+    "ui": {
+     "$type": "color",
+     "$value": "#E05297"
+    },
+    "soft": {
+     "$type": "color",
+     "$value": "#E0529729"
+    }
+   },
+   "border": {
+    "subtle": {
+     "$type": "color",
+     "$value": "#F5EEFC17"
+    },
+    "strong": {
+     "$type": "color",
+     "$value": "#F5EEFC2B"
+    },
+    "control": {
+     "$type": "color",
+     "$value": "#7D7984"
+    }
+   },
+   "status": {
+    "ok": {
+     "$type": "color",
+     "$value": "#6FDC9A"
+    },
+    "warn": {
+     "$type": "color",
+     "$value": "#F2BD5B"
+    },
+    "bad": {
+     "$type": "color",
+     "$value": "#FF8F8A"
+    },
+    "info": {
+     "$type": "color",
+     "$value": "#72C8F5"
+    },
+    "ai": {
+     "$type": "color",
+     "$value": "#72C8F5"
+    }
+   },
+   "danger": {
+    "fill": {
+     "$type": "color",
+     "$value": "#C0362C"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#FFFFFF"
+    }
+   },
+   "highlight": {
+    "focus": {
+     "$type": "color",
+     "$value": "#5F2B4B"
+    },
+    "attention": {
+     "$type": "color",
+     "$value": "#654F37"
+    },
+    "positive": {
+     "$type": "color",
+     "$value": "#385A4C"
+    },
+    "note": {
+     "$type": "color",
+     "$value": "#4C3E6E"
+    }
+   }
+  }
+ },
+ "color/punchplum-light": {
+  "color": {
+   "bg": {
+    "app": {
+     "$type": "color",
+     "$value": "#FBF9FC"
+    },
+    "sidebar": {
+     "$type": "color",
+     "$value": "#F4EFF8"
+    }
+   },
+   "surface": {
+    "1": {
+     "$type": "color",
+     "$value": "#F6F2F9"
+    },
+    "2": {
+     "$type": "color",
+     "$value": "#EFE9F4"
+    },
+    "3": {
+     "$type": "color",
+     "$value": "#E4DEEA"
+    }
+   },
+   "text": {
+    "primary": {
+     "$type": "color",
+     "$value": "#1C1724"
+    },
+    "secondary": {
+     "$type": "color",
+     "$value": "#4E435E"
+    },
+    "tertiary": {
+     "$type": "color",
+     "$value": "#5F556E"
+    }
+   },
+   "accent": {
+    "fill": {
+     "$type": "color",
+     "$value": "#BE185D"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#FFFFFF"
+    },
+    "text": {
+     "$type": "color",
+     "$value": "#AB1654"
+    },
+    "ui": {
+     "$type": "color",
+     "$value": "#AB1654"
+    },
+    "soft": {
+     "$type": "color",
+     "$value": "#BE185D1C"
+    }
+   },
+   "border": {
+    "subtle": {
+     "$type": "color",
+     "$value": "#1C172417"
+    },
+    "strong": {
+     "$type": "color",
+     "$value": "#1C17242B"
+    },
+    "control": {
+     "$type": "color",
+     "$value": "#7D7B80"
+    }
+   },
+   "status": {
+    "ok": {
+     "$type": "color",
+     "$value": "#116737"
+    },
+    "warn": {
+     "$type": "color",
+     "$value": "#7D4F00"
+    },
+    "bad": {
+     "$type": "color",
+     "$value": "#AA241C"
+    },
+    "info": {
+     "$type": "color",
+     "$value": "#0D5E8B"
+    },
+    "ai": {
+     "$type": "color",
+     "$value": "#0D5E8B"
+    }
+   },
+   "danger": {
+    "fill": {
+     "$type": "color",
+     "$value": "#C0362C"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#FFFFFF"
+    }
+   },
+   "highlight": {
+    "focus": {
+     "$type": "color",
+     "$value": "#EBBED3"
+    },
+    "attention": {
+     "$type": "color",
+     "$value": "#DACDBA"
+    },
+    "positive": {
+     "$type": "color",
+     "$value": "#BED3C9"
+    },
+    "note": {
+     "$type": "color",
+     "$value": "#D9CDF1"
+    }
+   }
+  }
+ },
+ "color/rosepine-dark": {
+  "color": {
+   "bg": {
+    "app": {
+     "$type": "color",
+     "$value": "#1F1D2E"
+    },
+    "sidebar": {
+     "$type": "color",
+     "$value": "#191724"
+    }
+   },
+   "surface": {
+    "1": {
+     "$type": "color",
+     "$value": "#211E32"
+    },
+    "2": {
+     "$type": "color",
+     "$value": "#26233A"
+    },
+    "3": {
+     "$type": "color",
+     "$value": "#2D2942"
+    }
+   },
+   "text": {
+    "primary": {
+     "$type": "color",
+     "$value": "#E0DEF4"
+    },
+    "secondary": {
+     "$type": "color",
+     "$value": "#DCDAE9"
+    },
+    "tertiary": {
+     "$type": "color",
+     "$value": "#C1BFD3"
+    }
+   },
+   "accent": {
+    "fill": {
+     "$type": "color",
+     "$value": "#EB6F92"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#0D1008"
+    },
+    "text": {
+     "$type": "color",
+     "$value": "#F4AEC2"
+    },
+    "ui": {
+     "$type": "color",
+     "$value": "#EB6F92"
+    },
+    "soft": {
+     "$type": "color",
+     "$value": "#EB6F9229"
+    }
+   },
+   "border": {
+    "subtle": {
+     "$type": "color",
+     "$value": "#E0DEF417"
+    },
+    "strong": {
+     "$type": "color",
+     "$value": "#E0DEF42B"
+    },
+    "control": {
+     "$type": "color",
+     "$value": "#7A7887"
+    }
+   },
+   "status": {
+    "ok": {
+     "$type": "color",
+     "$value": "#6FDC9A"
+    },
+    "warn": {
+     "$type": "color",
+     "$value": "#F2BD5B"
+    },
+    "bad": {
+     "$type": "color",
+     "$value": "#FFABA7"
+    },
+    "info": {
+     "$type": "color",
+     "$value": "#79CBF6"
+    },
+    "ai": {
+     "$type": "color",
+     "$value": "#79CBF6"
+    }
+   },
+   "danger": {
+    "fill": {
+     "$type": "color",
+     "$value": "#C0362C"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#FFFFFF"
+    }
+   },
+   "highlight": {
+    "focus": {
+     "$type": "color",
+     "$value": "#643950"
+    },
+    "attention": {
+     "$type": "color",
+     "$value": "#67533D"
+    },
+    "positive": {
+     "$type": "color",
+     "$value": "#3A5E53"
+    },
+    "note": {
+     "$type": "color",
+     "$value": "#4E4275"
+    }
+   }
+  }
+ },
+ "color/rosepine-light": {
+  "color": {
+   "bg": {
+    "app": {
+     "$type": "color",
+     "$value": "#FAF4ED"
+    },
+    "sidebar": {
+     "$type": "color",
+     "$value": "#F2E9E1"
+    }
+   },
+   "surface": {
+    "1": {
+     "$type": "color",
+     "$value": "#F5EDE4"
+    },
+    "2": {
+     "$type": "color",
+     "$value": "#EDE4DB"
+    },
+    "3": {
+     "$type": "color",
+     "$value": "#E4DCD5"
+    }
+   },
+   "text": {
+    "primary": {
+     "$type": "color",
+     "$value": "#433E63"
+    },
+    "secondary": {
+     "$type": "color",
+     "$value": "#4D486A"
+    },
+    "tertiary": {
+     "$type": "color",
+     "$value": "#5F5A78"
+    }
+   },
+   "accent": {
+    "fill": {
+     "$type": "color",
+     "$value": "#B6687E"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#0D1008"
+    },
+    "text": {
+     "$type": "color",
+     "$value": "#894B5D"
+    },
+    "ui": {
+     "$type": "color",
+     "$value": "#894B5D"
+    },
+    "soft": {
+     "$type": "color",
+     "$value": "#B4637A1C"
+    }
+   },
+   "border": {
+    "subtle": {
+     "$type": "color",
+     "$value": "#433E6317"
+    },
+    "strong": {
+     "$type": "color",
+     "$value": "#433E632B"
+    },
+    "control": {
+     "$type": "color",
+     "$value": "#817C7B"
+    }
+   },
+   "status": {
+    "ok": {
+     "$type": "color",
+     "$value": "#116435"
+    },
+    "warn": {
+     "$type": "color",
+     "$value": "#7A4D00"
+    },
+    "bad": {
+     "$type": "color",
+     "$value": "#A3231B"
+    },
+    "info": {
+     "$type": "color",
+     "$value": "#0C5B86"
+    },
+    "ai": {
+     "$type": "color",
+     "$value": "#0C5B86"
+    }
+   },
+   "danger": {
+    "fill": {
+     "$type": "color",
+     "$value": "#C0362C"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#FFFFFF"
+    }
+   },
+   "highlight": {
+    "focus": {
+     "$type": "color",
+     "$value": "#E8CECF"
+    },
+    "attention": {
+     "$type": "color",
+     "$value": "#D9C9AF"
+    },
+    "positive": {
+     "$type": "color",
+     "$value": "#BDCFBD"
+    },
+    "note": {
+     "$type": "color",
+     "$value": "#D9C9E5"
+    }
+   }
+  }
+ },
+ "color/berryslate-dark": {
+  "color": {
+   "bg": {
+    "app": {
+     "$type": "color",
+     "$value": "#181B2B"
+    },
+    "sidebar": {
+     "$type": "color",
+     "$value": "#131521"
+    }
+   },
+   "surface": {
+    "1": {
+     "$type": "color",
+     "$value": "#1D2134"
+    },
+    "2": {
+     "$type": "color",
+     "$value": "#22273D"
+    },
+    "3": {
+     "$type": "color",
+     "$value": "#2C3350"
+    }
+   },
+   "text": {
+    "primary": {
+     "$type": "color",
+     "$value": "#EEF2FF"
+    },
+    "secondary": {
+     "$type": "color",
+     "$value": "#BBC2DB"
+    },
+    "tertiary": {
+     "$type": "color",
+     "$value": "#A2AAC6"
+    }
+   },
+   "accent": {
+    "fill": {
+     "$type": "color",
+     "$value": "#F0657B"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#0D1008"
+    },
+    "text": {
+     "$type": "color",
+     "$value": "#F48C9C"
+    },
+    "ui": {
+     "$type": "color",
+     "$value": "#F0657B"
+    },
+    "soft": {
+     "$type": "color",
+     "$value": "#F0657B29"
+    }
+   },
+   "border": {
+    "subtle": {
+     "$type": "color",
+     "$value": "#EEF2FF17"
+    },
+    "strong": {
+     "$type": "color",
+     "$value": "#EEF2FF2B"
+    },
+    "control": {
+     "$type": "color",
+     "$value": "#7A7D89"
+    }
+   },
+   "status": {
+    "ok": {
+     "$type": "color",
+     "$value": "#6FDC9A"
+    },
+    "warn": {
+     "$type": "color",
+     "$value": "#F2BD5B"
+    },
+    "bad": {
+     "$type": "color",
+     "$value": "#FF8F8A"
+    },
+    "info": {
+     "$type": "color",
+     "$value": "#72C8F5"
+    },
+    "ai": {
+     "$type": "color",
+     "$value": "#72C8F5"
+    }
+   },
+   "danger": {
+    "fill": {
+     "$type": "color",
+     "$value": "#C0362C"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#FFFFFF"
+    }
+   },
+   "highlight": {
+    "focus": {
+     "$type": "color",
+     "$value": "#613446"
+    },
+    "attention": {
+     "$type": "color",
+     "$value": "#62523B"
+    },
+    "positive": {
+     "$type": "color",
+     "$value": "#365D51"
+    },
+    "note": {
+     "$type": "color",
+     "$value": "#494173"
+    }
+   }
+  }
+ },
+ "color/berryslate-light": {
+  "color": {
+   "bg": {
+    "app": {
+     "$type": "color",
+     "$value": "#F8F9FC"
+    },
+    "sidebar": {
+     "$type": "color",
+     "$value": "#EDF0F8"
+    }
+   },
+   "surface": {
+    "1": {
+     "$type": "color",
+     "$value": "#F1F4FA"
+    },
+    "2": {
+     "$type": "color",
+     "$value": "#E7EBF5"
+    },
+    "3": {
+     "$type": "color",
+     "$value": "#DDE1EB"
+    }
+   },
+   "text": {
+    "primary": {
+     "$type": "color",
+     "$value": "#181B2B"
+    },
+    "secondary": {
+     "$type": "color",
+     "$value": "#424864"
+    },
+    "tertiary": {
+     "$type": "color",
+     "$value": "#535974"
+    }
+   },
+   "accent": {
+    "fill": {
+     "$type": "color",
+     "$value": "#C82849"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#FFFFFF"
+    },
+    "text": {
+     "$type": "color",
+     "$value": "#AC223F"
+    },
+    "ui": {
+     "$type": "color",
+     "$value": "#AC223F"
+    },
+    "soft": {
+     "$type": "color",
+     "$value": "#C828491C"
+    }
+   },
+   "border": {
+    "subtle": {
+     "$type": "color",
+     "$value": "#181B2B17"
+    },
+    "strong": {
+     "$type": "color",
+     "$value": "#181B2B2B"
+    },
+    "control": {
+     "$type": "color",
+     "$value": "#7A7C81"
+    }
+   },
+   "status": {
+    "ok": {
+     "$type": "color",
+     "$value": "#116837"
+    },
+    "warn": {
+     "$type": "color",
+     "$value": "#7F5000"
+    },
+    "bad": {
+     "$type": "color",
+     "$value": "#A8241C"
+    },
+    "info": {
+     "$type": "color",
+     "$value": "#0D5F8C"
+    },
+    "ai": {
+     "$type": "color",
+     "$value": "#0D5F8C"
+    }
+   },
+   "danger": {
+    "fill": {
+     "$type": "color",
+     "$value": "#C0362C"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#FFFFFF"
+    }
+   },
+   "highlight": {
+    "focus": {
+     "$type": "color",
+     "$value": "#ECC3CD"
+    },
+    "attention": {
+     "$type": "color",
+     "$value": "#D9CDBA"
+    },
+    "positive": {
+     "$type": "color",
+     "$value": "#BCD3C9"
+    },
+    "note": {
+     "$type": "color",
+     "$value": "#D7CDF1"
+    }
+   }
+  }
+ },
+ "color/gruvbox-dark": {
+  "color": {
+   "bg": {
+    "app": {
+     "$type": "color",
+     "$value": "#282828"
+    },
+    "sidebar": {
+     "$type": "color",
+     "$value": "#1D2021"
+    }
+   },
+   "surface": {
+    "1": {
+     "$type": "color",
+     "$value": "#32302F"
+    },
+    "2": {
+     "$type": "color",
+     "$value": "#3C3836"
+    },
+    "3": {
+     "$type": "color",
+     "$value": "#504945"
+    }
+   },
+   "text": {
+    "primary": {
+     "$type": "color",
+     "$value": "#F0E5C7"
+    },
+    "secondary": {
+     "$type": "color",
+     "$value": "#D5C4A1"
+    },
+    "tertiary": {
+     "$type": "color",
+     "$value": "#BDAE93"
+    }
+   },
+   "accent": {
+    "fill": {
+     "$type": "color",
+     "$value": "#FE8019"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#282828"
+    },
+    "text": {
+     "$type": "color",
+     "$value": "#FE9137"
+    },
+    "ui": {
+     "$type": "color",
+     "$value": "#FE8019"
+    },
+    "soft": {
+     "$type": "color",
+     "$value": "#FE801929"
+    }
+   },
+   "border": {
+    "subtle": {
+     "$type": "color",
+     "$value": "#F0E5C717"
+    },
+    "strong": {
+     "$type": "color",
+     "$value": "#F0E5C72B"
+    },
+    "control": {
+     "$type": "color",
+     "$value": "#9D9B97"
+    }
+   },
+   "status": {
+    "ok": {
+     "$type": "color",
+     "$value": "#B8BB26"
+    },
+    "warn": {
+     "$type": "color",
+     "$value": "#FABD2F"
+    },
+    "bad": {
+     "$type": "color",
+     "$value": "#FB8272"
+    },
+    "info": {
+     "$type": "color",
+     "$value": "#89AA9D"
+    },
+    "ai": {
+     "$type": "color",
+     "$value": "#D5C4A1"
+    }
+   },
+   "danger": {
+    "fill": {
+     "$type": "color",
+     "$value": "#C0362C"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#FFFFFF"
+    }
+   },
+   "highlight": {
+    "focus": {
+     "$type": "color",
+     "$value": "#794922"
+    },
+    "attention": {
+     "$type": "color",
+     "$value": "#6F5B2A"
+    },
+    "positive": {
+     "$type": "color",
+     "$value": "#595A27"
+    },
+    "note": {
+     "$type": "color",
+     "$value": "#62484F"
+    }
+   }
+  }
+ },
+ "color/gruvbox-light": {
+  "color": {
+   "bg": {
+    "app": {
+     "$type": "color",
+     "$value": "#FBF1C7"
+    },
+    "sidebar": {
+     "$type": "color",
+     "$value": "#F2E5BC"
+    }
+   },
+   "surface": {
+    "1": {
+     "$type": "color",
+     "$value": "#F9F5D7"
+    },
+    "2": {
+     "$type": "color",
+     "$value": "#EBDBB2"
+    },
+    "3": {
+     "$type": "color",
+     "$value": "#E0CFA9"
+    }
+   },
+   "text": {
+    "primary": {
+     "$type": "color",
+     "$value": "#3C3836"
+    },
+    "secondary": {
+     "$type": "color",
+     "$value": "#504945"
+    },
+    "tertiary": {
+     "$type": "color",
+     "$value": "#5F554E"
+    }
+   },
+   "accent": {
+    "fill": {
+     "$type": "color",
+     "$value": "#AF3A03"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#FFFFFF"
+    },
+    "text": {
+     "$type": "color",
+     "$value": "#9A3302"
+    },
+    "ui": {
+     "$type": "color",
+     "$value": "#9A3302"
+    },
+    "soft": {
+     "$type": "color",
+     "$value": "#AF3A031C"
+    }
+   },
+   "border": {
+    "subtle": {
+     "$type": "color",
+     "$value": "#3C383617"
+    },
+    "strong": {
+     "$type": "color",
+     "$value": "#3C38362B"
+    },
+    "control": {
+     "$type": "color",
+     "$value": "#757366"
+    }
+   },
+   "status": {
+    "ok": {
+     "$type": "color",
+     "$value": "#5F5A00"
+    },
+    "warn": {
+     "$type": "color",
+     "$value": "#8A5300"
+    },
+    "bad": {
+     "$type": "color",
+     "$value": "#9D0006"
+    },
+    "info": {
+     "$type": "color",
+     "$value": "#076678"
+    },
+    "ai": {
+     "$type": "color",
+     "$value": "#504945"
+    }
+   },
+   "danger": {
+    "fill": {
+     "$type": "color",
+     "$value": "#C0362C"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#FFFFFF"
+    }
+   },
+   "highlight": {
+    "focus": {
+     "$type": "color",
+     "$value": "#E9C598"
+    },
+    "attention": {
+     "$type": "color",
+     "$value": "#DEC893"
+    },
+    "positive": {
+     "$type": "color",
+     "$value": "#D2CA93"
+    },
+    "note": {
+     "$type": "color",
+     "$value": "#E1C6B2"
+    }
+   }
+  }
+ },
+ "color/vesper-dark": {
+  "color": {
+   "bg": {
+    "app": {
+     "$type": "color",
+     "$value": "#101010"
+    },
+    "sidebar": {
+     "$type": "color",
+     "$value": "#0B0B0B"
+    }
+   },
+   "surface": {
+    "1": {
+     "$type": "color",
+     "$value": "#1A1A1A"
+    },
+    "2": {
+     "$type": "color",
+     "$value": "#232323"
+    },
+    "3": {
+     "$type": "color",
+     "$value": "#2E2E2E"
+    }
+   },
+   "text": {
+    "primary": {
+     "$type": "color",
+     "$value": "#FFFFFF"
+    },
+    "secondary": {
+     "$type": "color",
+     "$value": "#C4C4C4"
+    },
+    "tertiary": {
+     "$type": "color",
+     "$value": "#A0A0A0"
+    }
+   },
+   "accent": {
+    "fill": {
+     "$type": "color",
+     "$value": "#FFC799"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#101010"
+    },
+    "text": {
+     "$type": "color",
+     "$value": "#FFC799"
+    },
+    "ui": {
+     "$type": "color",
+     "$value": "#FFC799"
+    },
+    "soft": {
+     "$type": "color",
+     "$value": "#FFC79929"
+    }
+   },
+   "border": {
+    "subtle": {
+     "$type": "color",
+     "$value": "#FFFFFF17"
+    },
+    "strong": {
+     "$type": "color",
+     "$value": "#FFFFFF2B"
+    },
+    "control": {
+     "$type": "color",
+     "$value": "#7A7A7A"
+    }
+   },
+   "status": {
+    "ok": {
+     "$type": "color",
+     "$value": "#99FFE4"
+    },
+    "warn": {
+     "$type": "color",
+     "$value": "#FFD28A"
+    },
+    "bad": {
+     "$type": "color",
+     "$value": "#FF8080"
+    },
+    "info": {
+     "$type": "color",
+     "$value": "#8FD0FF"
+    },
+    "ai": {
+     "$type": "color",
+     "$value": "#C4C4C4"
+    }
+   },
+   "danger": {
+    "fill": {
+     "$type": "color",
+     "$value": "#C0362C"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#FFFFFF"
+    }
+   },
+   "highlight": {
+    "focus": {
+     "$type": "color",
+     "$value": "#6B5644"
+    },
+    "attention": {
+     "$type": "color",
+     "$value": "#615239"
+    },
+    "positive": {
+     "$type": "color",
+     "$value": "#3F6158"
+    },
+    "note": {
+     "$type": "color",
+     "$value": "#604561"
+    }
+   }
+  }
+ },
+ "color/vesper-light": {
+  "color": {
+   "bg": {
+    "app": {
+     "$type": "color",
+     "$value": "#FCFAF8"
+    },
+    "sidebar": {
+     "$type": "color",
+     "$value": "#F3F0EC"
+    }
+   },
+   "surface": {
+    "1": {
+     "$type": "color",
+     "$value": "#FFFFFF"
+    },
+    "2": {
+     "$type": "color",
+     "$value": "#F1ECE7"
+    },
+    "3": {
+     "$type": "color",
+     "$value": "#E8E1DA"
+    }
+   },
+   "text": {
+    "primary": {
+     "$type": "color",
+     "$value": "#161412"
+    },
+    "secondary": {
+     "$type": "color",
+     "$value": "#47423E"
+    },
+    "tertiary": {
+     "$type": "color",
+     "$value": "#5B5651"
+    }
+   },
+   "accent": {
+    "fill": {
+     "$type": "color",
+     "$value": "#9A4A0C"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#FFFFFF"
+    },
+    "text": {
+     "$type": "color",
+     "$value": "#8C420A"
+    },
+    "ui": {
+     "$type": "color",
+     "$value": "#8C420A"
+    },
+    "soft": {
+     "$type": "color",
+     "$value": "#9A4A0C1C"
+    }
+   },
+   "border": {
+    "subtle": {
+     "$type": "color",
+     "$value": "#16141217"
+    },
+    "strong": {
+     "$type": "color",
+     "$value": "#1614122B"
+    },
+    "control": {
+     "$type": "color",
+     "$value": "#818181"
+    }
+   },
+   "status": {
+    "ok": {
+     "$type": "color",
+     "$value": "#0B6E5A"
+    },
+    "warn": {
+     "$type": "color",
+     "$value": "#855000"
+    },
+    "bad": {
+     "$type": "color",
+     "$value": "#B3262C"
+    },
+    "info": {
+     "$type": "color",
+     "$value": "#0D5E8B"
+    },
+    "ai": {
+     "$type": "color",
+     "$value": "#47423E"
+    }
+   },
+   "danger": {
+    "fill": {
+     "$type": "color",
+     "$value": "#C0362C"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#FFFFFF"
+    }
+   },
+   "highlight": {
+    "focus": {
+     "$type": "color",
+     "$value": "#E4D0BF"
+    },
+    "attention": {
+     "$type": "color",
+     "$value": "#DDCEB8"
+    },
+    "positive": {
+     "$type": "color",
+     "$value": "#BDD6CF"
+    },
+    "note": {
+     "$type": "color",
+     "$value": "#E4C8E3"
+    }
+   }
+  }
+ },
+ "color/kintsugi-dark": {
+  "color": {
+   "bg": {
+    "app": {
+     "$type": "color",
+     "$value": "#121110"
+    },
+    "sidebar": {
+     "$type": "color",
+     "$value": "#0D0C0B"
+    }
+   },
+   "surface": {
+    "1": {
+     "$type": "color",
+     "$value": "#1D1B18"
+    },
+    "2": {
+     "$type": "color",
+     "$value": "#26231F"
+    },
+    "3": {
+     "$type": "color",
+     "$value": "#322E28"
+    }
+   },
+   "text": {
+    "primary": {
+     "$type": "color",
+     "$value": "#ECE6DA"
+    },
+    "secondary": {
+     "$type": "color",
+     "$value": "#C9C1B2"
+    },
+    "tertiary": {
+     "$type": "color",
+     "$value": "#A69E8F"
+    }
+   },
+   "accent": {
+    "fill": {
+     "$type": "color",
+     "$value": "#D4AF5F"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#121110"
+    },
+    "text": {
+     "$type": "color",
+     "$value": "#DDBB6E"
+    },
+    "ui": {
+     "$type": "color",
+     "$value": "#D4AF5F"
+    },
+    "soft": {
+     "$type": "color",
+     "$value": "#D4AF5F29"
+    }
+   },
+   "border": {
+    "subtle": {
+     "$type": "color",
+     "$value": "#ECE6DA17"
+    },
+    "strong": {
+     "$type": "color",
+     "$value": "#ECE6DA2B"
+    },
+    "control": {
+     "$type": "color",
+     "$value": "#7A7875"
+    }
+   },
+   "status": {
+    "ok": {
+     "$type": "color",
+     "$value": "#93C59A"
+    },
+    "warn": {
+     "$type": "color",
+     "$value": "#E8A44C"
+    },
+    "bad": {
+     "$type": "color",
+     "$value": "#F2938A"
+    },
+    "info": {
+     "$type": "color",
+     "$value": "#93BFD6"
+    },
+    "ai": {
+     "$type": "color",
+     "$value": "#C9C1B2"
+    }
+   },
+   "danger": {
+    "fill": {
+     "$type": "color",
+     "$value": "#C0362C"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#FFFFFF"
+    }
+   },
+   "highlight": {
+    "focus": {
+     "$type": "color",
+     "$value": "#5C4D2E"
+    },
+    "attention": {
+     "$type": "color",
+     "$value": "#5B4324"
+    },
+    "positive": {
+     "$type": "color",
+     "$value": "#3E4E3F"
+    },
+    "note": {
+     "$type": "color",
+     "$value": "#4C4557"
+    }
+   }
+  }
+ },
+ "color/kintsugi-light": {
+  "color": {
+   "bg": {
+    "app": {
+     "$type": "color",
+     "$value": "#F7F3EA"
+    },
+    "sidebar": {
+     "$type": "color",
+     "$value": "#EEE8DB"
+    }
+   },
+   "surface": {
+    "1": {
+     "$type": "color",
+     "$value": "#FEFBF4"
+    },
+    "2": {
+     "$type": "color",
+     "$value": "#EDE6D6"
+    },
+    "3": {
+     "$type": "color",
+     "$value": "#E3DAC6"
+    }
+   },
+   "text": {
+    "primary": {
+     "$type": "color",
+     "$value": "#26221B"
+    },
+    "secondary": {
+     "$type": "color",
+     "$value": "#49433A"
+    },
+    "tertiary": {
+     "$type": "color",
+     "$value": "#5E574C"
+    }
+   },
+   "accent": {
+    "fill": {
+     "$type": "color",
+     "$value": "#80590F"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#FFFFFF"
+    },
+    "text": {
+     "$type": "color",
+     "$value": "#74500B"
+    },
+    "ui": {
+     "$type": "color",
+     "$value": "#74500B"
+    },
+    "soft": {
+     "$type": "color",
+     "$value": "#80590F1C"
+    }
+   },
+   "border": {
+    "subtle": {
+     "$type": "color",
+     "$value": "#26221B17"
+    },
+    "strong": {
+     "$type": "color",
+     "$value": "#26221B2B"
+    },
+    "control": {
+     "$type": "color",
+     "$value": "#7C7A76"
+    }
+   },
+   "status": {
+    "ok": {
+     "$type": "color",
+     "$value": "#2F6B3F"
+    },
+    "warn": {
+     "$type": "color",
+     "$value": "#8A4B00"
+    },
+    "bad": {
+     "$type": "color",
+     "$value": "#A52E22"
+    },
+    "info": {
+     "$type": "color",
+     "$value": "#255E7E"
+    },
+    "ai": {
+     "$type": "color",
+     "$value": "#49433A"
+    }
+   },
+   "danger": {
+    "fill": {
+     "$type": "color",
+     "$value": "#C0362C"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#FFFFFF"
+    }
+   },
+   "highlight": {
+    "focus": {
+     "$type": "color",
+     "$value": "#DACEB5"
+    },
+    "attention": {
+     "$type": "color",
+     "$value": "#DBC7AD"
+    },
+    "positive": {
+     "$type": "color",
+     "$value": "#C3D0BE"
+    },
+    "note": {
+     "$type": "color",
+     "$value": "#D3CAD7"
+    }
+   }
+  }
+ },
+ "color/lime-dark": {
+  "color": {
+   "bg": {
+    "app": {
+     "$type": "color",
+     "$value": "#0D0E11"
+    },
+    "sidebar": {
+     "$type": "color",
+     "$value": "#111216"
+    }
+   },
+   "surface": {
+    "1": {
+     "$type": "color",
+     "$value": "#16171C"
+    },
+    "2": {
+     "$type": "color",
+     "$value": "#1D1F25"
+    },
+    "3": {
+     "$type": "color",
+     "$value": "#262830"
+    }
+   },
+   "text": {
+    "primary": {
+     "$type": "color",
+     "$value": "#E9EAEE"
+    },
+    "secondary": {
+     "$type": "color",
+     "$value": "#D1D3D9"
+    },
+    "tertiary": {
+     "$type": "color",
+     "$value": "#B8BAC1"
+    }
+   },
+   "accent": {
+    "fill": {
+     "$type": "color",
+     "$value": "#C6F135"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#0D1008"
+    },
+    "text": {
+     "$type": "color",
+     "$value": "#C6F135"
+    },
+    "ui": {
+     "$type": "color",
+     "$value": "#C6F135"
+    },
+    "soft": {
+     "$type": "color",
+     "$value": "#C6F13529"
+    }
+   },
+   "border": {
+    "subtle": {
+     "$type": "color",
+     "$value": "#E9EAEE17"
+    },
+    "strong": {
+     "$type": "color",
+     "$value": "#E9EAEE2B"
+    },
+    "control": {
+     "$type": "color",
+     "$value": "#757679"
+    }
+   },
+   "status": {
+    "ok": {
+     "$type": "color",
+     "$value": "#6FDC9A"
+    },
+    "warn": {
+     "$type": "color",
+     "$value": "#F2BD5B"
+    },
+    "bad": {
+     "$type": "color",
+     "$value": "#FFA09C"
+    },
+    "info": {
+     "$type": "color",
+     "$value": "#72C8F5"
+    },
+    "ai": {
+     "$type": "color",
+     "$value": "#72C8F5"
+    }
+   },
+   "danger": {
+    "fill": {
+     "$type": "color",
+     "$value": "#C0362C"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#FFFFFF"
+    }
+   },
+   "highlight": {
+    "focus": {
+     "$type": "color",
+     "$value": "#4C5B1D"
+    },
+    "attention": {
+     "$type": "color",
+     "$value": "#5B4A2A"
+    },
+    "positive": {
+     "$type": "color",
+     "$value": "#2E5440"
+    },
+    "note": {
+     "$type": "color",
+     "$value": "#423862"
+    }
+   }
+  }
+ },
+ "color/lime-light": {
+  "color": {
+   "bg": {
+    "app": {
+     "$type": "color",
+     "$value": "#FCFCFA"
+    },
+    "sidebar": {
+     "$type": "color",
+     "$value": "#F1F1ED"
+    }
+   },
+   "surface": {
+    "1": {
+     "$type": "color",
+     "$value": "#F7F7F4"
+    },
+    "2": {
+     "$type": "color",
+     "$value": "#EEEEEA"
+    },
+    "3": {
+     "$type": "color",
+     "$value": "#E4E4DF"
+    }
+   },
+   "text": {
+    "primary": {
+     "$type": "color",
+     "$value": "#16171B"
+    },
+    "secondary": {
+     "$type": "color",
+     "$value": "#42454E"
+    },
+    "tertiary": {
+     "$type": "color",
+     "$value": "#5C5F69"
+    }
+   },
+   "accent": {
+    "fill": {
+     "$type": "color",
+     "$value": "#C6F135"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#161D00"
+    },
+    "text": {
+     "$type": "color",
+     "$value": "#4E6900"
+    },
+    "ui": {
+     "$type": "color",
+     "$value": "#6C8C00"
+    },
+    "soft": {
+     "$type": "color",
+     "$value": "#5D7D001C"
+    }
+   },
+   "border": {
+    "subtle": {
+     "$type": "color",
+     "$value": "#16171B17"
+    },
+    "strong": {
+     "$type": "color",
+     "$value": "#16171B2B"
+    },
+    "control": {
+     "$type": "color",
+     "$value": "#7D7D7C"
+    }
+   },
+   "status": {
+    "ok": {
+     "$type": "color",
+     "$value": "#126938"
+    },
+    "warn": {
+     "$type": "color",
+     "$value": "#815100"
+    },
+    "bad": {
+     "$type": "color",
+     "$value": "#AC241D"
+    },
+    "info": {
+     "$type": "color",
+     "$value": "#0D5F8C"
+    },
+    "ai": {
+     "$type": "color",
+     "$value": "#0D5F8C"
+    }
+   },
+   "danger": {
+    "fill": {
+     "$type": "color",
+     "$value": "#C0362C"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#FFFFFF"
+    }
+   },
+   "highlight": {
+    "focus": {
+     "$type": "color",
+     "$value": "#D3DBB9"
+    },
+    "attention": {
+     "$type": "color",
+     "$value": "#DCD0B9"
+    },
+    "positive": {
+     "$type": "color",
+     "$value": "#BFD6C8"
+    },
+    "note": {
+     "$type": "color",
+     "$value": "#DACFEF"
+    }
+   }
+  }
+ },
+ "color/moonstone-dark": {
+  "color": {
+   "bg": {
+    "app": {
+     "$type": "color",
+     "$value": "#1B242A"
+    },
+    "sidebar": {
+     "$type": "color",
+     "$value": "#171F24"
+    }
+   },
+   "surface": {
+    "1": {
+     "$type": "color",
+     "$value": "#1F2930"
+    },
+    "2": {
+     "$type": "color",
+     "$value": "#243038"
+    },
+    "3": {
+     "$type": "color",
+     "$value": "#2C3A44"
+    }
+   },
+   "text": {
+    "primary": {
+     "$type": "color",
+     "$value": "#F5E4C8"
+    },
+    "secondary": {
+     "$type": "color",
+     "$value": "#D0D4D6"
+    },
+    "tertiary": {
+     "$type": "color",
+     "$value": "#B1BBC1"
+    }
+   },
+   "accent": {
+    "fill": {
+     "$type": "color",
+     "$value": "#7EACB5"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#0D1008"
+    },
+    "text": {
+     "$type": "color",
+     "$value": "#9DC0C7"
+    },
+    "ui": {
+     "$type": "color",
+     "$value": "#7EACB5"
+    },
+    "soft": {
+     "$type": "color",
+     "$value": "#7EACB529"
+    }
+   },
+   "border": {
+    "subtle": {
+     "$type": "color",
+     "$value": "#F5E4C817"
+    },
+    "strong": {
+     "$type": "color",
+     "$value": "#F5E4C82B"
+    },
+    "control": {
+     "$type": "color",
+     "$value": "#828687"
+    }
+   },
+   "status": {
+    "ok": {
+     "$type": "color",
+     "$value": "#6FDC9A"
+    },
+    "warn": {
+     "$type": "color",
+     "$value": "#F2BD5B"
+    },
+    "bad": {
+     "$type": "color",
+     "$value": "#FFA09C"
+    },
+    "info": {
+     "$type": "color",
+     "$value": "#72C8F5"
+    },
+    "ai": {
+     "$type": "color",
+     "$value": "#D0D4D6"
+    }
+   },
+   "danger": {
+    "fill": {
+     "$type": "color",
+     "$value": "#C0362C"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#FFFFFF"
+    }
+   },
+   "highlight": {
+    "focus": {
+     "$type": "color",
+     "$value": "#3D5259"
+    },
+    "attention": {
+     "$type": "color",
+     "$value": "#64583B"
+    },
+    "positive": {
+     "$type": "color",
+     "$value": "#386350"
+    },
+    "note": {
+     "$type": "color",
+     "$value": "#4B4772"
+    }
+   }
+  }
+ },
+ "color/moonstone-light": {
+  "color": {
+   "bg": {
+    "app": {
+     "$type": "color",
+     "$value": "#FBF7F0"
+    },
+    "sidebar": {
+     "$type": "color",
+     "$value": "#F3EBDF"
+    }
+   },
+   "surface": {
+    "1": {
+     "$type": "color",
+     "$value": "#F6EFE4"
+    },
+    "2": {
+     "$type": "color",
+     "$value": "#EEE4D5"
+    },
+    "3": {
+     "$type": "color",
+     "$value": "#E3DACC"
+    }
+   },
+   "text": {
+    "primary": {
+     "$type": "color",
+     "$value": "#1B242A"
+    },
+    "secondary": {
+     "$type": "color",
+     "$value": "#424C54"
+    },
+    "tertiary": {
+     "$type": "color",
+     "$value": "#525D64"
+    }
+   },
+   "accent": {
+    "fill": {
+     "$type": "color",
+     "$value": "#386B75"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#FFFFFF"
+    },
+    "text": {
+     "$type": "color",
+     "$value": "#34626C"
+    },
+    "ui": {
+     "$type": "color",
+     "$value": "#34626C"
+    },
+    "soft": {
+     "$type": "color",
+     "$value": "#386B751C"
+    }
+   },
+   "border": {
+    "subtle": {
+     "$type": "color",
+     "$value": "#1B242A17"
+    },
+    "strong": {
+     "$type": "color",
+     "$value": "#1B242A2B"
+    },
+    "control": {
+     "$type": "color",
+     "$value": "#7D7B76"
+    }
+   },
+   "status": {
+    "ok": {
+     "$type": "color",
+     "$value": "#116435"
+    },
+    "warn": {
+     "$type": "color",
+     "$value": "#7A4D00"
+    },
+    "bad": {
+     "$type": "color",
+     "$value": "#A3231B"
+    },
+    "info": {
+     "$type": "color",
+     "$value": "#0C5B86"
+    },
+    "ai": {
+     "$type": "color",
+     "$value": "#424C54"
+    }
+   },
+   "danger": {
+    "fill": {
+     "$type": "color",
+     "$value": "#C0362C"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#FFFFFF"
+    }
+   },
+   "highlight": {
+    "focus": {
+     "$type": "color",
+     "$value": "#C8D3D0"
+    },
+    "attention": {
+     "$type": "color",
+     "$value": "#D9CBB2"
+    },
+    "positive": {
+     "$type": "color",
+     "$value": "#BED1BF"
+    },
+    "note": {
+     "$type": "color",
+     "$value": "#D9CBE8"
+    }
+   }
+  }
+ },
+ "color/nord-dark": {
+  "color": {
+   "bg": {
+    "app": {
+     "$type": "color",
+     "$value": "#2E3440"
+    },
+    "sidebar": {
+     "$type": "color",
+     "$value": "#272C36"
+    }
+   },
+   "surface": {
+    "1": {
+     "$type": "color",
+     "$value": "#323947"
+    },
+    "2": {
+     "$type": "color",
+     "$value": "#3B4252"
+    },
+    "3": {
+     "$type": "color",
+     "$value": "#434C5E"
+    }
+   },
+   "text": {
+    "primary": {
+     "$type": "color",
+     "$value": "#ECEFF4"
+    },
+    "secondary": {
+     "$type": "color",
+     "$value": "#E9EDF3"
+    },
+    "tertiary": {
+     "$type": "color",
+     "$value": "#CBD1DD"
+    }
+   },
+   "accent": {
+    "fill": {
+     "$type": "color",
+     "$value": "#88C0D0"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#0D1008"
+    },
+    "text": {
+     "$type": "color",
+     "$value": "#B3D7E1"
+    },
+    "ui": {
+     "$type": "color",
+     "$value": "#88C0D0"
+    },
+    "soft": {
+     "$type": "color",
+     "$value": "#88C0D029"
+    }
+   },
+   "border": {
+    "subtle": {
+     "$type": "color",
+     "$value": "#ECEFF417"
+    },
+    "strong": {
+     "$type": "color",
+     "$value": "#ECEFF42B"
+    },
+    "control": {
+     "$type": "color",
+     "$value": "#979BA2"
+    }
+   },
+   "status": {
+    "ok": {
+     "$type": "color",
+     "$value": "#8AE3AD"
+    },
+    "warn": {
+     "$type": "color",
+     "$value": "#F5CB7D"
+    },
+    "bad": {
+     "$type": "color",
+     "$value": "#FFC3C0"
+    },
+    "info": {
+     "$type": "color",
+     "$value": "#9ED9F8"
+    },
+    "ai": {
+     "$type": "color",
+     "$value": "#E9EDF3"
+    }
+   },
+   "danger": {
+    "fill": {
+     "$type": "color",
+     "$value": "#C0362C"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#FFFFFF"
+    }
+   },
+   "highlight": {
+    "focus": {
+     "$type": "color",
+     "$value": "#4D6471"
+    },
+    "attention": {
+     "$type": "color",
+     "$value": "#6A6152"
+    },
+    "positive": {
+     "$type": "color",
+     "$value": "#4A6861"
+    },
+    "note": {
+     "$type": "color",
+     "$value": "#585281"
+    }
+   }
+  }
+ },
+ "color/nord-light": {
+  "color": {
+   "bg": {
+    "app": {
+     "$type": "color",
+     "$value": "#F6F8FB"
+    },
+    "sidebar": {
+     "$type": "color",
+     "$value": "#E5E9F0"
+    }
+   },
+   "surface": {
+    "1": {
+     "$type": "color",
+     "$value": "#EEF1F6"
+    },
+    "2": {
+     "$type": "color",
+     "$value": "#E5E9F0"
+    },
+    "3": {
+     "$type": "color",
+     "$value": "#D8DEE9"
+    }
+   },
+   "text": {
+    "primary": {
+     "$type": "color",
+     "$value": "#2E3440"
+    },
+    "secondary": {
+     "$type": "color",
+     "$value": "#434C5E"
+    },
+    "tertiary": {
+     "$type": "color",
+     "$value": "#555F73"
+    }
+   },
+   "accent": {
+    "fill": {
+     "$type": "color",
+     "$value": "#46688F"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#FFFFFF"
+    },
+    "text": {
+     "$type": "color",
+     "$value": "#416185"
+    },
+    "ui": {
+     "$type": "color",
+     "$value": "#416185"
+    },
+    "soft": {
+     "$type": "color",
+     "$value": "#46688F1C"
+    }
+   },
+   "border": {
+    "subtle": {
+     "$type": "color",
+     "$value": "#2E344017"
+    },
+    "strong": {
+     "$type": "color",
+     "$value": "#2E34402B"
+    },
+    "control": {
+     "$type": "color",
+     "$value": "#7B7D81"
+    }
+   },
+   "status": {
+    "ok": {
+     "$type": "color",
+     "$value": "#116636"
+    },
+    "warn": {
+     "$type": "color",
+     "$value": "#7D4F00"
+    },
+    "bad": {
+     "$type": "color",
+     "$value": "#A6231C"
+    },
+    "info": {
+     "$type": "color",
+     "$value": "#0D5D89"
+    },
+    "ai": {
+     "$type": "color",
+     "$value": "#434C5E"
+    }
+   },
+   "danger": {
+    "fill": {
+     "$type": "color",
+     "$value": "#C0362C"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#FFFFFF"
+    }
+   },
+   "highlight": {
+    "focus": {
+     "$type": "color",
+     "$value": "#C8D3DF"
+    },
+    "attention": {
+     "$type": "color",
+     "$value": "#D7CCBA"
+    },
+    "positive": {
+     "$type": "color",
+     "$value": "#BAD2C8"
+    },
+    "note": {
+     "$type": "color",
+     "$value": "#D6CCF0"
+    }
+   }
+  }
+ },
+ "color/seaglass-dark": {
+  "color": {
+   "bg": {
+    "app": {
+     "$type": "color",
+     "$value": "#182125"
+    },
+    "sidebar": {
+     "$type": "color",
+     "$value": "#141C1F"
+    }
+   },
+   "surface": {
+    "1": {
+     "$type": "color",
+     "$value": "#1C262A"
+    },
+    "2": {
+     "$type": "color",
+     "$value": "#212D32"
+    },
+    "3": {
+     "$type": "color",
+     "$value": "#29383E"
+    }
+   },
+   "text": {
+    "primary": {
+     "$type": "color",
+     "$value": "#EFECE6"
+    },
+    "secondary": {
+     "$type": "color",
+     "$value": "#C4C9C8"
+    },
+    "tertiary": {
+     "$type": "color",
+     "$value": "#A8B1B3"
+    }
+   },
+   "accent": {
+    "fill": {
+     "$type": "color",
+     "$value": "#68A3BA"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#0D1008"
+    },
+    "text": {
+     "$type": "color",
+     "$value": "#88B6C8"
+    },
+    "ui": {
+     "$type": "color",
+     "$value": "#68A3BA"
+    },
+    "soft": {
+     "$type": "color",
+     "$value": "#68A3BA29"
+    }
+   },
+   "border": {
+    "subtle": {
+     "$type": "color",
+     "$value": "#EFECE617"
+    },
+    "strong": {
+     "$type": "color",
+     "$value": "#EFECE62B"
+    },
+    "control": {
+     "$type": "color",
+     "$value": "#808587"
+    }
+   },
+   "status": {
+    "ok": {
+     "$type": "color",
+     "$value": "#6FDC9A"
+    },
+    "warn": {
+     "$type": "color",
+     "$value": "#F2BD5B"
+    },
+    "bad": {
+     "$type": "color",
+     "$value": "#FF908B"
+    },
+    "info": {
+     "$type": "color",
+     "$value": "#72C8F5"
+    },
+    "ai": {
+     "$type": "color",
+     "$value": "#C4C9C8"
+    }
+   },
+   "danger": {
+    "fill": {
+     "$type": "color",
+     "$value": "#C0362C"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#FFFFFF"
+    }
+   },
+   "highlight": {
+    "focus": {
+     "$type": "color",
+     "$value": "#334D58"
+    },
+    "attention": {
+     "$type": "color",
+     "$value": "#625637"
+    },
+    "positive": {
+     "$type": "color",
+     "$value": "#36614D"
+    },
+    "note": {
+     "$type": "color",
+     "$value": "#49456F"
+    }
+   }
+  }
+ },
+ "color/seaglass-light": {
+  "color": {
+   "bg": {
+    "app": {
+     "$type": "color",
+     "$value": "#FAF7F2"
+    },
+    "sidebar": {
+     "$type": "color",
+     "$value": "#EFEAE1"
+    }
+   },
+   "surface": {
+    "1": {
+     "$type": "color",
+     "$value": "#F4EFE6"
+    },
+    "2": {
+     "$type": "color",
+     "$value": "#EBE4D9"
+    },
+    "3": {
+     "$type": "color",
+     "$value": "#E1DAD0"
+    }
+   },
+   "text": {
+    "primary": {
+     "$type": "color",
+     "$value": "#1E262B"
+    },
+    "secondary": {
+     "$type": "color",
+     "$value": "#434C51"
+    },
+    "tertiary": {
+     "$type": "color",
+     "$value": "#545D63"
+    }
+   },
+   "accent": {
+    "fill": {
+     "$type": "color",
+     "$value": "#2E6D85"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#FFFFFF"
+    },
+    "text": {
+     "$type": "color",
+     "$value": "#296278"
+    },
+    "ui": {
+     "$type": "color",
+     "$value": "#296278"
+    },
+    "soft": {
+     "$type": "color",
+     "$value": "#2E6D851C"
+    }
+   },
+   "border": {
+    "subtle": {
+     "$type": "color",
+     "$value": "#1E262B17"
+    },
+    "strong": {
+     "$type": "color",
+     "$value": "#1E262B2B"
+    },
+    "control": {
+     "$type": "color",
+     "$value": "#7C7B77"
+    }
+   },
+   "status": {
+    "ok": {
+     "$type": "color",
+     "$value": "#116234"
+    },
+    "warn": {
+     "$type": "color",
+     "$value": "#7A4D00"
+    },
+    "bad": {
+     "$type": "color",
+     "$value": "#A3231B"
+    },
+    "info": {
+     "$type": "color",
+     "$value": "#0C5B86"
+    },
+    "ai": {
+     "$type": "color",
+     "$value": "#434C51"
+    }
+   },
+   "danger": {
+    "fill": {
+     "$type": "color",
+     "$value": "#C0362C"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#FFFFFF"
+    }
+   },
+   "highlight": {
+    "focus": {
+     "$type": "color",
+     "$value": "#C5D3D6"
+    },
+    "attention": {
+     "$type": "color",
+     "$value": "#D9CBB3"
+    },
+    "positive": {
+     "$type": "color",
+     "$value": "#BDD0C1"
+    },
+    "note": {
+     "$type": "color",
+     "$value": "#D9CBE9"
+    }
+   }
+  }
+ },
+ "color/bricksteel-dark": {
+  "color": {
+   "bg": {
+    "app": {
+     "$type": "color",
+     "$value": "#151F29"
+    },
+    "sidebar": {
+     "$type": "color",
+     "$value": "#101820"
+    }
+   },
+   "surface": {
+    "1": {
+     "$type": "color",
+     "$value": "#182430"
+    },
+    "2": {
+     "$type": "color",
+     "$value": "#1D2B38"
+    },
+    "3": {
+     "$type": "color",
+     "$value": "#253647"
+    }
+   },
+   "text": {
+    "primary": {
+     "$type": "color",
+     "$value": "#E8F1F8"
+    },
+    "secondary": {
+     "$type": "color",
+     "$value": "#B2C4D1"
+    },
+    "tertiary": {
+     "$type": "color",
+     "$value": "#97ACBD"
+    }
+   },
+   "accent": {
+    "fill": {
+     "$type": "color",
+     "$value": "#5294BD"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#0D1008"
+    },
+    "text": {
+     "$type": "color",
+     "$value": "#7FB0CE"
+    },
+    "ui": {
+     "$type": "color",
+     "$value": "#5294BD"
+    },
+    "soft": {
+     "$type": "color",
+     "$value": "#5294BD29"
+    }
+   },
+   "border": {
+    "subtle": {
+     "$type": "color",
+     "$value": "#E8F1F817"
+    },
+    "strong": {
+     "$type": "color",
+     "$value": "#E8F1F82B"
+    },
+    "control": {
+     "$type": "color",
+     "$value": "#767E86"
+    }
+   },
+   "status": {
+    "ok": {
+     "$type": "color",
+     "$value": "#6FDC9A"
+    },
+    "warn": {
+     "$type": "color",
+     "$value": "#F2BD5B"
+    },
+    "bad": {
+     "$type": "color",
+     "$value": "#FF8F8A"
+    },
+    "info": {
+     "$type": "color",
+     "$value": "#72C8F5"
+    },
+    "ai": {
+     "$type": "color",
+     "$value": "#B2C4D1"
+    }
+   },
+   "danger": {
+    "fill": {
+     "$type": "color",
+     "$value": "#C0362C"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#FFFFFF"
+    }
+   },
+   "highlight": {
+    "focus": {
+     "$type": "color",
+     "$value": "#2A475B"
+    },
+    "attention": {
+     "$type": "color",
+     "$value": "#60553A"
+    },
+    "positive": {
+     "$type": "color",
+     "$value": "#345F4F"
+    },
+    "note": {
+     "$type": "color",
+     "$value": "#474472"
+    }
+   }
+  }
+ },
+ "color/bricksteel-light": {
+  "color": {
+   "bg": {
+    "app": {
+     "$type": "color",
+     "$value": "#F8FBFE"
+    },
+    "sidebar": {
+     "$type": "color",
+     "$value": "#EBF1F7"
+    }
+   },
+   "surface": {
+    "1": {
+     "$type": "color",
+     "$value": "#EFF5FA"
+    },
+    "2": {
+     "$type": "color",
+     "$value": "#E3ECF4"
+    },
+    "3": {
+     "$type": "color",
+     "$value": "#D8E1E9"
+    }
+   },
+   "text": {
+    "primary": {
+     "$type": "color",
+     "$value": "#101820"
+    },
+    "secondary": {
+     "$type": "color",
+     "$value": "#3B4B59"
+    },
+    "tertiary": {
+     "$type": "color",
+     "$value": "#4D5C69"
+    }
+   },
+   "accent": {
+    "fill": {
+     "$type": "color",
+     "$value": "#2B5F82"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#FFFFFF"
+    },
+    "text": {
+     "$type": "color",
+     "$value": "#2B5F82"
+    },
+    "ui": {
+     "$type": "color",
+     "$value": "#2B5F82"
+    },
+    "soft": {
+     "$type": "color",
+     "$value": "#2B5F821C"
+    }
+   },
+   "border": {
+    "subtle": {
+     "$type": "color",
+     "$value": "#10182017"
+    },
+    "strong": {
+     "$type": "color",
+     "$value": "#1018202B"
+    },
+    "control": {
+     "$type": "color",
+     "$value": "#797C80"
+    }
+   },
+   "status": {
+    "ok": {
+     "$type": "color",
+     "$value": "#116737"
+    },
+    "warn": {
+     "$type": "color",
+     "$value": "#7E5000"
+    },
+    "bad": {
+     "$type": "color",
+     "$value": "#A8241C"
+    },
+    "info": {
+     "$type": "color",
+     "$value": "#0D5E8B"
+    },
+    "ai": {
+     "$type": "color",
+     "$value": "#3B4B59"
+    }
+   },
+   "danger": {
+    "fill": {
+     "$type": "color",
+     "$value": "#C0362C"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#FFFFFF"
+    }
+   },
+   "highlight": {
+    "focus": {
+     "$type": "color",
+     "$value": "#C3D2DE"
+    },
+    "attention": {
+     "$type": "color",
+     "$value": "#D8CFBC"
+    },
+    "positive": {
+     "$type": "color",
+     "$value": "#BCD5CA"
+    },
+    "note": {
+     "$type": "color",
+     "$value": "#D7CEF2"
+    }
+   }
+  }
+ },
+ "color/solarized-dark": {
+  "color": {
+   "bg": {
+    "app": {
+     "$type": "color",
+     "$value": "#073642"
+    },
+    "sidebar": {
+     "$type": "color",
+     "$value": "#002B36"
+    }
+   },
+   "surface": {
+    "1": {
+     "$type": "color",
+     "$value": "#04303B"
+    },
+    "2": {
+     "$type": "color",
+     "$value": "#0C4250"
+    },
+    "3": {
+     "$type": "color",
+     "$value": "#104D5C"
+    }
+   },
+   "text": {
+    "primary": {
+     "$type": "color",
+     "$value": "#FDF6E3"
+    },
+    "secondary": {
+     "$type": "color",
+     "$value": "#CCD5D4"
+    },
+    "tertiary": {
+     "$type": "color",
+     "$value": "#B1BBBB"
+    }
+   },
+   "accent": {
+    "fill": {
+     "$type": "color",
+     "$value": "#268BD2"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#0D1008"
+    },
+    "text": {
+     "$type": "color",
+     "$value": "#8AC0E7"
+    },
+    "ui": {
+     "$type": "color",
+     "$value": "#3191D4"
+    },
+    "soft": {
+     "$type": "color",
+     "$value": "#268BD229"
+    }
+   },
+   "border": {
+    "subtle": {
+     "$type": "color",
+     "$value": "#FDF6E317"
+    },
+    "strong": {
+     "$type": "color",
+     "$value": "#FDF6E32B"
+    },
+    "control": {
+     "$type": "color",
+     "$value": "#82979B"
+    }
+   },
+   "status": {
+    "ok": {
+     "$type": "color",
+     "$value": "#72DD9C"
+    },
+    "warn": {
+     "$type": "color",
+     "$value": "#F2BD5B"
+    },
+    "bad": {
+     "$type": "color",
+     "$value": "#FFA39F"
+    },
+    "info": {
+     "$type": "color",
+     "$value": "#80CEF6"
+    },
+    "ai": {
+     "$type": "color",
+     "$value": "#CCD5D4"
+    }
+   },
+   "danger": {
+    "fill": {
+     "$type": "color",
+     "$value": "#C0362C"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#FFFFFF"
+    }
+   },
+   "highlight": {
+    "focus": {
+     "$type": "color",
+     "$value": "#125373"
+    },
+    "attention": {
+     "$type": "color",
+     "$value": "#57644A"
+    },
+    "positive": {
+     "$type": "color",
+     "$value": "#2B6F61"
+    },
+    "note": {
+     "$type": "color",
+     "$value": "#3E5382"
+    }
+   }
+  }
+ },
+ "color/solarized-light": {
+  "color": {
+   "bg": {
+    "app": {
+     "$type": "color",
+     "$value": "#FDF6E3"
+    },
+    "sidebar": {
+     "$type": "color",
+     "$value": "#EEE8D5"
+    }
+   },
+   "surface": {
+    "1": {
+     "$type": "color",
+     "$value": "#F7F0DC"
+    },
+    "2": {
+     "$type": "color",
+     "$value": "#F1EAD6"
+    },
+    "3": {
+     "$type": "color",
+     "$value": "#E5E1CF"
+    }
+   },
+   "text": {
+    "primary": {
+     "$type": "color",
+     "$value": "#073642"
+    },
+    "secondary": {
+     "$type": "color",
+     "$value": "#3C4D53"
+    },
+    "tertiary": {
+     "$type": "color",
+     "$value": "#4D5D64"
+    }
+   },
+   "accent": {
+    "fill": {
+     "$type": "color",
+     "$value": "#1D74B3"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#FFFFFF"
+    },
+    "text": {
+     "$type": "color",
+     "$value": "#186095"
+    },
+    "ui": {
+     "$type": "color",
+     "$value": "#186095"
+    },
+    "soft": {
+     "$type": "color",
+     "$value": "#1D74B31C"
+    }
+   },
+   "border": {
+    "subtle": {
+     "$type": "color",
+     "$value": "#07364217"
+    },
+    "strong": {
+     "$type": "color",
+     "$value": "#0736422B"
+    },
+    "control": {
+     "$type": "color",
+     "$value": "#7C7D74"
+    }
+   },
+   "status": {
+    "ok": {
+     "$type": "color",
+     "$value": "#116536"
+    },
+    "warn": {
+     "$type": "color",
+     "$value": "#7C4E00"
+    },
+    "bad": {
+     "$type": "color",
+     "$value": "#A6231C"
+    },
+    "info": {
+     "$type": "color",
+     "$value": "#0D5D89"
+    },
+    "ai": {
+     "$type": "color",
+     "$value": "#3C4D53"
+    }
+   },
+   "danger": {
+    "fill": {
+     "$type": "color",
+     "$value": "#C0362C"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#FFFFFF"
+    }
+   },
+   "highlight": {
+    "focus": {
+     "$type": "color",
+     "$value": "#C3D4D7"
+    },
+    "attention": {
+     "$type": "color",
+     "$value": "#DBCAA8"
+    },
+    "positive": {
+     "$type": "color",
+     "$value": "#C0D0B6"
+    },
+    "note": {
+     "$type": "color",
+     "$value": "#DBCBDE"
+    }
+   }
+  }
+ },
+ "color/kanagawa-dark": {
+  "color": {
+   "bg": {
+    "app": {
+     "$type": "color",
+     "$value": "#24242F"
+    },
+    "sidebar": {
+     "$type": "color",
+     "$value": "#1F1F28"
+    }
+   },
+   "surface": {
+    "1": {
+     "$type": "color",
+     "$value": "#282834"
+    },
+    "2": {
+     "$type": "color",
+     "$value": "#2D2D3B"
+    },
+    "3": {
+     "$type": "color",
+     "$value": "#363646"
+    }
+   },
+   "text": {
+    "primary": {
+     "$type": "color",
+     "$value": "#DCD7BA"
+    },
+    "secondary": {
+     "$type": "color",
+     "$value": "#D2CFC1"
+    },
+    "tertiary": {
+     "$type": "color",
+     "$value": "#B8B6A9"
+    }
+   },
+   "accent": {
+    "fill": {
+     "$type": "color",
+     "$value": "#7E9CD8"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#0D1008"
+    },
+    "text": {
+     "$type": "color",
+     "$value": "#A1B7E3"
+    },
+    "ui": {
+     "$type": "color",
+     "$value": "#7E9CD8"
+    },
+    "soft": {
+     "$type": "color",
+     "$value": "#7E9CD829"
+    }
+   },
+   "border": {
+    "subtle": {
+     "$type": "color",
+     "$value": "#DCD7BA17"
+    },
+    "strong": {
+     "$type": "color",
+     "$value": "#DCD7BA2B"
+    },
+    "control": {
+     "$type": "color",
+     "$value": "#858487"
+    }
+   },
+   "status": {
+    "ok": {
+     "$type": "color",
+     "$value": "#6FDC9A"
+    },
+    "warn": {
+     "$type": "color",
+     "$value": "#F2BD5B"
+    },
+    "bad": {
+     "$type": "color",
+     "$value": "#FF9A96"
+    },
+    "info": {
+     "$type": "color",
+     "$value": "#72C8F5"
+    },
+    "ai": {
+     "$type": "color",
+     "$value": "#D2CFC1"
+    }
+   },
+   "danger": {
+    "fill": {
+     "$type": "color",
+     "$value": "#C0362C"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#FFFFFF"
+    }
+   },
+   "highlight": {
+    "focus": {
+     "$type": "color",
+     "$value": "#434D68"
+    },
+    "attention": {
+     "$type": "color",
+     "$value": "#60503C"
+    },
+    "positive": {
+     "$type": "color",
+     "$value": "#3A594E"
+    },
+    "note": {
+     "$type": "color",
+     "$value": "#514776"
+    }
+   }
+  }
+ },
+ "color/kanagawa-light": {
+  "color": {
+   "bg": {
+    "app": {
+     "$type": "color",
+     "$value": "#FAF6E6"
+    },
+    "sidebar": {
+     "$type": "color",
+     "$value": "#EFE9D2"
+    }
+   },
+   "surface": {
+    "1": {
+     "$type": "color",
+     "$value": "#F4EFD9"
+    },
+    "2": {
+     "$type": "color",
+     "$value": "#EDE7CF"
+    },
+    "3": {
+     "$type": "color",
+     "$value": "#E3DEC7"
+    }
+   },
+   "text": {
+    "primary": {
+     "$type": "color",
+     "$value": "#2A2A37"
+    },
+    "secondary": {
+     "$type": "color",
+     "$value": "#4A4A58"
+    },
+    "tertiary": {
+     "$type": "color",
+     "$value": "#5B5B68"
+    }
+   },
+   "accent": {
+    "fill": {
+     "$type": "color",
+     "$value": "#4D699B"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#FFFFFF"
+    },
+    "text": {
+     "$type": "color",
+     "$value": "#445C88"
+    },
+    "ui": {
+     "$type": "color",
+     "$value": "#445C88"
+    },
+    "soft": {
+     "$type": "color",
+     "$value": "#4D699B1C"
+    }
+   },
+   "border": {
+    "subtle": {
+     "$type": "color",
+     "$value": "#2A2A3717"
+    },
+    "strong": {
+     "$type": "color",
+     "$value": "#2A2A372B"
+    },
+    "control": {
+     "$type": "color",
+     "$value": "#7E7B72"
+    }
+   },
+   "status": {
+    "ok": {
+     "$type": "color",
+     "$value": "#116435"
+    },
+    "warn": {
+     "$type": "color",
+     "$value": "#7C4E00"
+    },
+    "bad": {
+     "$type": "color",
+     "$value": "#A5231C"
+    },
+    "info": {
+     "$type": "color",
+     "$value": "#0D5C88"
+    },
+    "ai": {
+     "$type": "color",
+     "$value": "#4A4A58"
+    }
+   },
+   "danger": {
+    "fill": {
+     "$type": "color",
+     "$value": "#C0362C"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#FFFFFF"
+    }
+   },
+   "highlight": {
+    "focus": {
+     "$type": "color",
+     "$value": "#CDD1D2"
+    },
+    "attention": {
+     "$type": "color",
+     "$value": "#D9CAAA"
+    },
+    "positive": {
+     "$type": "color",
+     "$value": "#BDD0B8"
+    },
+    "note": {
+     "$type": "color",
+     "$value": "#D9CBE0"
+    }
+   }
+  }
+ },
+ "color/nightowl-dark": {
+  "color": {
+   "bg": {
+    "app": {
+     "$type": "color",
+     "$value": "#011627"
+    },
+    "sidebar": {
+     "$type": "color",
+     "$value": "#010F1D"
+    }
+   },
+   "surface": {
+    "1": {
+     "$type": "color",
+     "$value": "#0B2942"
+    },
+    "2": {
+     "$type": "color",
+     "$value": "#11324F"
+    },
+    "3": {
+     "$type": "color",
+     "$value": "#1D3B53"
+    }
+   },
+   "text": {
+    "primary": {
+     "$type": "color",
+     "$value": "#D6DEEB"
+    },
+    "secondary": {
+     "$type": "color",
+     "$value": "#B3C0D6"
+    },
+    "tertiary": {
+     "$type": "color",
+     "$value": "#93A5BF"
+    }
+   },
+   "accent": {
+    "fill": {
+     "$type": "color",
+     "$value": "#82AAFF"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#011627"
+    },
+    "text": {
+     "$type": "color",
+     "$value": "#82AAFF"
+    },
+    "ui": {
+     "$type": "color",
+     "$value": "#82AAFF"
+    },
+    "soft": {
+     "$type": "color",
+     "$value": "#82AAFF29"
+    }
+   },
+   "border": {
+    "subtle": {
+     "$type": "color",
+     "$value": "#D6DEEB17"
+    },
+    "strong": {
+     "$type": "color",
+     "$value": "#D6DEEB2B"
+    },
+    "control": {
+     "$type": "color",
+     "$value": "#748595"
+    }
+   },
+   "status": {
+    "ok": {
+     "$type": "color",
+     "$value": "#22DA6E"
+    },
+    "warn": {
+     "$type": "color",
+     "$value": "#ECC48D"
+    },
+    "bad": {
+     "$type": "color",
+     "$value": "#FF8A87"
+    },
+    "info": {
+     "$type": "color",
+     "$value": "#7FDBCA"
+    },
+    "ai": {
+     "$type": "color",
+     "$value": "#B3C0D6"
+    }
+   },
+   "danger": {
+    "fill": {
+     "$type": "color",
+     "$value": "#C0362C"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#FFFFFF"
+    }
+   },
+   "highlight": {
+    "focus": {
+     "$type": "color",
+     "$value": "#324E79"
+    },
+    "attention": {
+     "$type": "color",
+     "$value": "#51514A"
+    },
+    "positive": {
+     "$type": "color",
+     "$value": "#0C593F"
+    },
+    "note": {
+     "$type": "color",
+     "$value": "#444069"
+    }
+   }
+  }
+ },
+ "color/nightowl-light": {
+  "color": {
+   "bg": {
+    "app": {
+     "$type": "color",
+     "$value": "#FBFBFB"
+    },
+    "sidebar": {
+     "$type": "color",
+     "$value": "#F0F0F0"
+    }
+   },
+   "surface": {
+    "1": {
+     "$type": "color",
+     "$value": "#FFFFFF"
+    },
+    "2": {
+     "$type": "color",
+     "$value": "#EBEEF2"
+    },
+    "3": {
+     "$type": "color",
+     "$value": "#E0E4EA"
+    }
+   },
+   "text": {
+    "primary": {
+     "$type": "color",
+     "$value": "#33364A"
+    },
+    "secondary": {
+     "$type": "color",
+     "$value": "#484B60"
+    },
+    "tertiary": {
+     "$type": "color",
+     "$value": "#585B70"
+    }
+   },
+   "accent": {
+    "fill": {
+     "$type": "color",
+     "$value": "#3A63B8"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#FFFFFF"
+    },
+    "text": {
+     "$type": "color",
+     "$value": "#3459A8"
+    },
+    "ui": {
+     "$type": "color",
+     "$value": "#3459A8"
+    },
+    "soft": {
+     "$type": "color",
+     "$value": "#3A63B81C"
+    }
+   },
+   "border": {
+    "subtle": {
+     "$type": "color",
+     "$value": "#33364A17"
+    },
+    "strong": {
+     "$type": "color",
+     "$value": "#33364A2B"
+    },
+    "control": {
+     "$type": "color",
+     "$value": "#7D7E80"
+    }
+   },
+   "status": {
+    "ok": {
+     "$type": "color",
+     "$value": "#0A6E68"
+    },
+    "warn": {
+     "$type": "color",
+     "$value": "#7D5B00"
+    },
+    "bad": {
+     "$type": "color",
+     "$value": "#B02F2F"
+    },
+    "info": {
+     "$type": "color",
+     "$value": "#0B6E99"
+    },
+    "ai": {
+     "$type": "color",
+     "$value": "#484B60"
+    }
+   },
+   "danger": {
+    "fill": {
+     "$type": "color",
+     "$value": "#C0362C"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#FFFFFF"
+    }
+   },
+   "highlight": {
+    "focus": {
+     "$type": "color",
+     "$value": "#CDD7EB"
+    },
+    "attention": {
+     "$type": "color",
+     "$value": "#DAD1BA"
+    },
+    "positive": {
+     "$type": "color",
+     "$value": "#BCD6D5"
+    },
+    "note": {
+     "$type": "color",
+     "$value": "#E0CEE7"
+    }
+   }
+  }
+ },
+ "color/sumi-dark": {
+  "color": {
+   "bg": {
+    "app": {
+     "$type": "color",
+     "$value": "#0E0E0F"
+    },
+    "sidebar": {
+     "$type": "color",
+     "$value": "#121213"
+    }
+   },
+   "surface": {
+    "1": {
+     "$type": "color",
+     "$value": "#19191B"
+    },
+    "2": {
+     "$type": "color",
+     "$value": "#212124"
+    },
+    "3": {
+     "$type": "color",
+     "$value": "#2B2B2F"
+    }
+   },
+   "text": {
+    "primary": {
+     "$type": "color",
+     "$value": "#DEDEDA"
+    },
+    "secondary": {
+     "$type": "color",
+     "$value": "#B9B9B5"
+    },
+    "tertiary": {
+     "$type": "color",
+     "$value": "#95959A"
+    }
+   },
+   "accent": {
+    "fill": {
+     "$type": "color",
+     "$value": "#EDEDEB"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#0E0E0F"
+    },
+    "text": {
+     "$type": "color",
+     "$value": "#FFFFFF"
+    },
+    "ui": {
+     "$type": "color",
+     "$value": "#EDEDEB"
+    },
+    "soft": {
+     "$type": "color",
+     "$value": "#EDEDEB29"
+    }
+   },
+   "border": {
+    "subtle": {
+     "$type": "color",
+     "$value": "#DEDEDA17"
+    },
+    "strong": {
+     "$type": "color",
+     "$value": "#DEDEDA2B"
+    },
+    "control": {
+     "$type": "color",
+     "$value": "#767676"
+    }
+   },
+   "status": {
+    "ok": {
+     "$type": "color",
+     "$value": "#7FCF9B"
+    },
+    "warn": {
+     "$type": "color",
+     "$value": "#E8BC62"
+    },
+    "bad": {
+     "$type": "color",
+     "$value": "#FF9A94"
+    },
+    "info": {
+     "$type": "color",
+     "$value": "#86C5EA"
+    },
+    "ai": {
+     "$type": "color",
+     "$value": "#B9B9B5"
+    }
+   },
+   "danger": {
+    "fill": {
+     "$type": "color",
+     "$value": "#C0362C"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#FFFFFF"
+    }
+   },
+   "highlight": {
+    "focus": {
+     "$type": "color",
+     "$value": "#585858"
+    },
+    "attention": {
+     "$type": "color",
+     "$value": "#58492B"
+    },
+    "positive": {
+     "$type": "color",
+     "$value": "#34503F"
+    },
+    "note": {
+     "$type": "color",
+     "$value": "#46425C"
+    }
+   }
+  }
+ },
+ "color/sumi-light": {
+  "color": {
+   "bg": {
+    "app": {
+     "$type": "color",
+     "$value": "#FAFAF8"
+    },
+    "sidebar": {
+     "$type": "color",
+     "$value": "#F0F0ED"
+    }
+   },
+   "surface": {
+    "1": {
+     "$type": "color",
+     "$value": "#FFFFFF"
+    },
+    "2": {
+     "$type": "color",
+     "$value": "#EBEBE7"
+    },
+    "3": {
+     "$type": "color",
+     "$value": "#E0E0DB"
+    }
+   },
+   "text": {
+    "primary": {
+     "$type": "color",
+     "$value": "#26262A"
+    },
+    "secondary": {
+     "$type": "color",
+     "$value": "#48484C"
+    },
+    "tertiary": {
+     "$type": "color",
+     "$value": "#5C5C60"
+    }
+   },
+   "accent": {
+    "fill": {
+     "$type": "color",
+     "$value": "#141414"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#FFFFFF"
+    },
+    "text": {
+     "$type": "color",
+     "$value": "#000000"
+    },
+    "ui": {
+     "$type": "color",
+     "$value": "#000000"
+    },
+    "soft": {
+     "$type": "color",
+     "$value": "#1414141C"
+    }
+   },
+   "border": {
+    "subtle": {
+     "$type": "color",
+     "$value": "#26262A17"
+    },
+    "strong": {
+     "$type": "color",
+     "$value": "#26262A2B"
+    },
+    "control": {
+     "$type": "color",
+     "$value": "#7C7C7D"
+    }
+   },
+   "status": {
+    "ok": {
+     "$type": "color",
+     "$value": "#14663A"
+    },
+    "warn": {
+     "$type": "color",
+     "$value": "#7C5200"
+    },
+    "bad": {
+     "$type": "color",
+     "$value": "#A8261E"
+    },
+    "info": {
+     "$type": "color",
+     "$value": "#0E5A85"
+    },
+    "ai": {
+     "$type": "color",
+     "$value": "#48484C"
+    }
+   },
+   "danger": {
+    "fill": {
+     "$type": "color",
+     "$value": "#C0362C"
+    },
+    "on": {
+     "$type": "color",
+     "$value": "#FFFFFF"
+    }
+   },
+   "highlight": {
+    "focus": {
+     "$type": "color",
+     "$value": "#C3C3C1"
+    },
+    "attention": {
+     "$type": "color",
+     "$value": "#D9CEB8"
+    },
+    "positive": {
+     "$type": "color",
+     "$value": "#BED4C7"
+    },
+    "note": {
+     "$type": "color",
+     "$value": "#D4CFE7"
+    }
+   }
+  }
+ },
+ "component": {
+  "button": {
+   "primary": {
+    "bg": {
+     "$type": "color",
+     "$value": "{color.accent.fill}",
+     "$description": "Uma ação principal por tela"
+    },
+    "text": {
+     "$type": "color",
+     "$value": "{color.accent.on}"
+    }
+   },
+   "secondary": {
+    "bg": {
+     "$type": "color",
+     "$value": "{color.surface.2}"
+    },
+    "text": {
+     "$type": "color",
+     "$value": "{color.text.primary}"
+    },
+    "border": {
+     "$type": "color",
+     "$value": "{color.border.control}"
+    }
+   },
+   "ghost": {
+    "text": {
+     "$type": "color",
+     "$value": "{color.text.secondary}",
+     "$description": "Fundo só no hover"
+    }
+   },
+   "danger": {
+    "text": {
+     "$type": "color",
+     "$value": "{color.status.bad}",
+     "$description": "Sem fundo. Sólido só na confirmação (danger.fill)"
+    }
+   },
+   "radius": {
+    "$type": "borderRadius",
+    "$value": "{radius.capsule}"
+   },
+   "height": {
+    "$type": "sizing",
+    "$value": "{size.control.md}"
+   },
+   "padding-x": {
+    "$type": "spacing",
+    "$value": "{space.4}"
+   }
+  },
+  "field": {
+   "bg": {
+    "$type": "color",
+    "$value": "{color.surface.2}",
+    "$description": "Campo sempre com rótulo visível"
+   },
+   "border": {
+    "$type": "color",
+    "$value": "{color.border.control}"
+   },
+   "text": {
+    "$type": "color",
+    "$value": "{color.text.primary}"
+   },
+   "placeholder": {
+    "$type": "color",
+    "$value": "{color.text.tertiary}",
+    "$description": "Placeholder não substitui rótulo"
+   },
+   "label": {
+    "$type": "color",
+    "$value": "{color.text.secondary}"
+   },
+   "error": {
+    "$type": "color",
+    "$value": "{color.status.bad}",
+    "$description": "Com texto, nunca só a cor"
+   },
+   "radius": {
+    "$type": "borderRadius",
+    "$value": "{radius.field}"
+   },
+   "height": {
+    "$type": "sizing",
+    "$value": "{size.control.md}"
+   },
+   "padding-x": {
+    "$type": "spacing",
+    "$value": "{space.3}"
+   }
+  },
+  "state": {
+   "hover": {
+    "bg": {
+     "$type": "color",
+     "$value": "{color.surface.3}"
+    }
+   },
+   "selected": {
+    "bg": {
+     "$type": "color",
+     "$value": "{color.accent.soft}",
+     "$description": "Um desenho só para selecionado"
+    },
+    "text": {
+     "$type": "color",
+     "$value": "{color.text.primary}"
+    }
+   },
+   "focus": {
+    "ring": {
+     "$type": "color",
+     "$value": "{color.accent.ui}",
+     "$description": "Contorno é só foco de teclado"
+    }
+   }
+  },
+  "switch": {
+   "on": {
+    "$type": "color",
+    "$value": "{color.accent.ui}",
+    "$description": "Liga e desliga é sempre interruptor"
+   },
+   "off": {
+    "$type": "color",
+    "$value": "{color.border.control}"
+   }
+  },
+  "card": {
+   "bg": {
+    "$type": "color",
+    "$value": "{color.surface.1}",
+    "$description": "Sem cartão dentro de cartão"
+   },
+   "border": {
+    "$type": "color",
+    "$value": "{color.border.subtle}"
+   },
+   "radius": {
+    "$type": "borderRadius",
+    "$value": "{radius.card}"
+   },
+   "padding": {
+    "$type": "spacing",
+    "$value": "{space.4}"
+   }
+  },
+  "modal": {
+   "bg": {
+    "$type": "color",
+    "$value": "{color.surface.1}",
+    "$description": "Cabeçalho neutro"
+   },
+   "radius": {
+    "$type": "borderRadius",
+    "$value": "{radius.modal}"
+   },
+   "padding": {
+    "$type": "spacing",
+    "$value": "{space.6}"
+   }
+  },
+  "row": {
+   "height": {
+    "$type": "sizing",
+    "$value": "{size.row}"
+   },
+   "divider": {
+    "$type": "color",
+    "$value": "{color.border.subtle}"
+   },
+   "project-bar": {
+    "$type": "borderWidth",
+    "$value": "{stroke.project}",
+    "$description": "Cor própria só na barra e no ponto"
+   }
+  },
+  "toast": {
+   "bg": {
+    "$type": "color",
+    "$value": "{color.surface.3}",
+    "$description": "Diz o nome do item e oferece Desfazer"
+   },
+   "radius": {
+    "$type": "borderRadius",
+    "$value": "{radius.card}"
+   }
+  }
+ },
+ "$themes": [
+  {
+   "id": "plataforma-mac",
+   "name": "mac",
+   "group": "plataforma",
+   "description": "",
+   "isSource": false,
+   "selectedTokenSets": {
+    "platform/mac": "enabled"
+   }
+  },
+  {
+   "id": "plataforma-iphone",
+   "name": "iphone",
+   "group": "plataforma",
+   "description": "",
+   "isSource": false,
+   "selectedTokenSets": {
+    "platform/iphone": "enabled"
+   }
+  },
+  {
+   "id": "cor-blue-dark",
+   "name": "blue-dark",
+   "group": "cor",
+   "description": "",
+   "isSource": false,
+   "selectedTokenSets": {
+    "color/blue-dark": "enabled"
+   }
+  },
+  {
+   "id": "cor-blue-light",
+   "name": "blue-light",
+   "group": "cor",
+   "description": "",
+   "isSource": false,
+   "selectedTokenSets": {
+    "color/blue-light": "enabled"
+   }
+  },
+  {
+   "id": "cor-aura-dark",
+   "name": "aura-dark",
+   "group": "cor",
+   "description": "",
+   "isSource": false,
+   "selectedTokenSets": {
+    "color/aura-dark": "enabled"
+   }
+  },
+  {
+   "id": "cor-aura-light",
+   "name": "aura-light",
+   "group": "cor",
+   "description": "",
+   "isSource": false,
+   "selectedTokenSets": {
+    "color/aura-light": "enabled"
+   }
+  },
+  {
+   "id": "cor-dracula-dark",
+   "name": "dracula-dark",
+   "group": "cor",
+   "description": "",
+   "isSource": false,
+   "selectedTokenSets": {
+    "color/dracula-dark": "enabled"
+   }
+  },
+  {
+   "id": "cor-dracula-light",
+   "name": "dracula-light",
+   "group": "cor",
+   "description": "",
+   "isSource": false,
+   "selectedTokenSets": {
+    "color/dracula-light": "enabled"
+   }
+  },
+  {
+   "id": "cor-catppuccin-dark",
+   "name": "catppuccin-dark",
+   "group": "cor",
+   "description": "",
+   "isSource": false,
+   "selectedTokenSets": {
+    "color/catppuccin-dark": "enabled"
+   }
+  },
+  {
+   "id": "cor-catppuccin-light",
+   "name": "catppuccin-light",
+   "group": "cor",
+   "description": "",
+   "isSource": false,
+   "selectedTokenSets": {
+    "color/catppuccin-light": "enabled"
+   }
+  },
+  {
+   "id": "cor-punchplum-dark",
+   "name": "punchplum-dark",
+   "group": "cor",
+   "description": "",
+   "isSource": false,
+   "selectedTokenSets": {
+    "color/punchplum-dark": "enabled"
+   }
+  },
+  {
+   "id": "cor-punchplum-light",
+   "name": "punchplum-light",
+   "group": "cor",
+   "description": "",
+   "isSource": false,
+   "selectedTokenSets": {
+    "color/punchplum-light": "enabled"
+   }
+  },
+  {
+   "id": "cor-rosepine-dark",
+   "name": "rosepine-dark",
+   "group": "cor",
+   "description": "",
+   "isSource": false,
+   "selectedTokenSets": {
+    "color/rosepine-dark": "enabled"
+   }
+  },
+  {
+   "id": "cor-rosepine-light",
+   "name": "rosepine-light",
+   "group": "cor",
+   "description": "",
+   "isSource": false,
+   "selectedTokenSets": {
+    "color/rosepine-light": "enabled"
+   }
+  },
+  {
+   "id": "cor-berryslate-dark",
+   "name": "berryslate-dark",
+   "group": "cor",
+   "description": "",
+   "isSource": false,
+   "selectedTokenSets": {
+    "color/berryslate-dark": "enabled"
+   }
+  },
+  {
+   "id": "cor-berryslate-light",
+   "name": "berryslate-light",
+   "group": "cor",
+   "description": "",
+   "isSource": false,
+   "selectedTokenSets": {
+    "color/berryslate-light": "enabled"
+   }
+  },
+  {
+   "id": "cor-gruvbox-dark",
+   "name": "gruvbox-dark",
+   "group": "cor",
+   "description": "",
+   "isSource": false,
+   "selectedTokenSets": {
+    "color/gruvbox-dark": "enabled"
+   }
+  },
+  {
+   "id": "cor-gruvbox-light",
+   "name": "gruvbox-light",
+   "group": "cor",
+   "description": "",
+   "isSource": false,
+   "selectedTokenSets": {
+    "color/gruvbox-light": "enabled"
+   }
+  },
+  {
+   "id": "cor-vesper-dark",
+   "name": "vesper-dark",
+   "group": "cor",
+   "description": "",
+   "isSource": false,
+   "selectedTokenSets": {
+    "color/vesper-dark": "enabled"
+   }
+  },
+  {
+   "id": "cor-vesper-light",
+   "name": "vesper-light",
+   "group": "cor",
+   "description": "",
+   "isSource": false,
+   "selectedTokenSets": {
+    "color/vesper-light": "enabled"
+   }
+  },
+  {
+   "id": "cor-kintsugi-dark",
+   "name": "kintsugi-dark",
+   "group": "cor",
+   "description": "",
+   "isSource": false,
+   "selectedTokenSets": {
+    "color/kintsugi-dark": "enabled"
+   }
+  },
+  {
+   "id": "cor-kintsugi-light",
+   "name": "kintsugi-light",
+   "group": "cor",
+   "description": "",
+   "isSource": false,
+   "selectedTokenSets": {
+    "color/kintsugi-light": "enabled"
+   }
+  },
+  {
+   "id": "cor-lime-dark",
+   "name": "lime-dark",
+   "group": "cor",
+   "description": "",
+   "isSource": false,
+   "selectedTokenSets": {
+    "color/lime-dark": "enabled"
+   }
+  },
+  {
+   "id": "cor-lime-light",
+   "name": "lime-light",
+   "group": "cor",
+   "description": "",
+   "isSource": false,
+   "selectedTokenSets": {
+    "color/lime-light": "enabled"
+   }
+  },
+  {
+   "id": "cor-moonstone-dark",
+   "name": "moonstone-dark",
+   "group": "cor",
+   "description": "",
+   "isSource": false,
+   "selectedTokenSets": {
+    "color/moonstone-dark": "enabled"
+   }
+  },
+  {
+   "id": "cor-moonstone-light",
+   "name": "moonstone-light",
+   "group": "cor",
+   "description": "",
+   "isSource": false,
+   "selectedTokenSets": {
+    "color/moonstone-light": "enabled"
+   }
+  },
+  {
+   "id": "cor-nord-dark",
+   "name": "nord-dark",
+   "group": "cor",
+   "description": "",
+   "isSource": false,
+   "selectedTokenSets": {
+    "color/nord-dark": "enabled"
+   }
+  },
+  {
+   "id": "cor-nord-light",
+   "name": "nord-light",
+   "group": "cor",
+   "description": "",
+   "isSource": false,
+   "selectedTokenSets": {
+    "color/nord-light": "enabled"
+   }
+  },
+  {
+   "id": "cor-seaglass-dark",
+   "name": "seaglass-dark",
+   "group": "cor",
+   "description": "",
+   "isSource": false,
+   "selectedTokenSets": {
+    "color/seaglass-dark": "enabled"
+   }
+  },
+  {
+   "id": "cor-seaglass-light",
+   "name": "seaglass-light",
+   "group": "cor",
+   "description": "",
+   "isSource": false,
+   "selectedTokenSets": {
+    "color/seaglass-light": "enabled"
+   }
+  },
+  {
+   "id": "cor-bricksteel-dark",
+   "name": "bricksteel-dark",
+   "group": "cor",
+   "description": "",
+   "isSource": false,
+   "selectedTokenSets": {
+    "color/bricksteel-dark": "enabled"
+   }
+  },
+  {
+   "id": "cor-bricksteel-light",
+   "name": "bricksteel-light",
+   "group": "cor",
+   "description": "",
+   "isSource": false,
+   "selectedTokenSets": {
+    "color/bricksteel-light": "enabled"
+   }
+  },
+  {
+   "id": "cor-solarized-dark",
+   "name": "solarized-dark",
+   "group": "cor",
+   "description": "",
+   "isSource": false,
+   "selectedTokenSets": {
+    "color/solarized-dark": "enabled"
+   }
+  },
+  {
+   "id": "cor-solarized-light",
+   "name": "solarized-light",
+   "group": "cor",
+   "description": "",
+   "isSource": false,
+   "selectedTokenSets": {
+    "color/solarized-light": "enabled"
+   }
+  },
+  {
+   "id": "cor-kanagawa-dark",
+   "name": "kanagawa-dark",
+   "group": "cor",
+   "description": "",
+   "isSource": false,
+   "selectedTokenSets": {
+    "color/kanagawa-dark": "enabled"
+   }
+  },
+  {
+   "id": "cor-kanagawa-light",
+   "name": "kanagawa-light",
+   "group": "cor",
+   "description": "",
+   "isSource": false,
+   "selectedTokenSets": {
+    "color/kanagawa-light": "enabled"
+   }
+  },
+  {
+   "id": "cor-nightowl-dark",
+   "name": "nightowl-dark",
+   "group": "cor",
+   "description": "",
+   "isSource": false,
+   "selectedTokenSets": {
+    "color/nightowl-dark": "enabled"
+   }
+  },
+  {
+   "id": "cor-nightowl-light",
+   "name": "nightowl-light",
+   "group": "cor",
+   "description": "",
+   "isSource": false,
+   "selectedTokenSets": {
+    "color/nightowl-light": "enabled"
+   }
+  },
+  {
+   "id": "cor-sumi-dark",
+   "name": "sumi-dark",
+   "group": "cor",
+   "description": "",
+   "isSource": false,
+   "selectedTokenSets": {
+    "color/sumi-dark": "enabled"
+   }
+  },
+  {
+   "id": "cor-sumi-light",
+   "name": "sumi-light",
+   "group": "cor",
+   "description": "",
+   "isSource": false,
+   "selectedTokenSets": {
+    "color/sumi-light": "enabled"
+   }
+  }
+ ],
+ "$metadata": {
+  "tokenSetOrder": [
+   "core",
+   "platform/mac",
+   "platform/iphone",
+   "typography",
+   "color/blue-dark",
+   "color/blue-light",
+   "color/aura-dark",
+   "color/aura-light",
+   "color/dracula-dark",
+   "color/dracula-light",
+   "color/catppuccin-dark",
+   "color/catppuccin-light",
+   "color/punchplum-dark",
+   "color/punchplum-light",
+   "color/rosepine-dark",
+   "color/rosepine-light",
+   "color/berryslate-dark",
+   "color/berryslate-light",
+   "color/gruvbox-dark",
+   "color/gruvbox-light",
+   "color/vesper-dark",
+   "color/vesper-light",
+   "color/kintsugi-dark",
+   "color/kintsugi-light",
+   "color/lime-dark",
+   "color/lime-light",
+   "color/moonstone-dark",
+   "color/moonstone-light",
+   "color/nord-dark",
+   "color/nord-light",
+   "color/seaglass-dark",
+   "color/seaglass-light",
+   "color/bricksteel-dark",
+   "color/bricksteel-light",
+   "color/solarized-dark",
+   "color/solarized-light",
+   "color/kanagawa-dark",
+   "color/kanagawa-light",
+   "color/nightowl-dark",
+   "color/nightowl-light",
+   "color/sumi-dark",
+   "color/sumi-light",
+   "component"
+  ],
+  "activeThemes": [
+   "plataforma/mac",
+   "cor/blue-dark"
+  ],
+  "activeSets": [
+   "core",
+   "platform/mac",
+   "color/blue-dark",
+   "typography",
+   "component"
+  ]
+ }
+}
