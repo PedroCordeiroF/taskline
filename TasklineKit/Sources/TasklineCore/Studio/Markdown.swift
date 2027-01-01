@@ -71,7 +71,29 @@ public enum Markdown {
         return (path, alt)
     }
 
+    /// A tela pede o mesmo texto várias vezes a cada tecla; ele só é lido uma vez.
     public static func blocks(_ body: String) -> [Block] {
+        blocksMemo.value(body) { parseBlocks(body) }
+    }
+
+    private static let blocksMemo = TextMemo<[Block]>()
+    private static let linksMemo = TextMemo<[String]>()
+
+    /// Quantas cercas ``` abrem linha antes de `end`, sem quebrar o texto inteiro em linhas.
+    static func fences(_ text: NSString, before end: Int) -> Int {
+        var count = 0, from = 0
+        while from < end {
+            let hit = text.range(of: "```", options: .literal, range: NSRange(location: from, length: end - from))
+            guard hit.location != NSNotFound else { break }
+            let line = text.lineRange(for: NSRange(location: hit.location, length: 0))
+            let lead = text.substring(with: NSRange(location: line.location, length: hit.location - line.location))
+            if lead.allSatisfy(\.isWhitespace) { count += 1 }
+            from = NSMaxRange(line)
+        }
+        return count
+    }
+
+    private static func parseBlocks(_ body: String) -> [Block] {
         let lines = body.components(separatedBy: "\n")
         var out: [Block] = []
         var i = 0
@@ -183,6 +205,10 @@ public enum Markdown {
 
     /// Títulos citados com `[[...]]` (tarefas promovidas ficam de fora).
     public static func links(_ body: String) -> [String] {
+        linksMemo.value(body) { parseLinks(body) }
+    }
+
+    private static func parseLinks(_ body: String) -> [String] {
         var fenced = false
         return body.components(separatedBy: "\n").flatMap { line -> [String] in
             // exemplo dentro de bloco de código não é link
@@ -252,5 +278,26 @@ public enum Markdown {
             guard let kind, let found = clean.range(of: text) else { return clean }
             return clean.replacingCharacters(in: found, with: "=={\(kind.rawValue)}\(text)==")
         }
+    }
+}
+
+/// Lembra o resultado dos últimos textos lidos. Seguro entre threads.
+final class TextMemo<Value>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var entries: [(text: String, value: Value)] = []
+
+    func value(_ text: String, _ make: () -> Value) -> Value {
+        // texto curto sai mais barato ler de novo do que guardar
+        guard text.utf8.count > 512 else { return make() }
+        lock.lock()
+        let found = entries.first { $0.text.utf8.elementsEqual(text.utf8) }?.value
+        lock.unlock()
+        if let found { return found }
+        let value = make()
+        lock.lock()
+        entries.insert((text, value), at: 0)
+        if entries.count > 4 { entries.removeLast() }
+        lock.unlock()
+        return value
     }
 }

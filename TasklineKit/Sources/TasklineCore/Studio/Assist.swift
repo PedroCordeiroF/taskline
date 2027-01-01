@@ -18,13 +18,12 @@ public enum LinkSuggest {
     public static func query(in text: String, cursor: Int) -> (start: Int, query: String)? {
         let ns = text as NSString
         guard cursor >= 2, cursor <= ns.length else { return nil }
-        let before = ns.substring(to: cursor)
-        let lines = before.components(separatedBy: "\n")
-        guard let line = lines.last, let open = line.range(of: "[[", options: .backwards) else { return nil }
+        let lineStart = ns.lineRange(for: NSRange(location: cursor, length: 0)).location
+        let line = ns.substring(with: NSRange(location: lineStart, length: cursor - lineStart))
+        guard let open = line.range(of: "[[", options: .backwards) else { return nil }
         let typed = String(line[open.upperBound...])
         guard !typed.contains("]"), !typed.contains("["), typed.utf16.count <= 60, !typed.hasPrefix("task:") else { return nil }
-        let fences = lines.dropLast().filter { $0.trimmingCharacters(in: .whitespaces).hasPrefix("```") }.count
-        guard fences % 2 == 0 else { return nil }
+        guard Markdown.fences(ns, before: lineStart) % 2 == 0 else { return nil }
         return (cursor - typed.utf16.count - 2, typed)
     }
 
@@ -209,14 +208,23 @@ public enum LineTasks {
     public static func eligible(_ text: String, _ range: NSRange) -> [Int] {
         let ns = text as NSString
         guard NSMaxRange(range) <= ns.length else { return [] }
-        func line(_ location: Int) -> Int { ns.substring(to: location).components(separatedBy: "\n").count - 1 }
-        let first = line(range.location)
+        // só as linhas tocadas são lidas: ler a nota inteira a cada tecla pesava nas grandes
+        let start = ns.lineRange(for: NSRange(location: range.location, length: 0)).location
         // seleção que termina no começo de uma linha não a inclui
-        let last = line(range.length > 0 ? NSMaxRange(range) - 1 : range.location)
-        return Markdown.blocks(text).filter { block in
-            if case .check = block.kind { return block.id >= first && block.id <= last && !block.text.isEmpty }
-            return false
-        }.map(\.id)
+        let end = range.length > 0 ? NSMaxRange(range) - 1 : range.location
+        let stop = NSMaxRange(ns.lineRange(for: NSRange(location: end, length: 0)))
+        let first = text.utf16.prefix(start).reduce(0) { $1 == 10 ? $0 + 1 : $0 }
+        var fenced = Markdown.fences(ns, before: start) % 2 == 1
+        var found: [Int] = []
+        let lines = ns.substring(with: NSRange(location: start, length: stop - start)).components(separatedBy: "\n")
+        for (offset, line) in lines.enumerated() {
+            if line.trimmingCharacters(in: .whitespaces).hasPrefix("```") {
+                fenced.toggle()
+            } else if !fenced, let block = Markdown.blocks(line).first, case .check = block.kind, !block.text.isEmpty {
+                found.append(first + offset)
+            }
+        }
+        return found
     }
 
     /// Rótulo da ação na barra do teclado.

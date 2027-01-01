@@ -72,9 +72,7 @@ public enum SlashMenu {
                     guard before == " " || before == "\n" || before == "\t" else { return nil }
                 }
                 // dentro de um bloco de código a barra é só uma barra
-                let fences = ns.substring(to: i).components(separatedBy: "\n")
-                    .filter { $0.trimmingCharacters(in: .whitespaces).hasPrefix("```") }.count
-                guard fences % 2 == 0 else { return nil }
+                guard Markdown.fences(ns, before: i) % 2 == 0 else { return nil }
                 return (i, ns.substring(with: NSRange(location: i + 1, length: cursor - i - 1)))
             }
             if c == " " || c == "\n" || c == "\t" { return nil }
@@ -115,6 +113,12 @@ public enum NoteParts {
     }
 
     public static func split(_ body: String) -> [Part] {
+        splitMemo.value(body) { parse(body) }
+    }
+
+    private static let splitMemo = TextMemo<[Part]>()
+
+    private static func parse(_ body: String) -> [Part] {
         let lines = body.components(separatedBy: "\n")
         var parts: [Part] = []
         var plain: [String] = []
