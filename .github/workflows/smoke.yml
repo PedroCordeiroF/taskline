@@ -250,3 +250,4 @@ jobs:
         run: |
           test -f build.log || exit 0
           echo "::error title=Erros::$(grep -E 'error:' build.log | sed "s|$GITHUB_WORKSPACE/||" | sort -u | head -40 | awk '{printf "%s%%0A", $0}')"
+# nova tentativa: o runner do Mac nao pegou o job
