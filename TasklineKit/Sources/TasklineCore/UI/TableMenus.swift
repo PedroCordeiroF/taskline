@@ -229,7 +229,7 @@ struct TableSheet<Options: View>: View {
             .padding(.horizontal, 16)
             ScrollView {
                 if section == .table {
-                    options().padding(.horizontal, 8)
+                    options().padding(.horizontal, 8).padding(.bottom, 24)
                 } else {
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible())], spacing: 8) {
                         ForEach(choices) { choice in
@@ -251,6 +251,8 @@ struct TableSheet<Options: View>: View {
                         }
                     }
                     .padding(.horizontal, 16)
+                    // folga para a última opção não colar na barra de início
+                    .padding(.bottom, 24)
                 }
             }
         }

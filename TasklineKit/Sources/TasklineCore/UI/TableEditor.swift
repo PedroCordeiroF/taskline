@@ -333,11 +333,18 @@ struct TableEditor: View {
                     axis = nil
                 }
             })
-        return Image(systemName: "circle.grid.3x2.fill")
-            .font(.system(size: 9, weight: .bold))
-            .rotationEffect(.degrees(column ? 0 : 90))
+        // seis pontos desenhados: o símbolo do sistema não aparecia no Mac
+        return VStack(spacing: 2) {
+            ForEach(0..<(column ? 2 : 3), id: \.self) { _ in
+                HStack(spacing: 2) {
+                    ForEach(0..<(column ? 3 : 2), id: \.self) { _ in
+                        Circle().frame(width: 2.5, height: 2.5)
+                    }
+                }
+            }
+        }
             .foregroundStyle(on ? Color.white : TLColor.muted)
-            .frame(width: column ? 36 : 20, height: column ? 20 : 36)
+            .frame(width: column ? 32 : 14, height: column ? 14 : 32)
             .background(on ? TLColor.accent : TLColor.card2, in: Capsule())
             .overlay(Capsule().strokeBorder(TLColor.line))
             .frame(width: column ? 36 : 22, height: column ? 22 : 36)

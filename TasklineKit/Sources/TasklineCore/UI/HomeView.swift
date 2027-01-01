@@ -984,8 +984,11 @@ public struct TasksView<Host: StudioHost>: View {
             }
         }
         #else
-        PillSegments("Filtro", selection: $filter, options: Filter.allCases, expands: true) { $0.rawValue }
-        TLChipFlow(spacing: 8) { FilterButton(setup: setup) }
+        HStack(spacing: 8) {
+            PillSegments("Filtro", selection: $filter, options: Filter.allCases, expands: false) { $0.rawValue }
+            Spacer(minLength: 0)
+            FilterButton(setup: setup)
+        }
         #endif
     }
 

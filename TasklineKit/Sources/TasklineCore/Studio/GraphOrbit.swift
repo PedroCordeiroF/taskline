@@ -73,7 +73,7 @@ public enum GraphOrbit {
     }
 
     #if os(macOS)
-    static let letter = 5.7, folderLetter = 7.4, line = 13.0
+    static let letter = 6.6, folderLetter = 8.6, line = 15.0
     #else
     static let letter = 6.6, folderLetter = 8.6, line = 15.0
     #endif
@@ -449,17 +449,49 @@ public enum GraphOrbit {
         for (i, node) in inner.enumerated() { first.append((node: node, angle: slot(i, of: inner.count, shift: 0.5))) }
         let near = place(first, from: 100)
         // vagas iguais no anel de fora: o citado pega a mais perto de quem cita, o resto preenche
-        var slots: [Double] = outer.indices.map { slot($0, of: outer.count, shift: 0.25) }
-        var second: [(node: GraphNode, angle: Double)] = []
         func apart(_ a: Double, _ b: Double) -> Double { abs(atan2(sin(a - b), cos(a - b))) }
-        var waiting: [GraphNode] = []
-        for node in outer {
-            guard let citer = citedBy[node.id]?.sorted().first(where: { angle[$0] != nil }), let wanted = angle[citer],
-                  let best = slots.indices.min(by: { apart(slots[$0], wanted) < apart(slots[$1], wanted) })
-            else { waiting.append(node); continue }
-            second.append((node, slots.remove(at: best)))
+        let held = (inner + [folder]).compactMap { node -> (id: String, boxes: [Box])? in
+            guard let at = out.positions[node.id], let chosen = out.labels[node.id] else { return nil }
+            return (node.id, boxes(node, side: chosen).map { $0.moved(at) })
         }
-        for (node, slot) in zip(waiting, slots) { second.append((node, slot)) }
+        /// A linha até essa vaga não passa por cima de disco nem nome do anel de dentro.
+        func clear(_ node: GraphNode, _ a: Double) -> Bool {
+            let citers = (citedBy[node.id] ?? []).filter { angle[$0] != nil }
+            let to = point(a, near + 90)
+            return (citers.isEmpty ? [folder.id] : citers).allSatisfy { anchor in
+                let from = out.positions[anchor]!
+                return !held.contains { other in other.id != anchor && other.boxes.contains { $0.crossed(from, to) } }
+            }
+        }
+        let spacing = min(0.24, Double.pi / Double(max(outer.count, 1)))
+        let turns = (1...16).flatMap { [Double($0) * 0.07, Double($0) * -0.07] }
+        /// O anel de fora girado em `shift` vagas, e quantas linhas ainda passam por cima de alguém.
+        func arranged(_ shift: Double) -> (ring: [(node: GraphNode, angle: Double)], blocked: Int) {
+            var slots: [Double] = outer.indices.map { slot($0, of: outer.count, shift: shift) }
+            var ring: [(node: GraphNode, angle: Double)] = []
+            var waiting: [GraphNode] = []
+            for node in outer {
+                guard let citer = citedBy[node.id]?.sorted().first(where: { angle[$0] != nil }), let wanted = angle[citer],
+                      let best = slots.indices.min(by: { apart(slots[$0], wanted) < apart(slots[$1], wanted) })
+                else { waiting.append(node); continue }
+                ring.append((node, slots.remove(at: best)))
+            }
+            for (node, slot) in zip(waiting, slots) { ring.append((node, slot)) }
+            var blocked = 0
+            for i in ring.indices where !clear(ring[i].node, ring[i].angle) {
+                let node = ring[i].node, wanted = ring[i].angle
+                if let turn = turns.first(where: { turn in
+                    clear(node, wanted + turn) && ring.indices.allSatisfy { $0 == i || apart(ring[$0].angle, wanted + turn) >= spacing }
+                }) { ring[i].angle = wanted + turn } else { blocked += 1 }
+            }
+            return (ring, blocked)
+        }
+        var best = arranged(0.25)
+        for shift in (1...19).map({ 0.25 + Double($0) * 0.05 }) where best.blocked > 0 {
+            let next = arranged(shift)
+            if next.blocked < best.blocked { best = next }
+        }
+        let second = best.ring
         let far = place(second, from: near + 90)
 
         // de fora: na direção de quem cita (ou de quem é citado), um pouco além do último anel
@@ -515,13 +547,16 @@ public enum GraphOrbit {
         }
         var shapes: [String: [Box]] = [:]
         for node in graph.nodes where positions[node.id] != nil { shapes[node.id] = placed(node, labels[node.id] ?? .below) }
-        func crossings(_ label: Box) -> Int { wires.filter { label.crossed($0.0, $0.1) }.count }
+        // a linha dos outros em cima do nome pesa mais que a do próprio item
+        func crossings(_ label: Box, _ at: Point) -> Int {
+            wires.filter { label.crossed($0.0, $0.1) }.reduce(0) { $0 + ($1.0 == at || $1.1 == at ? 1 : 10) }
+        }
         for node in graph.nodes.sorted(by: { $0.id < $1.id }) {
-            guard let now = shapes[node.id] else { continue }
-            var best = crossings(now[1])
+            guard let now = shapes[node.id], let at = positions[node.id] else { continue }
+            var best = crossings(now[1], at)
             for side in LabelSide.allCases where best > 0 {
                 let next = placed(node, side)
-                let count = crossings(next[1])
+                let count = crossings(next[1], at)
                 if count < best, !shapes.contains(where: { $0.key != node.id && clash([next[1]], $0.value, gap: 2) }) {
                     best = count
                     labels[node.id] = side

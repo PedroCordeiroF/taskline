@@ -100,6 +100,41 @@ final class GraphOrbitTests: XCTestCase {
         }
     }
 
+    /// O mapa do projeto no Demo, com as notas da fumaça: a linha de um não passa por cima de outro.
+    func testProjectMapLinesDoNotCrossOtherDiscsOrNames() throws {
+        let vault = Vault(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        defer { try? FileManager.default.removeItem(at: vault.root) }
+        try StudioDemo.seed(vault, today: Day("2027-01-01"))
+        for (name, title, body) in [("tabela", "Plano da entrega", ""), ("sumiu", "Ideias de interface", ""),
+                                    ("leitura", "Revisão da semana", ""), ("multi", "Próximos passos", ""),
+                                    ("auto", "Roteiro do lançamento", ""),
+                                    ("ligacoes", "Ideias para a semana", "[[Plano da entrega]] [[Roteiro do lançamento]] [[Tom de voz]]"),
+                                    ("ata", "Ata de segunda", "[[Ideias para a semana]]")] {
+            try vault.write("projects/kuroe/\(name).md", "---\ntype: note\ntitle: \(title)\n---\n\n\(body)\n")
+        }
+        let docs = vault.docs()
+        let demo = Demo.snapshot(today: Day("2027-01-01"))
+        let graph = StudioGraph(docs: docs, projects: demo.projects, tasks: demo.tasks).filtered(project: "Kuroe")
+        for aspect in [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0] {
+            let scene = GraphScene(graph: graph, docs: docs, tasks: demo.tasks, proposals: [], aspect: aspect,
+                                   collapsing: true, project: "Kuroe")
+            var crossed: [String] = []
+            for line in scene.lines {
+                for node in scene.graph.nodes where node.id != line.from && node.id != line.to {
+                    let at = scene.positions[node.id]!
+                    // o disco (sem a folga em volta) e o nome
+                    let r = node.kind == .project ? 20.0 : 15.0
+                    let disc = GraphOrbit.Box(minX: at.x - r, minY: at.y - r, maxX: at.x + r, maxY: at.y + r)
+                    let name = GraphOrbit.boxes(node, side: scene.labels[node.id]!)[1].moved(at)
+                    if [disc, name].contains(where: { $0.crossed(scene.positions[line.from]!, scene.positions[line.to]!) }) {
+                        crossed.append("\(line.from) \(line.to) × \(node.title)")
+                    }
+                }
+            }
+            XCTAssertEqual(crossed, [], "formato \(aspect)")
+        }
+    }
+
     func testFolderLinesOnlyToWhoNobodyCites() {
         let graph = StudioGraph(docs: sample)
         let scene = GraphScene(graph: graph, docs: sample, tasks: [], proposals: [])

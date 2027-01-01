@@ -170,12 +170,13 @@ public struct ThemeDeck<Host: StudioHost>: View {
                 card(slot.theme, depth: distance)
                     .scaleEffect([1, 0.9, 0.8][distance])
                     .opacity([1, 0.75, 0.45][distance])
-                    .offset(y: CGFloat(slot.depth * 46))
+                    // o passo cresce para o nome do cartão de trás não ficar cortado
+                    .offset(y: CGFloat([0, 60, 108][distance] * slot.depth.signum()))
                     .zIndex(Double(-distance))
             }
         }
         .frame(maxWidth: .infinity)
-        .frame(height: 264)
+        .frame(height: 280)
         .overlay {
             if !studio.themeQuery.isEmpty {
                 Text(studio.themeQuery + "|")
