@@ -34,6 +34,7 @@ cat <<L
 24-ligacoes-nota|-smokeLinks YES -smokeDoc projects/kuroe/smoke-ligacoes.md
 25-versao-antiga|-smokeStale YES
 26-ligacoes-tarefa|-smokeTask build-mac -smokeScroll YES
+21-alteracoes|-smokeDest changes
 L
 }
 iphone_shots() {

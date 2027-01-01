@@ -7,7 +7,25 @@ import Foundation
 public actor RepoSync {
     public static let statePath = ".aelira/sync.json"
     /// Pastas que vão para o repositório. O resto de `.aelira/` fica só no aparelho.
-    static let folders = StudioFolder.allCases.map(\.rawValue) + ["assets", "tasks", "habits", "conflitos"]
+    static let folders = StudioFolder.allCases.map(\.rawValue) + ["assets", "tasks", "habits"]
+    /// Versões que perderam um conflito. Ficam só no aparelho: nada em `.aelira/` além do banco sobe.
+    public static let conflictsPath = ".aelira/conflicts"
+    static let conflictsIndex = conflictsPath + "/index.json"
+    static let keepDays = 30
+    /// Só vale a versão daqui se ela foi mexida com folga depois de a outra chegar ao repositório.
+    static let margin: TimeInterval = 60
+
+    /// Uma versão que saiu de uma pasta e pode voltar.
+    public struct Replaced: Codable, Equatable, Sendable, Identifiable {
+        /// Onde a cópia está.
+        public var id: String
+        /// De onde saiu.
+        public var path: String
+        public var date: Date
+        /// Falso para fichas montadas pelo app no primeiro encontro: guardadas, mas sem aviso.
+        public var shown: Bool
+        public var isPrivate: Bool?
+    }
 
     struct State: Codable {
         var repo = ""
@@ -21,7 +39,7 @@ public actor RepoSync {
     public struct Outcome: Equatable, Sendable {
         public var pulled = 0
         public var pushed = 0
-        /// Arquivos em que os dois lados mudaram: as duas versões ficaram guardadas.
+        /// Arquivos em que os dois lados mudaram: vale o mais novo e o outro fica em `conflictsPath`.
         public var conflicts: [String] = []
         /// Arquivos que parecem ter chave ou senha e por isso não subiram.
         public var held: [String] = []
@@ -105,6 +123,7 @@ public actor RepoSync {
         if state.repo != api.repo.description || state.branch != info.defaultBranch {
             state = State(repo: api.repo.description, branch: info.defaultBranch)
         }
+        purge()
         var outcome = Outcome()
         for attempt in 1...3 {
             do {
@@ -136,16 +155,19 @@ public actor RepoSync {
             state.base = [first: GitBlob.sha(data)]
             outcome.pushed += 1
             head = try await api.head(state.branch)
+            // repositório recém-criado: não há histórico nem nada lá para receber
+            state.head = head ?? ""
         }
         guard let head else { throw GitHubError.server(409) }
         let tree = try await api.treeSHA(of: head)
         // pasta apagada inteira não significa "apague o repositório": baixa tudo de novo
         if localFiles().isEmpty, !state.base.isEmpty { (state.head, state.base) = ("", [:]) }
         if head != state.head {
-            try await pull(try await api.files(tree: tree), &state, &outcome)
+            try await pull(try await api.files(tree: tree), head: head, &state, &outcome)
             state.head = head
             save(state)
         }
+        setAsideLeftovers(state)
         let local = localFiles()
         remember(&state, local)
         let changed = Set(local.keys).union(state.base.keys).filter { local[$0] != state.base[$0] }.sorted()
@@ -191,10 +213,13 @@ public actor RepoSync {
         save(state)
     }
 
-    private func pull(_ tree: [String: String], _ state: inout State, _ outcome: inout Outcome) async throws {
+    private func pull(_ tree: [String: String], head: String, _ state: inout State,
+                      _ outcome: inout Outcome) async throws {
         let remote = tree.filter { Self.managed($0.key) }
         let local = localFiles()
-        let first = state.base.isEmpty
+        // `head` só é gravado quando uma rodada inteira termina: um primeiro encontro cortado continua sendo um
+        let first = state.head.isEmpty
+        var disputed: [String] = []
         for path in Set(remote.keys).union(state.base.keys).sorted() {
             let base = state.base[path], theirs = remote[path], mine = local[path]
             if theirs == base { continue }
@@ -202,40 +227,191 @@ public actor RepoSync {
                 state.base[path] = theirs
                 continue
             }
-            // no primeiro encontro, o modelo de fábrica cede ao que já está no repositório
-            let untouched = mine == base || (first && path.hasPrefix("templates/"))
-            guard let theirs else {
-                if untouched { try remove(path, expecting: mine) ; outcome.pulled += 1 }
-                state.base[path] = nil
-                continue
-            }
-            if mine == nil {
-                // apagado aqui e alterado lá: a alteração vence
-                try write(path, try await api.blob(theirs), expecting: nil)
+            if let theirs {
+                if mine == nil || mine == base {
+                    // apagado aqui e alterado lá: a alteração vence
+                    try write(path, try await api.blob(theirs), expecting: mine)
+                    outcome.pulled += 1
+                } else if path.hasPrefix("habits/log/") {
+                    try mergeLogs(path, try await api.blob(theirs), expecting: mine)
+                } else if first {
+                    // primeiro encontro: vale o repositório, sem comparar datas. Modelo de fábrica e ficha
+                    // montada pelo app não são edição de ninguém
+                    let quiet = path.hasPrefix("templates/") || Self.generated(path)
+                    try replace(path, with: try await api.blob(theirs), expecting: mine, shown: !quiet)
+                    if quiet { outcome.pulled += 1 } else { outcome.conflicts.append(path) }
+                } else {
+                    disputed.append(path)
+                    continue
+                }
+            } else if mine == base {
+                try remove(path, expecting: mine)
                 outcome.pulled += 1
-            } else if untouched {
-                try write(path, try await api.blob(theirs), expecting: mine)
-                outcome.pulled += 1
-            } else {
-                try keepBoth(path, theirs: try await api.blob(theirs), expecting: mine)
-                outcome.conflicts.append(path)
             }
+            // apagado lá e editado aqui: a edição vence e sobe de novo
             state.base[path] = theirs
+            // já ficou igual: se a rodada cair agora, o arquivo não volta como "editado aqui"
+            save(state)
+        }
+        try await settle(disputed, remote: remote, local: local, head: head, &state, &outcome)
+        if first, !remote.isEmpty {
+            try await forgetDeleted(local.filter { remote[$0.key] == nil }, head: head, &outcome)
         }
     }
 
-    /// Os dois mudaram: registros de hábito se somam; o resto fica em dois arquivos.
-    private func keepBoth(_ path: String, theirs: Data, expecting: String?) throws {
-        guard let mine = read(path) else { return }
-        if path.hasPrefix("habits/log/") {
-            let merged = HabitFile.renderLogs(Self.merge(HabitFile.parseLogs(String(decoding: mine, as: UTF8.self)),
-                                                         HabitFile.parseLogs(String(decoding: theirs, as: UTF8.self))),
-                                              month: String((path as NSString).lastPathComponent.dropLast(3)))
-            try write(path, Data(merged.utf8), expecting: expecting)
-            return
+    /// Histórico para decidir; `nil` quando o GitHub não consegue responder (na dúvida, vale o repositório).
+    private func history(_ paths: [String], head: String) async throws -> [String: [GitHubAPI.Version]]? {
+        do {
+            return try await api.history(paths, from: head)
+        } catch GitHubError.server, GitHubError.forbidden, GitHubError.notFound {
+            return nil
         }
-        try write(conflictPath(path), mine, expecting: nil)
-        try write(path, theirs, expecting: expecting)
+    }
+
+    /// Os dois lados diferem da base.
+    private func settle(_ paths: [String], remote: [String: String], local: [String: String], head: String,
+                        _ state: inout State, _ outcome: inout Outcome) async throws {
+        guard !paths.isEmpty else { return }
+        let found = try await history(paths, head: head)
+        for path in paths {
+            guard let theirs = remote[path], let mine = local[path] else { continue }
+            let versions = found?[path] ?? []
+            if versions.contains(where: { $0.blob == mine }) {
+                // só parecia conflito: o daqui é uma versão antiga do próprio repositório
+                try write(path, try await api.blob(theirs), expecting: mine)
+                outcome.pulled += 1
+            } else if let arrived = versions.first?.date, let edited = modified(path),
+                      edited.timeIntervalSince(arrived) > Self.margin {
+                // o daqui é o mais novo: fica e sobe; o do repositório é guardado
+                guard setAside(try await api.blob(theirs), from: path) else { throw CocoaError(.fileWriteUnknown) }
+                outcome.conflicts.append(path)
+            } else {
+                try replace(path, with: try await api.blob(theirs), expecting: mine)
+                outcome.conflicts.append(path)
+            }
+            state.base[path] = theirs
+            save(state)
+        }
+    }
+
+    /// Sem base não se sabe o que foi apagado lá: o que o repositório já teve e tirou não volta.
+    private func forgetDeleted(_ onlyHere: [String: String], head: String,
+                               _ outcome: inout Outcome) async throws {
+        let paths = onlyHere.keys.filter { !$0.hasPrefix("habits/log/") }.sorted()
+        guard !paths.isEmpty, let found = try await history(paths, head: head) else { return }
+        for path in paths {
+            guard let mine = onlyHere[path], found[path]?.contains(where: { $0.blob == mine }) == true,
+                  let data = read(path), setAside(data, from: path, shown: !Self.generated(path)) else { continue }
+            try remove(path, expecting: mine)
+            outcome.pulled += 1
+        }
+    }
+
+    /// Guarda a versão daqui antes de pôr a outra; sem a cópia, nada é sobrescrito.
+    private func replace(_ path: String, with data: Data, expecting: String?, shown: Bool = true) throws {
+        try unchanged(path, expecting)
+        guard let mine = read(path), setAside(mine, from: path, shown: shown) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        try write(path, data, expecting: expecting)
+    }
+
+    /// Registros de hábito se somam.
+    private func mergeLogs(_ path: String, _ theirs: Data, expecting: String?) throws {
+        guard let mine = read(path) else { return }
+        let merged = HabitFile.renderLogs(Self.merge(HabitFile.parseLogs(String(decoding: mine, as: UTF8.self)),
+                                                     HabitFile.parseLogs(String(decoding: theirs, as: UTF8.self))),
+                                          month: String((path as NSString).lastPathComponent.dropLast(3)))
+        try write(path, Data(merged.utf8), expecting: expecting)
+    }
+
+    private func modified(_ path: String) -> Date? {
+        (try? FileManager.default.attributesOfItem(atPath: url(path).path))?[.modificationDate] as? Date
+    }
+
+    // MARK: versões substituídas
+
+    private func index() -> [Replaced] {
+        read(Self.conflictsIndex).flatMap { try? JSONDecoder().decode([Replaced].self, from: $0) } ?? []
+    }
+
+    private func saveIndex(_ list: [Replaced]) {
+        guard let data = try? JSONEncoder().encode(list) else { return }
+        PrivateFile.write(data, to: url(Self.conflictsIndex))
+    }
+
+    /// Copia para `conflictsPath`. O nome leva o sha: o mesmo conteúdo nunca vira duas cópias.
+    @discardableResult
+    private func setAside(_ data: Data, from path: String, shown: Bool = true) -> Bool {
+        var original = path
+        if let range = original.range(of: Self.leftover, options: .regularExpression) {
+            original.removeSubrange(range)
+            let ext = (path as NSString).pathExtension
+            original += ext.isEmpty ? "" : "." + ext
+        }
+        let flat = original.replacingOccurrences(of: ".aelira/", with: "") as NSString
+        let ext = flat.pathExtension
+        let copy = "\(Self.conflictsPath)/\(flat.deletingPathExtension) (\(GitBlob.sha(data).prefix(8)))"
+            + (ext.isEmpty ? "" : "." + ext)
+        PrivateFile.write(data, to: url(copy))
+        guard read(copy) == data else { return false }
+        var list = index()
+        let visible = shown || list.contains { $0.id == copy && $0.shown }
+        list.removeAll { $0.id == copy }
+        list.append(Replaced(id: copy, path: original, date: Date(), shown: visible))
+        saveIndex(list)
+        return true
+    }
+
+    /// O que dá para restaurar, do mais recente para o mais antigo.
+    public func replaced() -> [Replaced] {
+        purge()
+        return index().filter(\.shown).sorted { $0.date > $1.date }.map { item in
+            var item = item
+            item.isPrivate = read(item.id).map { FileChange.isPrivate(item.path, $0) } == true
+            return item
+        }
+    }
+
+    /// Volta uma versão guardada. A que está no lugar é guardada antes, para dar para desfazer.
+    public func restore(_ id: String) throws -> Bool {
+        guard let item = index().first(where: { $0.id == id }), Self.managed(item.path),
+              let data = read(item.id) else { return false }
+        let current = read(item.path)
+        if let current, current != data {
+            guard setAside(current, from: item.path) else { return false }
+        }
+        if current != data { try write(item.path, data, expecting: current.map(GitBlob.sha)) }
+        saveIndex(index().filter { $0.id != id })
+        try? FileManager.default.removeItem(at: url(id))
+        return true
+    }
+
+    /// Apaga cópias com mais de `keepDays` dias.
+    func purge(now: Date = Date()) {
+        let list = index()
+        let limit = now.addingTimeInterval(-Double(Self.keepDays) * 86_400)
+        let old = list.filter { $0.date < limit }
+        guard !old.isEmpty else { return }
+        for item in old { try? FileManager.default.removeItem(at: url(item.id)) }
+        saveIndex(list.filter { $0.date >= limit })
+    }
+
+    /// Nome das cópias que as versões anteriores criavam ao lado da original.
+    private static let leftover = #" \(conflito (Mac|iPhone)( \d+)?\)(\.[^./]+)?$"#
+
+    /// Cópias antigas que nunca subiram saem das pastas em vez de ir para o repositório.
+    private func setAsideLeftovers(_ state: State) {
+        for path in localFiles().keys where state.base[path] == nil
+            && path.range(of: Self.leftover, options: .regularExpression) != nil {
+            if let data = read(path), setAside(data, from: path) { try? FileManager.default.removeItem(at: url(path)) }
+        }
+    }
+
+    /// Fichas que o app monta sozinho a partir do banco.
+    private static func generated(_ path: String) -> Bool {
+        path.hasPrefix("tasks/") || (path.hasPrefix("habits/") && !path.hasPrefix("habits/log/"))
+            || (path as NSString).lastPathComponent == ProjectFile.name || path == FileStore.dataPath
     }
 
     static func merge(_ mine: [HabitLog], _ theirs: [HabitLog]) -> [HabitLog] {
@@ -254,22 +430,6 @@ public actor RepoSync {
             out[key] = merged
         }
         return out.sorted { $0.key < $1.key }.map(\.value)
-    }
-
-    /// Notas ganham a cópia ao lado; tarefas e fichas vão para `conflitos/` para não duplicar o item.
-    private func conflictPath(_ path: String) -> String {
-        let name = (path as NSString).lastPathComponent
-        let ext = (name as NSString).pathExtension, stem = (name as NSString).deletingPathExtension
-        let note = StudioFolder.allCases.contains { path.hasPrefix($0.rawValue + "/") } && name != ProjectFile.name
-        let folder = note ? (path as NSString).deletingLastPathComponent
-            : ("conflitos/" + (path as NSString).deletingLastPathComponent).replacingOccurrences(of: "/.aelira", with: "")
-        var n = 1
-        while true {
-            let suffix = n == 1 ? "" : " \(n)"
-            let file = "\(folder)/\(stem) (conflito \(device)\(suffix))" + (ext.isEmpty ? "" : "." + ext)
-            if read(file) == nil { return file }
-            n += 1
-        }
     }
 
     private func message(_ count: Int) -> String {
@@ -324,7 +484,10 @@ public actor RepoSync {
     }
 
     private func loadState() -> State {
-        read(Self.statePath).flatMap { try? JSONDecoder().decode(State.self, from: $0) } ?? State()
+        var state = read(Self.statePath).flatMap { try? JSONDecoder().decode(State.self, from: $0) } ?? State()
+        // o que deixou de ser enviado (a antiga pasta `conflitos/`) não pode virar "apagado aqui"
+        state.base = state.base.filter { Self.managed($0.key) }
+        return state
     }
 
     private func save(_ state: State) {

@@ -45,6 +45,8 @@ public final class GitHubSync: ObservableObject {
     @Published public private(set) var status: Status = .off
     @Published public private(set) var repo: String? = UserDefaults.standard.string(forKey: GitHubSync.repoKey)
     @Published public private(set) var conflicts: [String] = []
+    /// Versões que saíram do lugar e podem ser restauradas.
+    @Published public private(set) var replaced: [RepoSync.Replaced] = []
     /// Arquivos que não subiram porque parecem ter chave ou senha. Só os nomes, nunca o trecho.
     @Published public private(set) var held: [String] = []
     /// Avisa quando um arquivo novo fica retido.
@@ -122,6 +124,7 @@ public final class GitHubSync: ObservableObject {
     private func rebuild() {
         engine = nil
         pending = []
+        replaced = []
         held = []
         needsToken = false
         guard let root, let repo, let ref = RepoRef(repo) else {
@@ -244,8 +247,10 @@ public final class GitHubSync: ObservableObject {
     public func refreshPending() async {
         guard let engine else { return }
         let found = await engine.changes()
+        let saved = await engine.replaced()
         guard engine === self.engine else { return }
         pending = found
+        replaced = saved
         // apagou o arquivo retido: o aviso sai junto
         held = held.filter { path in found.contains { $0.path == path } }
         if status == .held, held.isEmpty { status = .saved }
@@ -257,6 +262,15 @@ public final class GitHubSync: ObservableObject {
     public func published(_ path: String) async -> Data? {
         guard let engine else { return nil }
         return try? await engine.published(path)
+    }
+
+    /// Volta uma versão substituída; ela sobe como uma edição daqui.
+    public func restore(_ item: RepoSync.Replaced) async -> Bool {
+        guard let engine, (try? await engine.restore(item.id)) == true else { return false }
+        onPulled?()
+        await refreshPending()
+        changed()
+        return true
     }
 
     public func syncNow() async {
