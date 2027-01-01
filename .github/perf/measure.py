@@ -124,6 +124,9 @@ def memory(version, app, notes):
 apps = {v: glob.glob(f"/tmp/apps/{v}/**/Kuroe.app", recursive=True)[0] for v in sys.argv[1:]}
 for v, app in apps.items():
     sh(f"xattr -dr com.apple.quarantine '{app}'")
-    for doc in ("pequena",) * 3 + ("grande",) * 3:
-        typing(v, app, doc)
+# versoes alternadas rodada a rodada: a maquina virtual oscila com o tempo
+for i in range(5):
+    for doc in ("pequena", "grande"):
+        for v, app in (list(apps.items()) if i % 2 == 0 else list(apps.items())[::-1]):
+            typing(v, app, doc)
 sh("pkill -x taskline")
