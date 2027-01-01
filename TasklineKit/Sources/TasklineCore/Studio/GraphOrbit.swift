@@ -409,7 +409,8 @@ public enum GraphOrbit {
         /// Afasta o anel até nenhum disco nem nome encostar em outro.
         func place(_ ring: [(node: GraphNode, angle: Double)], from start: Double) -> Double {
             guard !ring.isEmpty else { return start }
-            var radius = max(start, Double(ring.count) * 70 / (2 * Double.pi * (1 + stretch) / 2))
+            let around: Double = Double.pi * (1 + stretch)
+            var radius: Double = max(start, Double(ring.count) * 70 / around)
             for attempt in 0..<200 {
                 var seen = taken
                 let free = ring.allSatisfy { item in
@@ -431,12 +432,16 @@ public enum GraphOrbit {
             return radius
         }
 
-        let first = inner.enumerated().map { i, node in
-            (node: node, angle: -Double.pi / 2 + (Double(i) + 0.5) * 2 * Double.pi / Double(inner.count))
+        func slot(_ i: Int, of count: Int, shift: Double) -> Double {
+            let step: Double = 2 * Double.pi / Double(count)
+            let turn: Double = (Double(i) + shift) * step
+            return turn - Double.pi / 2
         }
+        var first: [(node: GraphNode, angle: Double)] = []
+        for (i, node) in inner.enumerated() { first.append((node: node, angle: slot(i, of: inner.count, shift: 0.5))) }
         let near = place(first, from: 100)
         // vagas iguais no anel de fora: o citado pega a mais perto de quem cita, o resto preenche
-        var slots = outer.indices.map { -Double.pi / 2 + (Double($0) + 0.25) * 2 * Double.pi / Double(outer.count) }
+        var slots: [Double] = outer.indices.map { slot($0, of: outer.count, shift: 0.25) }
         var second: [(node: GraphNode, angle: Double)] = []
         func apart(_ a: Double, _ b: Double) -> Double { abs(atan2(sin(a - b), cos(a - b))) }
         var waiting: [GraphNode] = []
