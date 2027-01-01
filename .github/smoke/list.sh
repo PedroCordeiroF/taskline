@@ -36,6 +36,13 @@ cat <<L
 26-ligacoes-tarefa|-smokeTask build-mac -smokeScroll YES
 21-alteracoes|-smokeDest changes
 27-pagina-tarefa|-smokeLinks YES -smokePage build-mac
+29-agenda-dia|-smokeAgenda today
+30-agenda-lista|-smokeAgenda list
+31-temas|-smokeThemes YES
+32-tabela-puxadores|-smokeDoc projects/kuroe/smoke-tabela.md -smokeTableMenu hover
+33-tabela-coluna|-smokeDoc projects/kuroe/smoke-tabela.md -smokeTableMenu column
+34-tabela-linha|-smokeDoc projects/kuroe/smoke-tabela.md -smokeTableMenu row
+35-tabela-opcoes|-smokeDoc projects/kuroe/smoke-tabela.md -smokeTableMenu table
 L
 }
 iphone_shots() {
