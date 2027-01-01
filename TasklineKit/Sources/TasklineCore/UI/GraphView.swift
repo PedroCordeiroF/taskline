@@ -78,17 +78,22 @@ struct GraphCanvas<Host: StudioHost>: View {
         if !touched { frame(next, in: size) }
     }
 
+    /// Centraliza o que o desenho ocupa (discos e nomes), com folga nas quatro bordas.
     private func frame(_ scene: GraphScene, in size: CGSize) {
-        // a legenda fica por cima da borda de baixo
-        let fit = min(1, size.width / max(scene.half.x * 2, 1), (size.height - (movable ? 56 : 0)) / max(scene.half.y * 2, 1))
-        zoom = max(fit, movable ? 0.6 : 0.4)
-        pan = CGSize(width: 0, height: movable ? -28 : 0)
+        let box = scene.bounds, margin = 24.0
+        let fit = min(1, max(size.width - margin * 2, 1) / max(box.maxX - box.minX, 1),
+                      max(size.height - margin * 2, 1) / max(box.maxY - box.minY, 1))
+        // cofre muito grande não encolhe até sumir: o resto se alcança arrastando
+        zoom = max(fit, movable ? 0.5 : 0.4)
+        pan = CGSize(width: -(box.minX + box.maxX) / 2 * zoom, height: -(box.minY + box.maxY) / 2 * zoom)
     }
 
     @ViewBuilder private func content(_ scene: GraphScene, scope: String, size: CGSize) -> some View {
         let center = CGPoint(x: size.width / 2 + pan.width, y: size.height / 2 + pan.height)
         let moved = studio.graphMoved[scope] ?? [:]
         let zoom = zoom
+        // afastado, discos e nomes encolhem junto, e nada passa a cair em cima de nada
+        let shrink = min(1, zoom)
         let place: (String) -> CGPoint = { id in
             let p = moved[id] ?? scene.positions[id] ?? GraphLayout.Point(0, 0)
             return CGPoint(x: center.x + p.x * zoom, y: center.y + p.y * zoom)
@@ -99,13 +104,13 @@ struct GraphCanvas<Host: StudioHost>: View {
         let window = CGRect(origin: .zero, size: size).insetBy(dx: -140, dy: -100)
         Canvas { context, _ in
             var plain = Path(), faded = Path(), chosen = Path(), heads = Path()
-            for edge in scene.graph.edges {
+            for edge in scene.lines {
                 let a = place(edge.from), b = place(edge.to)
                 let box = CGRect(x: min(a.x, b.x), y: min(a.y, b.y), width: abs(a.x - b.x) + 1, height: abs(a.y - b.y) + 1)
                 guard box.intersects(window) else { continue }
                 let dx = b.x - a.x, dy = b.y - a.y, length = max((dx * dx + dy * dy).squareRoot(), 1)
                 // a linha para antes do disco
-                let from = radius(scene, edge.from) + 3, to = radius(scene, edge.to) + 3
+                let from = (radius(scene, edge.from) + 3) * shrink, to = (radius(scene, edge.to) + 3) * shrink
                 guard length > from + to else { continue }
                 let head = CGPoint(x: a.x + dx / length * from, y: a.y + dy / length * from)
                 let tail = CGPoint(x: b.x - dx / length * to, y: b.y - dy / length * to)
@@ -140,8 +145,9 @@ struct GraphCanvas<Host: StudioHost>: View {
             GraphDisc(node: node, state: scene.states[node.id], side: scene.labels[node.id] ?? .below,
                       selected: selected == node.id, dim: dim,
                       // muito afastado, os nomes se atropelam: ficam os das pastas e os destacados
-                      labeled: zoom >= 0.6 || node.kind == .project || marked?.contains(node.id) == true)
+                      labeled: zoom >= 0.55 || node.kind == .project || marked?.contains(node.id) == true)
                 .equatable()
+                .scaleEffect(shrink)
                 .position(place(node.id))
                 .gesture(drag(node.id, scene: scene, scope: scope))
                 .onTapGesture { select(node.id) }
@@ -248,7 +254,7 @@ private struct GraphDisc: View, Equatable {
             .overlay(alignment: alignment) {
                 if labeled { label }
             }
-            .opacity(dim ? 0.25 : 1)
+            .opacity(dim ? 0.35 : 1)
             .contentShape(Circle().inset(by: -6))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(node.title + (state == .stale ? ", usa versão antiga" : ""))
@@ -434,7 +440,7 @@ public struct MapView<Host: StudioHost>: View {
     private var legend: some View {
         HStack(spacing: 12) {
             ForEach([("Esperando você", TLColor.warn), ("Travado", TLColor.bad), ("Versão antiga", TLColor.warn),
-                     (TaskStatus.done.title, TLColor.ok)], id: \.0) { name, color in
+                     ("Proposta", TLColor.ai), (TaskStatus.done.title, TLColor.ok)], id: \.0) { name, color in
                 HStack(spacing: 4) {
                     Circle().strokeBorder(color, style: StrokeStyle(lineWidth: 2, dash: name == "Versão antiga" ? [3, 2] : []))
                         .frame(width: 9, height: 9)

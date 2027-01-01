@@ -115,18 +115,26 @@ public struct TaskDetailView<Accessory: View>: View {
     public var body: some View {
         VStack(spacing: 0) {
             header
+            ScrollViewReader { scroll in
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     basics
                     properties
                     placeAndMeeting
                     checklistCard
-                    if let notes, !notes.docs.isEmpty { connectionsCard(notes) }
+                    if let notes, !notes.docs.isEmpty { connectionsCard(notes).id("ligacoes") }
                     linksCard
                     footer
                 }
                 .padding(16)
                 .padding(.trailing, trailingSpace)
+            }
+            .task {
+                // captura de tela: a lista de ligações fica no fim da tarefa
+                guard SmokeHarness.bool("smokeScroll") else { return }
+                try? await Task.sleep(for: .seconds(1))
+                scroll.scrollTo("ligacoes", anchor: .center)
+            }
             }
         }
         .foregroundStyle(TLColor.text)

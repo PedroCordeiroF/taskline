@@ -12,7 +12,7 @@ public protocol OrbitRule: Sendable {
 public struct EqualRing: OrbitRule {
     public var minimum: Double
     public var spacing: Double
-    public init(minimum: Double = 104, spacing: Double = 92) {
+    public init(minimum: Double = 96, spacing: Double = 72) {
         self.minimum = minimum
         self.spacing = spacing
     }
@@ -41,15 +41,96 @@ public struct EqualRing: OrbitRule {
 public enum LabelSide: Sendable, CaseIterable { case below, above, left, right }
 
 /// Posições por regra: a pasta do projeto no centro, os itens em volta, e quem é citado em volta
-/// de quem cita. Mesmo conteúdo, mesmo desenho.
+/// de quem cita. Nenhum disco nem nome cai em cima de outro. Mesmo conteúdo, mesmo desenho.
 public enum GraphOrbit {
     public typealias Point = GraphLayout.Point
 
-    /// Meia largura e meia altura que um item ocupa, contando o nome.
-    static let halfItem = Point(62, 46)
+    /// O desenho pronto: posições, lado de cada nome e em volta de quem cada item ficou.
+    public struct Arrangement: Sendable {
+        public var positions: [String: Point] = [:]
+        public var labels: [String: LabelSide] = [:]
+        public var parents: [String: String] = [:]
+    }
+
+    /// Retângulo que um disco ou um nome ocupa.
+    public struct Box: Sendable {
+        public var minX, minY, maxX, maxY: Double
+        func moved(_ p: Point) -> Box { Box(minX: minX + p.x, minY: minY + p.y, maxX: maxX + p.x, maxY: maxY + p.y) }
+        public func touches(_ o: Box, gap: Double = 0) -> Bool {
+            minX < o.maxX + gap && o.minX < maxX + gap && minY < o.maxY + gap && o.minY < maxY + gap
+        }
+        /// A linha de `a` a `b` passa por dentro?
+        func crossed(_ a: Point, _ b: Point) -> Bool {
+            var t0 = 0.0, t1 = 1.0
+            let dx = b.x - a.x, dy = b.y - a.y
+            for (p, q) in [(-dx, a.x - minX), (dx, maxX - a.x), (-dy, a.y - minY), (dy, maxY - a.y)] {
+                if p == 0 { if q < 0 { return false } } else if p < 0 { t0 = max(t0, q / p) } else { t1 = min(t1, q / p) }
+            }
+            return t0 < t1
+        }
+    }
+
+    #if os(macOS)
+    static let letter = 5.7, folderLetter = 7.4, line = 13.0
+    #else
+    static let letter = 6.6, folderLetter = 8.6, line = 15.0
+    #endif
+
+    /// Disco e nome de um item, com o centro do disco em (0, 0). Segue as medidas da tela.
+    public static func boxes(_ node: GraphNode, side: LabelSide) -> [Box] {
+        let folder = node.kind == .project
+        let r = folder ? 20.0 : 15.0
+        let most = side == .below || side == .above ? 128.0 : 112.0
+        let text = Double(node.title.count) * (folder ? folderLetter : letter) + 4
+        let wide = min(most, text), tall = text > most ? line * 2 + 2 : line + 2
+        let label: Box
+        switch side {
+        case .below: label = Box(minX: -wide / 2, minY: r + 4, maxX: wide / 2, maxY: r + 4 + tall)
+        case .above: label = Box(minX: -wide / 2, minY: -r - 4 - tall, maxX: wide / 2, maxY: -r - 4)
+        case .left: label = Box(minX: -r - 6 - wide, minY: -tall / 2, maxX: -r - 6, maxY: tall / 2)
+        case .right: label = Box(minX: r + 6, minY: -tall / 2, maxX: r + 6 + wide, maxY: tall / 2)
+        }
+        return [Box(minX: -r - 8, minY: -r - 8, maxX: r + 8, maxY: r + 8), label]
+    }
+
+    /// Retângulo que envolve todos os discos e nomes.
+    public static func bounds(_ graph: StudioGraph, positions: [String: Point], labels: [String: LabelSide]) -> Box {
+        var out: Box?
+        for node in graph.nodes {
+            guard let at = positions[node.id] else { continue }
+            for box in boxes(node, side: labels[node.id] ?? .below).map({ $0.moved(at) }) {
+                let all = out ?? box
+                out = Box(minX: min(all.minX, box.minX), minY: min(all.minY, box.minY),
+                          maxX: max(all.maxX, box.maxX), maxY: max(all.maxY, box.maxY))
+            }
+        }
+        return out ?? Box(minX: 0, minY: 0, maxX: 0, maxY: 0)
+    }
+
+    private static func clash(_ a: [Box], _ b: [Box], gap: Double) -> Bool {
+        a.contains { x in b.contains { x.touches($0, gap: gap) } }
+    }
+
+    /// O nome fica do lado sem linha, o mais virado para fora.
+    private static func side(outward: Double?, lines: [Double]) -> LabelSide {
+        let sides: [(LabelSide, Double)] = [(.below, Double.pi / 2), (.above, -Double.pi / 2), (.left, Double.pi), (.right, 0)]
+        func apart(_ a: Double, _ b: Double) -> Double { abs(atan2(sin(a - b), cos(a - b))) }
+        var best: (side: LabelSide, cost: Double) = (.below, .infinity)
+        for (order, item) in sides.enumerated() {
+            let clear = lines.map { apart($0, item.1) }.min() ?? Double.pi
+            // em cima e embaixo o nome é mais estreito que a distância entre vizinhos; só por isso vale um pouco mais
+            let cost = (clear >= 0.75 ? 0 : 10 + (0.75 - clear)) + (outward.map { apart($0, item.1) } ?? 0) + Double(order) * 0.05
+            if cost < best.cost { best = (item.0, cost) }
+        }
+        return best.side
+    }
 
     public static func layout(_ graph: StudioGraph, rule: some OrbitRule = EqualRing(), aspect: Double = 1.4) -> [String: Point] {
-        guard !graph.nodes.isEmpty else { return [:] }
+        arrange(graph, rule: rule, aspect: aspect).positions
+    }
+
+    public static func arrange(_ graph: StudioGraph, rule: some OrbitRule = EqualRing(), aspect: Double = 1.4) -> Arrangement {
+        guard !graph.nodes.isEmpty else { return Arrangement() }
         let byID = Dictionary(graph.nodes.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         func order(_ a: String, _ b: String) -> Bool {
             let x = byID[a]!, y = byID[b]!
@@ -145,31 +226,104 @@ public enum GraphOrbit {
             ringOf[id] = ring
             for (child, value) in zip(below, angles) { angle[child] = value }
         }
-        // de baixo para cima: cada ramo sai do anel só o bastante para não cair em cima do que já está
+        var parents: [String: String] = [:]
+        for (parent, below) in children { for child in below { parents[child] = parent } }
+        var labels: [String: LabelSide] = [:]
+        var shape: [String: [Box]] = [:]
+        for id in queue + loose {
+            var lines = (children[id] ?? []).map { angle[$0]! }
+            if let out = angle[id] { lines.append(out + Double.pi) }
+            let chosen = side(outward: angle[id], lines: lines)
+            labels[id] = chosen
+            shape[id] = boxes(byID[id]!, side: chosen)
+        }
+
+        // de baixo para cima: as folhas num anel só; cada ramo sai só o bastante para não cair em cima de nada
         var branch: [String: [(id: String, at: Point)]] = [:]
         for id in queue.reversed() {
             var placedHere: [(id: String, at: Point)] = [(id, Point(0, 0))]
-            // folhas primeiro, para ficarem no anel; os ramos maiores é que se afastam
-            let below = (children[id] ?? []).enumerated()
+            var taken = shape[id]!
+            var wires: [(Point, Point)] = []
+            let below = children[id] ?? []
+            let leaves = below.filter { branch[$0]!.count == 1 }
+            if !leaves.isEmpty {
+                var far = ringOf[id]!
+                var tries = 0
+                while tries < 400 {
+                    var seen = shape[id]!
+                    var rays: [Point] = []
+                    var names: [Box] = []
+                    let free = leaves.allSatisfy { child in
+                        let at = Point(far * cos(angle[child]!), far * sin(angle[child]!))
+                        let mine = shape[child]!.map { $0.moved(at) }
+                        if clash(mine, seen, gap: 6) { return false }
+                        // a linha de um não passa sobre o nome de outro
+                        if names.contains(where: { $0.crossed(Point(0, 0), at) })
+                            || rays.contains(where: { mine[1].crossed(Point(0, 0), $0) }) { return false }
+                        rays.append(at)
+                        names.append(mine[1])
+                        seen += mine
+                        return true
+                    }
+                    if free { break }
+                    far += max(8, far * 0.04)
+                    tries += 1
+                }
+                for child in leaves {
+                    let at = Point(far * cos(angle[child]!), far * sin(angle[child]!))
+                    branch[child] = nil
+                    placedHere.append((child, at))
+                    taken += shape[child]!.map { $0.moved(at) }
+                    wires.append((Point(0, 0), at))
+                }
+            }
+            // os ramos menores primeiro, para os maiores é que se afastarem
+            let trees = below.enumerated()
+                .filter { branch[$0.element] != nil }
                 .sorted { a, b in
                     let x = branch[a.element]!.count, y = branch[b.element]!.count
                     return x == y ? a.offset < b.offset : x < y
                 }
-            for (_, child) in below {
+            for (_, child) in trees {
                 let items = branch.removeValue(forKey: child)!
-                let dx = cos(angle[child]!), dy = sin(angle[child]!)
-                var far = ringOf[id]!
-                if items.count > 1 {
-                    var tries = 0
-                    while tries < 200, items.contains(where: { item in
-                        let x = item.at.x + far * dx, y = item.at.y + far * dy
-                        return placedHere.contains { abs($0.at.x - x) < 112 && abs($0.at.y - y) < 80 }
-                    }) {
-                        far += 16
-                        tries += 1
-                    }
+                let mine = items.flatMap { item in shape[item.id]!.map { $0.moved(item.at) } }
+                let own = items.dropFirst().compactMap { item -> (Point, Point)? in
+                    guard let up = parents[item.id], let from = items.first(where: { $0.id == up })?.at else { return nil }
+                    return (from, item.at)
                 }
-                placedHere += items.map { ($0.id, Point($0.at.x + far * dx, $0.at.y + far * dy)) }
+                var spot: Point?
+                var fallback: Point?
+                var step = 0
+                // primeiro sem caixa em cima de caixa nem linha sobre nome; um pequeno desvio de ângulo ajuda
+                while spot == nil, step < 300 {
+                    let far = ringOf[id]! + Double(step) * 12
+                    for turn in [0, 0.12, -0.12, 0.26, -0.26, 0.42, -0.42] {
+                        let a = angle[child]! + turn
+                        let at = Point(far * cos(a), far * sin(a))
+                        let moved = mine.map { $0.moved(at) }
+                        if clash(moved, taken, gap: 8) { continue }
+                        if fallback == nil { fallback = at }
+                        let crossed = taken.dropFirst(2).contains { $0.crossed(Point(0, 0), at) }
+                            // nem a linha que chega ao ramo passa sobre um nome do próprio ramo
+                            || moved.dropFirst(2).contains { $0.crossed(Point(0, 0), at) }
+                            || wires.contains { wire in moved.contains { $0.crossed(wire.0, wire.1) } }
+                            || own.contains { wire in
+                                let from = Point(wire.0.x + at.x, wire.0.y + at.y), to = Point(wire.1.x + at.x, wire.1.y + at.y)
+                                return taken.contains { $0.crossed(from, to) }
+                            }
+                        if !crossed {
+                            spot = at
+                            break
+                        }
+                    }
+                    step += 1
+                    if step > 60, fallback != nil { break }
+                }
+                let at = spot ?? fallback ?? Point(0, (taken.map(\.maxY).max() ?? 0) - (mine.map(\.minY).min() ?? 0) + 8)
+                placedHere += items.map { ($0.id, Point($0.at.x + at.x, $0.at.y + at.y)) }
+                taken += mine.map { $0.moved(at) }
+                wires.append((Point(0, 0), at))
+                wires += own.map { (Point($0.0.x + at.x, $0.0.y + at.y), Point($0.1.x + at.x, $0.1.y + at.y)) }
             }
             branch[id] = placedHere
         }
@@ -179,7 +333,40 @@ public enum GraphOrbit {
             for item in items { local[item.id] = item.at }
             return items.map(\.id)
         }
-        return pack(groups, loose: loose, local: local, aspect: aspect)
+        let positions = pack(groups, loose: loose, local: local, shape: shape, parents: parents, aspect: aspect)
+        clearNames(graph, positions: positions, parents: parents, labels: &labels)
+        return Arrangement(positions: positions, labels: labels, parents: parents)
+    }
+
+    /// Nome atravessado por uma linha muda de lado, se houver um lado livre.
+    private static func clearNames(_ graph: StudioGraph, positions: [String: Point], parents: [String: String],
+                                   labels: inout [String: LabelSide]) {
+        // em mapa grande os nomes nem aparecem de longe; a conta não compensa
+        guard graph.nodes.count <= 150 else { return }
+        let wires = graph.edges.compactMap { edge -> (Point, Point)? in
+            guard edge.kind != .belongs || parents[edge.from] == edge.to || parents[edge.to] == edge.from,
+                  let a = positions[edge.from], let b = positions[edge.to] else { return nil }
+            return (a, b)
+        }
+        func placed(_ node: GraphNode, _ side: LabelSide) -> [Box] {
+            boxes(node, side: side).map { $0.moved(positions[node.id]!) }
+        }
+        var shapes: [String: [Box]] = [:]
+        for node in graph.nodes where positions[node.id] != nil { shapes[node.id] = placed(node, labels[node.id] ?? .below) }
+        func crossings(_ label: Box) -> Int { wires.filter { label.crossed($0.0, $0.1) }.count }
+        for node in graph.nodes.sorted(by: { $0.id < $1.id }) {
+            guard let now = shapes[node.id] else { continue }
+            var best = crossings(now[1])
+            for side in LabelSide.allCases where best > 0 {
+                let next = placed(node, side)
+                let count = crossings(next[1])
+                if count < best, !shapes.contains(where: { $0.key != node.id && clash([next[1]], $0.value, gap: 2) }) {
+                    best = count
+                    labels[node.id] = side
+                    shapes[node.id] = next
+                }
+            }
+        }
     }
 
     private static func rank(_ kind: GraphNode.Kind) -> Int {
@@ -192,15 +379,14 @@ public enum GraphOrbit {
         }
     }
 
-    private struct Box { var ids: [String]; var minX, minY, width, height: Double }
-
     /// O maior grupo no meio e os outros no lugar livre mais perto, esticado na forma da janela.
-    /// Vale o lugar de cada item (não o retângulo do grupo), então um grupo aproveita o canto do outro.
-    private static func around(_ groups: [[String]], local: [String: Point], aspect: Double) -> [String: Point] {
-        let wide = max(aspect, 0.3), step = 24.0
+    /// Vale o que cada item ocupa (não o retângulo do grupo), então um grupo aproveita o canto do outro.
+    private static func around(_ groups: [[String]], local: [String: Point], shape: [String: [Box]],
+                               parents: [String: String], aspect: Double) -> [String: Point] {
+        let wide = max(aspect, 0.3), step = 16.0
         var offsets: [(x: Double, y: Double)] = []
-        for i in -60...60 {
-            for j in -60...60 { offsets.append((Double(i) * step, Double(j) * step)) }
+        for i in -90...90 {
+            for j in -90...90 { offsets.append((Double(i) * step, Double(j) * step)) }
         }
         func cost(_ p: (x: Double, y: Double)) -> Double { (p.x / wide) * (p.x / wide) + p.y * p.y }
         offsets.sort { cost($0) != cost($1) ? cost($0) < cost($1) : ($0.y, $0.x) < ($1.y, $1.x) }
@@ -208,76 +394,77 @@ public enum GraphOrbit {
             groups[$0].count == groups[$1].count ? $0 < $1 : groups[$0].count > groups[$1].count
         }
         var out: [String: Point] = [:]
-        var taken: [Point] = []
+        var taken: [Box] = []
+        var wires: [(Point, Point)] = []
         for index in order {
             let ids = groups[index]
-            let points = ids.map { local[$0]! }
-            let mx = (points.map(\.x).min()! + points.map(\.x).max()!) / 2
-            let my = (points.map(\.y).min()! + points.map(\.y).max()!) / 2
+            let mine = ids.flatMap { id in shape[id]!.map { $0.moved(local[id]!) } }
+            let minX = mine.map(\.minX).min()!, maxX = mine.map(\.maxX).max()!
+            let minY = mine.map(\.minY).min()!, maxY = mine.map(\.maxY).max()!
+            let mx = (minX + maxX) / 2, my = (minY + maxY) / 2
+            let own = ids.compactMap { id -> (Point, Point)? in
+                parents[id].map { (local[$0]!, local[id]!) }
+            }
+            // longe dos outros e sem linha de um grupo passando sobre nome de outro
             let spot = offsets.first { offset in
-                !points.contains { p in
-                    let x = p.x - mx + offset.x, y = p.y - my + offset.y
-                    return taken.contains { abs($0.x - x) < 132 && abs($0.y - y) < 100 }
+                let shift = Point(offset.x - mx, offset.y - my)
+                let moved = mine.map { $0.moved(shift) }
+                if clash(moved, taken, gap: 24) { return false }
+                if wires.contains(where: { wire in moved.contains { $0.crossed(wire.0, wire.1) } }) { return false }
+                return !own.contains { wire in
+                    let from = Point(wire.0.x + shift.x, wire.0.y + shift.y), to = Point(wire.1.x + shift.x, wire.1.y + shift.y)
+                    return taken.contains { $0.crossed(from, to) }
                 }
             }
             // sem vaga na grade (não acontece com poucos itens): logo abaixo de tudo
-            let at = spot ?? (0, (taken.map(\.y).max() ?? 0) + halfItem.y * 2 + (points.map(\.y).max()! - my))
-            for (id, p) in zip(ids, points) {
-                let point = Point(p.x - mx + at.x, p.y - my + at.y)
-                out[id] = point
-                taken.append(point)
-            }
+            let at = spot ?? (0, (taken.map(\.maxY).max() ?? 0) + 24 - (minY - my))
+            let shift = Point(at.x - mx, at.y - my)
+            for id in ids { out[id] = Point(local[id]!.x + shift.x, local[id]!.y + shift.y) }
+            taken += mine.map { $0.moved(shift) }
+            wires += own.map { (Point($0.0.x + shift.x, $0.0.y + shift.y), Point($0.1.x + shift.x, $0.1.y + shift.y)) }
         }
-        let xs = out.values.map(\.x), ys = out.values.map(\.y)
-        let midX = ((xs.min() ?? 0) + (xs.max() ?? 0)) / 2, midY = ((ys.min() ?? 0) + (ys.max() ?? 0)) / 2
-        return out.mapValues { Point($0.x - midX, $0.y - midY) }
+        return out
     }
 
-    /// Mapa grande: grupos em fileiras, na ordem em que vieram; os soltos numa fileira no fim.
-    private static func pack(_ groups: [[String]], loose: [String], local: [String: Point], aspect: Double) -> [String: Point] {
-        let boxes = groups.map { ids -> Box in
-            let xs = ids.map { local[$0]!.x }, ys = ids.map { local[$0]!.y }
-            let minX = xs.min()! - halfItem.x, minY = ys.min()! - halfItem.y
-            return Box(ids: ids, minX: minX, minY: minY, width: xs.max()! + halfItem.x - minX, height: ys.max()! + halfItem.y - minY)
-        }
+    /// Mapa grande: grupos em fileiras, na ordem em que vieram; os soltos em fileiras no fim.
+    private static func pack(_ groups: [[String]], loose: [String], local: [String: Point], shape: [String: [Box]],
+                             parents: [String: String], aspect: Double) -> [String: Point] {
         if groups.reduce(0, { $0 + $1.count }) + loose.count <= 80 {
             var at = local
             for id in loose { at[id] = Point(0, 0) }
-            return around(groups + loose.map { [$0] }, local: at, aspect: aspect)
+            return around(groups + loose.map { [$0] }, local: at, shape: shape, parents: parents, aspect: aspect)
         }
-        let area = boxes.reduce(0) { $0 + $1.width * $1.height } + Double(loose.count) * halfItem.x * halfItem.y * 4
-        let width = max(boxes.map(\.width).max() ?? 0, (area * max(aspect, 0.3)).squareRoot() * 1.1)
-        var rows: [[Box]] = [[]]
+        var at = local
+        for id in loose { at[id] = Point(0, 0) }
+        let frames = (groups + loose.map { [$0] }).map { ids -> (ids: [String], box: Box) in
+            let all = ids.flatMap { id in shape[id]!.map { $0.moved(at[id]!) } }
+            return (ids, Box(minX: all.map(\.minX).min()! - 12, minY: all.map(\.minY).min()! - 12,
+                             maxX: all.map(\.maxX).max()! + 12, maxY: all.map(\.maxY).max()! + 12))
+        }
+        let area = frames.reduce(0) { $0 + ($1.box.maxX - $1.box.minX) * ($1.box.maxY - $1.box.minY) }
+        let width = max(frames.map { $0.box.maxX - $0.box.minX }.max() ?? 0, (area * max(aspect, 0.3)).squareRoot() * 1.1)
+        var rows: [[(ids: [String], box: Box)]] = [[]]
         var used = 0.0
-        for box in boxes {
-            if used + box.width > width, !rows[rows.count - 1].isEmpty {
+        for frame in frames {
+            let size = frame.box.maxX - frame.box.minX
+            if used + size > width, !rows[rows.count - 1].isEmpty {
                 rows.append([])
                 used = 0
             }
-            rows[rows.count - 1].append(box)
-            used += box.width
+            rows[rows.count - 1].append(frame)
+            used += size
         }
         var out: [String: Point] = [:]
         var top = 0.0
         for row in rows where !row.isEmpty {
-            let tall = row.map(\.height).max()!
-            var left = -row.reduce(0) { $0 + $1.width } / 2
-            for box in row {
-                let dx = left - box.minX, dy = top + (tall - box.height) / 2 - box.minY
-                for id in box.ids { out[id] = Point(local[id]!.x + dx, local[id]!.y + dy) }
-                left += box.width
+            let tall = row.map { $0.box.maxY - $0.box.minY }.max()!
+            var left = -row.reduce(0) { $0 + $1.box.maxX - $1.box.minX } / 2
+            for frame in row {
+                let dx = left - frame.box.minX, dy = top + (tall - (frame.box.maxY - frame.box.minY)) / 2 - frame.box.minY
+                for id in frame.ids { out[id] = Point(at[id]!.x + dx, at[id]!.y + dy) }
+                left += frame.box.maxX - frame.box.minX
             }
             top += tall
-        }
-        let perRow = max(1, Int(width / (halfItem.x * 2)))
-        var at = 0
-        while at < loose.count {
-            let row = loose[at..<min(at + perRow, loose.count)]
-            for (i, id) in row.enumerated() {
-                out[id] = Point((Double(i) - Double(row.count - 1) / 2) * halfItem.x * 2, top + halfItem.y)
-            }
-            top += halfItem.y * 2
-            at += perRow
         }
         let middle = top / 2
         return out.mapValues { Point($0.x, $0.y - middle) }
@@ -358,8 +545,10 @@ public struct GraphScene: Sendable {
     public var states: [String: GraphState]
     public var positions: [String: GraphLayout.Point]
     public var labels: [String: LabelSide]
-    /// Meia largura e meia altura do desenho.
-    public var half: GraphLayout.Point
+    /// As linhas que aparecem: a pasta só se liga a quem fica em volta dela; o citado pende de quem cita.
+    public var lines: [GraphEdge]
+    /// O que o desenho ocupa, contando os nomes.
+    public var bounds: GraphOrbit.Box
 
     public init(graph: StudioGraph, docs: [StudioDoc], tasks: [TaskItem], proposals: Set<String>,
                 layered: Bool = false, aspect: Double = 1.4) {
@@ -375,9 +564,19 @@ public struct GraphScene: Sendable {
         }
         for id in proposals { states[id] = .proposal }
         self.states = states
-        positions = layered ? GraphLayout.layers(graph.nodes) : GraphOrbit.layout(graph, aspect: aspect)
-        labels = GraphOrbit.labelSides(graph, positions: positions)
-        half = GraphLayout.Point((positions.values.map { abs($0.x) }.max() ?? 0) + GraphOrbit.halfItem.x,
-                                 (positions.values.map { abs($0.y) }.max() ?? 0) + GraphOrbit.halfItem.y)
+        if layered {
+            positions = GraphLayout.layers(graph.nodes)
+            labels = GraphOrbit.labelSides(graph, positions: positions)
+            lines = graph.edges
+        } else {
+            let arranged = GraphOrbit.arrange(graph, aspect: aspect)
+            positions = arranged.positions
+            labels = arranged.labels
+            lines = graph.edges.filter { edge in
+                guard edge.kind == .belongs else { return true }
+                return arranged.parents[edge.from] == edge.to || arranged.parents[edge.to] == edge.from
+            }
+        }
+        bounds = GraphOrbit.bounds(graph, positions: positions, labels: labels)
     }
 }

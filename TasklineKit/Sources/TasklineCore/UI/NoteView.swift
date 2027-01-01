@@ -73,6 +73,7 @@ public struct NoteView<Host: StudioHost>: View {
                     imageBanner(doc)
                     writing(doc)
                     #if os(iOS)
+                    Hairline()
                     ConnectionsList(studio: studio, host: host, id: doc.id)
                     #endif
                 }
@@ -328,6 +329,15 @@ public struct NoteView<Host: StudioHost>: View {
     /// Número, no arquivo, da linha que está no editor.
     private func bodyLine(_ line: Int) -> Int { line + prefix.filter { $0 == "\n" }.count }
 
+    private func editorHeight(_ index: Int, of count: Int) -> CGFloat {
+        #if os(iOS)
+        // no iPhone o editor tem a altura do texto: "Ligações" vem logo depois, sem vão
+        return count == 1 ? (draft.isEmpty ? 120 : 44) : index == count - 1 ? 44 : 24
+        #else
+        return count == 1 ? 320 : index == count - 1 ? 120 : 24
+        #endif
+    }
+
     @ViewBuilder private func writing(_ doc: StudioDoc) -> some View {
         if raw {
             TextEditor(text: $draft)
@@ -349,7 +359,7 @@ public struct NoteView<Host: StudioHost>: View {
                         media(doc, part.text)
                     }
                 } else {
-                    NoteEditor(text: partText(index), minHeight: parts.count == 1 ? 320 : index == parts.count - 1 ? 120 : 24,
+                    NoteEditor(text: partText(index), minHeight: editorHeight(index, of: parts.count),
                                actions: editorActions(line: part.line))
                         // o editor já traz folga; colado numa imagem sobram só 8 pt
                         .padding(.top, index == 0 ? 0 : isImage(parts, index - 1) ? -12 : -8)

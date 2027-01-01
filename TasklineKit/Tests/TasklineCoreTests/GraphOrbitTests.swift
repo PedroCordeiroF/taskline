@@ -56,9 +56,57 @@ final class GraphOrbitTests: XCTestCase {
         let ids = at.keys.sorted()
         var close: [String] = []
         for (i, a) in ids.enumerated() {
-            for b in ids.dropFirst(i + 1) where distance(at[a]!, at[b]!) < 60 { close.append("\(a) \(b)") }
+            for b in ids.dropFirst(i + 1) where distance(at[a]!, at[b]!) < 50 { close.append("\(a) \(b)") }
         }
         XCTAssertEqual(close, [])
+    }
+
+    private func overlaps(_ graph: StudioGraph, _ scene: GraphScene) -> [String] {
+        let shapes = graph.nodes.map { node in
+            (node.id, GraphOrbit.boxes(node, side: scene.labels[node.id]!).map { box in
+                let at = scene.positions[node.id]!
+                return GraphOrbit.Box(minX: box.minX + at.x, minY: box.minY + at.y, maxX: box.maxX + at.x, maxY: box.maxY + at.y)
+            })
+        }
+        var found: [String] = []
+        for (i, a) in shapes.enumerated() {
+            for b in shapes.dropFirst(i + 1) where a.1.contains(where: { x in b.1.contains { x.touches($0) } }) {
+                found.append("\(a.0) × \(b.0)")
+            }
+        }
+        return found
+    }
+
+    func testNamesAndDiscsNeverOverlapAndAreInsideTheBounds() {
+        var docs: [StudioDoc] = []
+        for (p, count) in [14, 3, 1, 5, 2, 1, 4].enumerated() {
+            for i in 0..<count {
+                let cite = i % 5 == 0 && count > 3 ? "[[Atualização de versão \(p) \(i + 1)]] [[Atualização de versão \(p) \(i + 2)]]" : ""
+                docs.append(doc("projects/p\(p)/\(i).md", "Atualização de versão \(p) \(i)", project: "Projeto \(p)", body: cite))
+            }
+        }
+        docs.append(doc("base/a.md", "Assinatura Apple", project: nil))
+        let graph = StudioGraph(docs: docs)
+        for aspect in [0.5, 1.0, 1.75] {
+            let scene = GraphScene(graph: graph, docs: docs, tasks: [], proposals: [], aspect: aspect)
+            XCTAssertEqual(overlaps(graph, scene), [])
+            for node in graph.nodes {
+                let at = scene.positions[node.id]!
+                XCTAssertGreaterThanOrEqual(at.x - 15, scene.bounds.minX)
+                XCTAssertLessThanOrEqual(at.x + 15, scene.bounds.maxX)
+                XCTAssertGreaterThanOrEqual(at.y - 15, scene.bounds.minY)
+                XCTAssertLessThanOrEqual(at.y + 15, scene.bounds.maxY)
+            }
+        }
+    }
+
+    func testFolderLinesOnlyToWhoNobodyCites() {
+        let graph = StudioGraph(docs: sample)
+        let scene = GraphScene(graph: graph, docs: sample, tasks: [], proposals: [])
+        let folder = StudioGraph.projectID("Kuroe")
+        let linked = Set(scene.lines.filter { $0.kind == .belongs && ($0.from == folder || $0.to == folder) }
+            .map { $0.from == folder ? $0.to : $0.from })
+        XCTAssertEqual(linked, ["projects/kuroe/a.md", "projects/kuroe/b.md", "projects/kuroe/c.md"])
     }
 
     func testCitationCyclesAndLooseItemsAreAllPlaced() {
@@ -112,6 +160,7 @@ final class GraphOrbitTests: XCTestCase {
         let graph = StudioGraph(docs: docs)
         let start = Date()
         let scene = GraphScene(graph: graph, docs: docs, tasks: [], proposals: [])
+        print("ONDA1 sobreposições no desenho grande: \(overlaps(graph, scene).count)")
         print("ONDA1 desenho de \(scene.positions.count) itens: \(Int(Date().timeIntervalSince(start) * 1000)) ms")
     }
 }
