@@ -18,6 +18,8 @@ struct GraphCanvas<Host: StudioHost>: View {
 
     @State private var scene: GraphScene?
     @State private var shownScope: String?
+    /// Depois que a pessoa arrasta ou aproxima, a vista é dela: nada mais reenquadra sozinho.
+    @State private var touched = false
     @State private var dragging: String?
     @State private var start: GraphLayout.Point?
     @State private var pan = CGSize.zero
@@ -43,10 +45,14 @@ struct GraphCanvas<Host: StudioHost>: View {
                 if let scene = studio.graphScenes[key] ?? scene { content(scene, scope: scope, size: geo.size) }
             }
             .modifier(ScrollPan(active: movable) { delta in
+                touched = true
                 pan.width += delta.width
                 pan.height += delta.height
             })
             .task(id: key) { await prepare(full, key: key, scope: scope, aspect: aspect, size: geo.size) }
+            .onChange(of: geo.size) { _, size in
+                if !touched, let scene { frame(scene, in: size) }
+            }
         }
         .clipped()
     }
@@ -64,15 +70,19 @@ struct GraphCanvas<Host: StudioHost>: View {
         guard !Task.isCancelled, let next else { return }
         studio.keepScene(next, for: key)
         scene = next
-        // só volta ao enquadramento quando o recorte muda; concluir uma tarefa não mexe na vista
+        // o primeiro desenho pode chegar com o cofre ainda carregando: enquadra de novo até a pessoa mexer
         if shownScope != scope {
             shownScope = scope
-            pan = .zero
-            // a legenda fica por cima da borda de baixo
-            let fit = min(1, size.width / max(next.half.x * 2, 1), (size.height - (movable ? 56 : 0)) / max(next.half.y * 2, 1))
-            zoom = max(fit, movable ? 0.6 : 0.4)
-            if movable { pan.height = -28 }
+            touched = false
         }
+        if !touched { frame(next, in: size) }
+    }
+
+    private func frame(_ scene: GraphScene, in size: CGSize) {
+        // a legenda fica por cima da borda de baixo
+        let fit = min(1, size.width / max(scene.half.x * 2, 1), (size.height - (movable ? 56 : 0)) / max(scene.half.y * 2, 1))
+        zoom = max(fit, movable ? 0.6 : 0.4)
+        pan = CGSize(width: 0, height: movable ? -28 : 0)
     }
 
     @ViewBuilder private func content(_ scene: GraphScene, scope: String, size: CGSize) -> some View {
@@ -145,6 +155,7 @@ struct GraphCanvas<Host: StudioHost>: View {
     private var background: some Gesture {
         DragGesture(minimumDistance: 4)
             .onChanged { value in
+                touched = true
                 let from = panStart ?? pan
                 panStart = from
                 pan = CGSize(width: from.width + value.translation.width, height: from.height + value.translation.height)
@@ -152,6 +163,7 @@ struct GraphCanvas<Host: StudioHost>: View {
             .onEnded { _ in panStart = nil }
             .simultaneously(with: MagnifyGesture()
                 .onChanged { value in
+                    touched = true
                     let from = zoomStart ?? zoom
                     zoomStart = from
                     zoom = min(2.5, max(0.25, from * value.magnification))
@@ -174,6 +186,7 @@ struct GraphCanvas<Host: StudioHost>: View {
     private func drag(_ id: String, scene: GraphScene, scope: String) -> some Gesture {
         DragGesture(minimumDistance: 4)
             .onChanged { value in
+                touched = true
                 if dragging != id {
                     dragging = id
                     start = studio.graphMoved[scope]?[id] ?? scene.positions[id]
