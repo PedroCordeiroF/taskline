@@ -141,6 +141,17 @@ jobs:
           done
           [ -n "$ONLY" ] || ls /tmp/shots | grep -q png || { echo "::error::nenhuma captura"; exit 1; }
           echo "::notice title=mac::$(ls /tmp/shots | wc -l) capturas"
+      - name: Relatorio de queda (temporario)
+        if: always()
+        run: |
+          sleep 20
+          f=$(ls -t ~/Library/Logs/DiagnosticReports/*.ips 2>/dev/null | head -1)
+          [ -n "$f" ] || { echo "sem relatorio"; exit 0; }
+          tail -n +2 "$f" | python3 -c 'import json,sys
+          d=json.load(sys.stdin); print(d.get("exception"), d.get("termination"), d.get("asi"))
+          names=[i.get("name") for i in d.get("usedImages",[])]
+          t=d["threads"][d.get("faultingThread",0)]
+          for fr in t["frames"][:45]: print(names[fr["imageIndex"]], fr.get("symbol"), fr.get("sourceFile"), fr.get("sourceLine"))'
       - name: Publicar
         if: always()
         run: bash .github/smoke/publish.sh tmp/kuroe-png-mac
@@ -151,7 +162,7 @@ jobs:
           echo "::error title=Erros::$(grep -E 'error:' build.log | sed "s|$GITHUB_WORKSPACE/||" | sort -u | head -40 | awk '{printf "%s%%0A", $0}')"
 
   ios:
-    if: github.event_name == 'push' || inputs.platforms == 'all' || inputs.platforms == 'ios'
+    if: inputs.platforms == 'all' || inputs.platforms == 'ios'
     runs-on: ${{ inputs.ios_runner || 'macos-15-intel' }}
     timeout-minutes: 30
     steps:
