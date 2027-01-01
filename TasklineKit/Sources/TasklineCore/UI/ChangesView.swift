@@ -141,7 +141,8 @@ public struct ChangesView: View {
                         VStack(alignment: .leading, spacing: 1) {
                             Text((item.path as NSString).lastPathComponent).font(.callout).lineLimit(1)
                             Text((item.path as NSString).deletingLastPathComponent + " · "
-                                 + item.date.formatted(date: .abbreviated, time: .shortened))
+                                 + item.date.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened,
+                                                                              locale: Locale(identifier: "pt_BR"))))
                                 .font(.caption).foregroundStyle(TLColor.muted).lineLimit(1)
                         }
                         Spacer(minLength: 4)
@@ -153,7 +154,7 @@ public struct ChangesView: View {
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
                 }
-                Text("Guardadas só neste aparelho por 30 dias.")
+                Text("Guardadas só neste aparelho por 30 dias. Restaurar também guarda a versão atual.")
                     .font(.caption).foregroundStyle(TLColor.faint).padding(12)
             }
         }
