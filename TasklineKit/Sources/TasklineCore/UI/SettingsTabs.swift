@@ -490,7 +490,7 @@ private struct GitHubSection: View {
                             .font(.callout).foregroundStyle(TLColor.warn).textSelection(.enabled)
                     }
                     if !sync.conflicts.isEmpty {
-                        Text("Os dois lados mudaram. As duas versões foram guardadas:\n" + sync.conflicts.joined(separator: "\n"))
+                        Text("Mudaram aqui e no GitHub. Ficou a versão mais recente; a outra está em Alterações › Substituídas recentemente:\n" + sync.conflicts.joined(separator: "\n"))
                             .font(.callout).foregroundStyle(TLColor.warn).textSelection(.enabled)
                         Button("Entendi") { sync.clearConflicts() }.buttonStyle(AeliraButtonStyle())
                     }

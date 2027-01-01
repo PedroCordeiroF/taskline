@@ -149,6 +149,7 @@ final class AppModel: ObservableObject, StudioHost {
                 inspected = snapshot.tasks.first { $0.externalRef == ref }?.id
                 deferred = true
             }
+            if SmokeHarness.string("smokeDest") == "changes" { go(.changes); deferred = true }
             if SmokeHarness.bool("smokeThemes") { studio.openThemeHud("", host: self); deferred = true }
             if SmokeHarness.bool("smokeCapture") { startNewTask(); deferred = true }
             if deferred { SmokeHarness.markReady(after: 0.7) }

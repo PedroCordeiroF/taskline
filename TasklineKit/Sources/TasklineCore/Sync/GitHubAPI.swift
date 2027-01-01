@@ -79,7 +79,7 @@ public struct RepoRef: Equatable, Sendable, CustomStringConvertible {
     }
 }
 
-/// Só as chamadas que o envio usa (API REST, "Git Data"). Nunca força o branch.
+/// Só as chamadas que a sincronização usa (API REST "Git Data" e uma consulta de histórico). Nunca força o branch.
 public struct GitHubAPI: Sendable {
     public let repo: RepoRef
     private let token: String
@@ -133,6 +133,59 @@ public struct GitHubAPI: Sendable {
         return out
     }
 
+    /// Uma versão do arquivo no histórico. `blob` nulo: aquele commit apagou o arquivo.
+    public struct Version: Equatable, Sendable {
+        public var date: Date
+        public var blob: String?
+    }
+
+    /// Arquivos por consulta de histórico.
+    static let historyBatch = 20
+
+    /// Últimas versões de cada arquivo, da mais nova para a mais velha. Uma única chamada (GraphQL) para
+    /// cada `historyBatch` arquivos; a API REST de commits não devolve o sha do conteúdo.
+    public func history(_ paths: [String], from head: String, limit: Int = 30) async throws -> [String: [Version]] {
+        struct Reply: Decodable {
+            struct Node: Decodable {
+                struct File: Decodable { var oid: String? }
+                var committedDate: String
+                var file: File?
+            }
+            struct History: Decodable { var nodes: [Node] }
+            struct Repository: Decodable { var object: [String: History]? }
+            struct Payload: Decodable { var repository: Repository? }
+            struct Failure: Decodable { var type: String? }
+            var data: Payload?
+            var errors: [Failure]?
+        }
+        var out: [String: [Version]] = [:]
+        let dates = ISO8601DateFormatter()
+        for start in stride(from: 0, to: paths.count, by: Self.historyBatch) {
+            let batch = Array(paths[start..<min(start + Self.historyBatch, paths.count)])
+            var variables: [String: Any] = ["owner": repo.owner, "name": repo.name, "head": head]
+            var declared = "", fields = ""
+            for (i, path) in batch.enumerated() {
+                variables["p\(i)"] = path
+                declared += ", $p\(i): String!"
+                fields += " f\(i): history(first: \(limit), path: $p\(i)) { nodes { committedDate file(path: $p\(i)) { oid } } }"
+            }
+            let query = "query($owner: String!, $name: String!, $head: GitObjectID!\(declared)) { "
+                + "repository(owner: $owner, name: $name) { object(oid: $head) { ... on Commit {\(fields) } } } }"
+            let reply: Reply = try decode(await send("POST", "https://api.github.com/graphql",
+                                                     ["query": query, "variables": variables]))
+            if reply.errors?.contains(where: { $0.type == "RATE_LIMITED" }) == true {
+                throw GitHubError.rateLimited(seconds: 60)
+            }
+            guard reply.errors == nil, let object = reply.data?.repository?.object else { throw GitHubError.server(200) }
+            for (i, path) in batch.enumerated() {
+                out[path] = (object["f\(i)"]?.nodes ?? []).compactMap { node in
+                    dates.date(from: node.committedDate).map { Version(date: $0, blob: node.file?.oid) }
+                }
+            }
+        }
+        return out
+    }
+
     public func blob(_ sha: String) async throws -> Data {
         let value: Blob = try decode(await send("GET", "/git/blobs/" + sha))
         guard let data = Data(base64Encoded: value.content, options: .ignoreUnknownCharacters) else {
@@ -178,7 +231,8 @@ public struct GitHubAPI: Sendable {
     }
 
     private func raw(_ method: String, _ path: String, _ body: [String: Any]? = nil) async throws -> HTTPReply {
-        guard let url = URL(string: "https://api.github.com/repos/\(repo.owner)/\(repo.name)\(path)") else {
+        let address = path.hasPrefix("https://") ? path : "https://api.github.com/repos/\(repo.owner)/\(repo.name)\(path)"
+        guard let url = URL(string: address) else {
             throw GitHubError.notFound
         }
         var request = URLRequest(url: url)
