@@ -199,14 +199,14 @@ struct RootView: View {
     @ViewBuilder private var content: some View {
         switch studio.section {
         case .home: HomeView(studio: studio, host: model)
-        case .agenda: agenda
+        // "Tarefas" vira Agenda › Tarefas assim que é escolhido
+        case .agenda, .tasks: agenda
         case .studio: StudioScreen(studio: studio, github: model.github)
         case .changes:
             ChangesView(studio: studio, sync: model.github, isDemo: model.isDemo) {
                 studio.settingsTab = "sync"
                 studio.settingsOpen = true
             }
-        case .tasks: TasksView(host: model)
         case .map:
             if StudioModel.hasMap {
                 MapView(studio: studio, host: model)
@@ -216,19 +216,46 @@ struct RootView: View {
         }
     }
 
+    /// Hoje · Calendário · Tarefas (TL-43).
+    private enum AgendaPart: String, CaseIterable {
+        case today = "Hoje", calendar = "Calendário", tasks = "Tarefas"
+    }
+
+    private var part: Binding<AgendaPart> {
+        Binding(get: {
+            switch studio.agendaTab {
+            case .today: return .today
+            case .week, .month: return .calendar
+            case .list: return .tasks
+            }
+        }, set: { value in
+            switch value {
+            case .today: studio.agendaTab = .today
+            case .calendar: studio.agendaTab = .week
+            case .tasks: studio.agendaTab = .list
+            }
+        })
+    }
+
     private var agenda: some View {
-        VStack(spacing: 0) {
-            PillSegments("Agenda", selection: $studio.agendaTab, options: AgendaTab.allCases, expands: true) { $0.rawValue }
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Agenda").screenTitle().foregroundStyle(TLColor.text)
                 .padding(.horizontal, 16)
-                .padding(.top, 4)
+            PillSegments("Agenda", selection: part, options: AgendaPart.allCases, expands: true) { $0.rawValue }
+                .padding(.horizontal, 16)
             switch studio.agendaTab {
             case .today: TodayView()
-            case .week: WeekView(showsMonth: false)
-            case .month: WeekView(showsMonth: true)
-            case .habits:
-                ScrollView { HabitsBoard(host: model).padding(16) }
+            case .week, .month:
+                HStack {
+                    Spacer()
+                    PillSegments("Calendário", selection: $studio.agendaTab, options: [AgendaTab.week, .month]) { $0.title }
+                }
+                .padding(.horizontal, 16)
+                WeekView(showsMonth: studio.agendaTab == .month)
+            case .list: TasksView(host: model)
             }
         }
+        .sheet(isPresented: $studio.habitsOpen) { HabitsSheet() }
     }
 }
 
@@ -261,18 +288,6 @@ private struct StudioScreen: View {
                             .frame(maxWidth: .infinity, minHeight: TLShape.row, alignment: .leading)
                             .padding(.horizontal, 12)
                             .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .glass()
-                    Button { model.go(.tasks) } label: {
-                        HStack {
-                            Label("Todas as tarefas", systemImage: "checklist")
-                            Spacer()
-                            Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(TLColor.faint)
-                        }
-                        .frame(minHeight: TLShape.row)
-                        .padding(.horizontal, 12)
-                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .glass()

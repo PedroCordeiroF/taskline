@@ -117,7 +117,13 @@ extension PropertyFilter {
             for value in Set(item.values(field)) { counts[value, default: 0] += 1 }
         }
         for value in values(field) where counts[value] == nil { counts[value] = 0 }
-        return counts.keys.sorted { CollectionPrefs.rank($0) < CollectionPrefs.rank($1) }
-            .map { FilterValue(value: $0, count: counts[$0] ?? 0) }
+        // "Sem projeto" é o primeiro da lista (TL-51): é onde as tarefas avulsas se escondem
+        let loose = field == FilterProperty.project.id ? ItemFacts.noProject : nil
+        if let loose, !facts.isEmpty, counts[loose] == nil { counts[loose] = 0 }
+        return counts.keys.sorted {
+            if ($0 == loose) != ($1 == loose) { return $0 == loose }
+            return CollectionPrefs.rank($0) < CollectionPrefs.rank($1)
+        }
+        .map { FilterValue(value: $0, count: counts[$0] ?? 0) }
     }
 }

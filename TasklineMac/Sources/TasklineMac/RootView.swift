@@ -158,7 +158,6 @@ struct RootView: View {
     @ViewBuilder private var screen: some View {
         switch studio.section {
         case .home: HomeView(studio: studio, host: model, trailing: TLLayout.scrollGutter)
-        case .tasks: TasksView(host: model, trailing: TLLayout.scrollGutter)
         case .map: MapView(studio: studio, host: model)
         case .changes:
             ChangesView(studio: studio, sync: model.github, isDemo: model.isDemo) {
@@ -175,23 +174,8 @@ struct RootView: View {
                     .foregroundStyle(TLColor.muted)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-        case .agenda:
-            VStack(alignment: .leading, spacing: 0) {
-                PillSegments("Agenda", selection: $studio.agendaTab, options: AgendaTab.allCases) { $0.rawValue }
-                    .padding(.horizontal, 20)
-                    .padding(.top, 12)
-                switch studio.agendaTab {
-                case .today: TodayView()
-                case .week: WeekView(showsMonth: false)
-                case .month: WeekView(showsMonth: true)
-                case .habits:
-                    ScrollView {
-                        HabitsBoard(host: model)
-                            .padding(20)
-                            .padding(.trailing, TLLayout.scrollGutter)
-                    }
-                }
-            }
+        // "Tarefas" vira Agenda › Lista assim que é escolhido
+        case .agenda, .tasks: AgendaScreen(studio: studio)
         }
     }
 
@@ -240,7 +224,6 @@ struct Sidebar: View {
             header
             item(.home, badge: studio.attentionCount(model.snapshot))
             item(.agenda)
-            item(.tasks, badge: model.snapshot.liveTasks.filter(\.isOpen).count)
             item(.map)
             item(.changes, badge: model.isDemo ? 0 : github.pending.count)
                 .task { if !model.isDemo { await github.refreshPending() } }

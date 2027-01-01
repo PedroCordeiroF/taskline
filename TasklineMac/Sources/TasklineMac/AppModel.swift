@@ -350,7 +350,7 @@ final class AppModel: ObservableObject, StudioHost {
                 return nil
             }
             if self.studio.section == .agenda,
-               let index = ["1", "2", "3"].firstIndex(of: event.charactersIgnoringModifiers ?? "") {
+               let index = ["1", "2", "3", "4"].firstIndex(of: event.charactersIgnoringModifiers ?? "") {
                 self.studio.agendaTab = AgendaTab.allCases[index]
                 return nil
             }

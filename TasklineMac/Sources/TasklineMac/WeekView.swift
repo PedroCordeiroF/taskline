@@ -1,35 +1,147 @@
 import SwiftUI
 import TasklineCore
 
-struct WeekView: View {
+/// Agenda no Mac: Dia · Semana · Mês · Lista, com a coluna "Sem hora" recolhível à esquerda (TL-43).
+struct AgendaScreen: View {
     @EnvironmentObject private var model: AppModel
-    let showsMonth: Bool
+    @ObservedObject var studio: StudioModel
+    @AppStorage("taskline.agenda.columnHidden") private var columnHidden = false
     @State private var offset = 0
     @State private var fullWeek = false
     @State private var suggestions: [Planner.Suggestion] = []
     @State private var suggestionDay: Day?
+    @State private var closing = false
 
+    /// Abaixo disto a coluna recolhe sozinha.
+    private static let narrow: CGFloat = 760
+
+    private var tab: AgendaTab { studio.agendaTab }
     private var monday: Day { Planner.weekStart(model.today).adding(days: offset * 7) }
     private var days: [Day] { (0..<(fullWeek ? 7 : 5)).map { monday.adding(days: $0) } }
-    @AppStorage("taskline.assignee.backlog") private var assignee = AssigneeScope.mine.stored
-    private var unscheduled: [TaskItem] { model.snapshot.tasks.filter { $0.isOpen && $0.scheduledAt == nil } }
-    private var scope: AssigneeScope { AssigneeScope(stored: assignee, fallback: .mine) }
-    private var noTime: [TaskItem] { unscheduled.filter(scope.includes) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if showsMonth {
-                MonthView(snapshot: model.display, today: model.today, actions: monthActions)
-            } else {
-                toolbar
-                if !suggestions.isEmpty { confirmBar }
-                HStack(alignment: .top, spacing: 14) {
-                    inbox.frame(width: 220)
-                    grid
+        GeometryReader { geo in
+            let wide = geo.size.width >= Self.narrow
+            VStack(alignment: .leading, spacing: 12) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) {
+                        title
+                        Spacer(minLength: 12)
+                        actions(wide: wide)
+                        picker
+                        newTask
+                    }
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 8) { title; Spacer(minLength: 12); newTask }
+                        HStack(spacing: 8) { picker; Spacer(minLength: 0); actions(wide: wide) }
+                    }
+                }
+                .foregroundStyle(TLColor.text)
+                .padding(.horizontal, 20)
+                .padding(.top, 12)
+                if tab == .list {
+                    TasksView(host: model, trailing: TLLayout.scrollGutter)
+                } else {
+                    HStack(alignment: .top, spacing: 14) {
+                        if wide, !columnHidden { column.frame(width: 240) }
+                        calendar
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 20)
                 }
             }
         }
+        .sheet(isPresented: $studio.habitsOpen) { habitsSheet }
+    }
+
+    private var title: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text("Agenda").font(.system(size: 22, weight: .bold)).tracking(-0.4)
+            Text(subtitle).font(.system(size: 13)).foregroundStyle(TLColor.muted).lineLimit(1)
+        }
+        .fixedSize()
+    }
+
+    private var subtitle: String {
+        switch tab {
+        case .today: return Format.longDay(model.today)
+        case .week: return "Semana de " + Format.short(monday)
+        case .month: return ""
+        case .list:
+            let open = model.snapshot.liveTasks.filter(\.isOpen).count
+            return open == 1 ? "1 aberta" : "\(open) abertas"
+        }
+    }
+
+    private var picker: some View {
+        PillSegments("Agenda", selection: $studio.agendaTab, options: AgendaTab.allCases) { $0.title }
+            .fixedSize()
+    }
+
+    private var newTask: some View {
+        Button("Nova tarefa") { model.startNewTask() }.buttonStyle(PillStyle(filled: true)).fixedSize()
+    }
+
+    @ViewBuilder private func actions(wide: Bool) -> some View {
+        HStack(spacing: 8) {
+            if tab != .list, wide {
+                Button { columnHidden.toggle() } label: { Image(systemName: "sidebar.left") }
+                    .buttonStyle(PillStyle())
+                    .help(columnHidden ? "Mostrar a coluna Sem hora" : "Recolher a coluna Sem hora")
+                    .accessibilityLabel(columnHidden ? "Mostrar a coluna Sem hora" : "Recolher a coluna Sem hora")
+            }
+            if tab == .today {
+                Button("Fechar o dia") { closing = true }.buttonStyle(PillStyle())
+            }
+            if tab == .week {
+                Button { move(-1) } label: { Image(systemName: "chevron.left") }
+                    .buttonStyle(PillStyle()).accessibilityLabel("Semana anterior")
+                Button("Hoje") { move(-offset) }.buttonStyle(PillStyle())
+                Button { move(1) } label: { Image(systemName: "chevron.right") }
+                    .buttonStyle(PillStyle()).accessibilityLabel("Próxima semana")
+                PillSegments("Dias da semana", selection: $fullWeek, options: [false, true]) { $0 ? "7 dias" : "5 dias" }
+                Button("Sugerir encaixe") { suggest() }.buttonStyle(PillStyle())
+            }
+        }
+        .fixedSize()
+    }
+
+    private var column: some View {
+        TaskColumn(host: model, trailing: TLLayout.scrollGutter, unschedule: { items in
+            guard let id = model.draggedTask(items) else { return false }
+            model.patch(id, ["scheduled_at": .null])
+            return true
+        }, card: { TaskCard(task: $0, forceSimple: true) })
+    }
+
+    @ViewBuilder private var calendar: some View {
+        switch tab {
+        case .today:
+            TodayView(closing: $closing)
+        case .week:
+            VStack(alignment: .leading, spacing: 12) {
+                if !suggestions.isEmpty { confirmBar }
+                WeekGrid(days: days, suggestionDay: suggestionDay, suggestions: suggestions)
+            }
+        case .month:
+            MonthView(snapshot: model.display, today: model.today, actions: monthActions)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        case .list:
+            EmptyView()
+        }
+    }
+
+    private var habitsSheet: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Spacer()
+                Button("Fechar") { studio.habitsOpen = false }.keyboardShortcut(.cancelAction)
+            }
+            ScrollView { HabitsBoard(host: model).padding(.trailing, TLLayout.scrollGutter) }
+        }
         .padding(20)
+        .frame(width: 720, height: 560)
+        .background(TLColor.bg)
     }
 
     private var monthActions: MonthActions {
@@ -39,19 +151,6 @@ struct WeekView: View {
             join: { Open.web($0) },
             link: { id in model.localEvent(forID: id).flatMap { Open.meetingLink($0) } },
             details: { model.openedMeeting = $0 })
-    }
-
-    private var toolbar: some View {
-        HStack(spacing: 8) {
-            Text("Semana de " + Format.short(monday)).font(.system(size: 22, weight: .bold)).tracking(-0.4)
-            Spacer()
-            Button { move(-1) } label: { Image(systemName: "chevron.left") }.buttonStyle(PillStyle())
-            Button("Hoje") { move(-offset) }.buttonStyle(PillStyle())
-            Button { move(1) } label: { Image(systemName: "chevron.right") }.buttonStyle(PillStyle())
-            PillSegments("Dias da semana", selection: $fullWeek, options: [false, true]) { $0 ? "7 dias" : "5 dias" }
-            Button("Sugerir encaixe") { suggest() }.buttonStyle(PillStyle(filled: true))
-        }
-        .foregroundStyle(TLColor.text)
     }
 
     private func move(_ weeks: Int) {
@@ -65,8 +164,9 @@ struct WeekView: View {
             return
         }
         suggestionDay = day
-        suggestions = Planner.suggest(tasks: model.snapshot.tasks.filter(scope.includes), agenda: model.display.agenda(on: day),
-                                      day: day, notBefore: model.now)
+        // o que está com agente não é encaixado no seu dia sem você pedir
+        let mine = TaskListPrefs.unscheduled(model).filter { $0.holder == nil }
+        suggestions = Planner.suggest(tasks: mine, agenda: model.display.agenda(on: day), day: day, notBefore: model.now)
         if suggestions.isEmpty { model.toast = Toast(text: "Não achei um buraco livre.") }
     }
 
@@ -86,31 +186,15 @@ struct WeekView: View {
         .padding(12)
         .panel(TLLayout.blockRadius)
     }
+}
 
-    private var inbox: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                SectionTitle(text: "Sem hora", count: noTime.count)
-                    .fixedSize()
-                Spacer(minLength: 0)
-                AssigneePill(tasks: unscheduled, stored: $assignee, fallback: .mine, shrinks: true)
-            }
-            ScrollView {
-                VStack(spacing: 8) {
-                    if noTime.isEmpty {
-                        NoTimeNote(tasks: unscheduled, stored: $assignee)
-                    }
-                    ForEach(noTime) { TaskCard(task: $0, forceSimple: true) }
-                }
-                .padding(.trailing, TLLayout.scrollGutter)
-            }
-        }
-        .dropDestination(for: String.self) { items, _ in
-            guard let id = model.draggedTask(items) else { return false }
-            model.patch(id, ["scheduled_at": .null])
-            return true
-        }
-    }
+private struct WeekGrid: View {
+    @EnvironmentObject private var model: AppModel
+    let days: [Day]
+    let suggestionDay: Day?
+    let suggestions: [Planner.Suggestion]
+
+    var body: some View { grid }
 
     private var grid: some View {
         VStack(spacing: 6) {
@@ -163,23 +247,5 @@ struct WeekView: View {
         }
         .frame(width: 44, height: CGFloat(14 * 60) * TLLayout.simplePoints, alignment: .topTrailing)
         .overlay(alignment: .top) { NowAnchor(y: nowY) }
-    }
-}
-
-/// Lista "Sem hora" vazia: avisa quando é o filtro que está escondendo tarefas.
-struct NoTimeNote: View {
-    let tasks: [TaskItem]
-    @Binding var stored: String
-
-    var body: some View {
-        if let note = AssigneeScope(stored: stored, fallback: .mine).hiddenNote(tasks) {
-            VStack(alignment: .leading, spacing: 6) {
-                EmptyNote(text: note)
-                Button("Mostrar todas") { stored = AssigneeScope.all.stored }
-                    .buttonStyle(AeliraButtonStyle())
-            }
-        } else {
-            EmptyNote(text: "Inbox zerada.")
-        }
     }
 }

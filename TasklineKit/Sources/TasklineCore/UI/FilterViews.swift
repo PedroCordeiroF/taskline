@@ -23,12 +23,24 @@ struct FilterSetup {
 
 struct FilterButton: View {
     let setup: FilterSetup
+    /// Só o ícone (a barra estreita do iPhone).
+    var compact = false
 
     var body: some View {
         KPanel(title: "Filtrar", tall: true) { close in
             FilterMenu(setup: setup, close: close)
         } label: {
-            KCapsule(setup.count > 0 ? "Filtrar · \(setup.count)" : "Filtrar", symbol: "line.3.horizontal.decrease")
+            if compact {
+                Image(systemName: "line.3.horizontal.decrease")
+                    .font(.callout.weight(.bold))
+                    .foregroundStyle(TLColor.text)
+                    .frame(width: 40, height: 36)
+                    .background(setup.count > 0 ? TLColor.accentSoft : TLColor.card2, in: Capsule())
+                    .overlay(Capsule().strokeBorder(TLColor.line))
+                    .accessibilityLabel(setup.count > 0 ? "Filtrar · \(setup.count)" : "Filtrar")
+            } else {
+                KCapsule(setup.count > 0 ? "Filtrar · \(setup.count)" : "Filtrar", symbol: "line.3.horizontal.decrease")
+            }
         }
         .fixedSize()
     }

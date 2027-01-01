@@ -26,9 +26,18 @@ public enum AeliraSection: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+/// No Mac: Dia · Semana · Mês · Lista. No iPhone, semana e mês ficam juntos em "Calendário".
 public enum AgendaTab: String, CaseIterable, Identifiable, Sendable {
-    case today = "Hoje", week = "Semana", month = "Mês", habits = "Hábitos"
+    case today, week, month, list
     public var id: String { rawValue }
+    public var title: String {
+        switch self {
+        case .today: return "Dia"
+        case .week: return "Semana"
+        case .month: return "Mês"
+        case .list: return "Lista"
+        }
+    }
 }
 
 /// O que cada app (Mac e iPhone) oferece ao Estúdio. Tarefas continuam nos AppModels.
@@ -56,6 +65,12 @@ public final class StudioModel: ObservableObject {
     public nonisolated static var hasMap: Bool { DeviceKind.current.hasMap }
     @Published public var section: AeliraSection = .home {
         didSet {
+            // "Tarefas" é um destino (atalho, busca, link), não uma tela: abre a lista da Agenda (TL-43)
+            if section == .tasks {
+                section = .agenda
+                agendaTab = .list
+                return
+            }
             guard section == .map, oldValue != .map else { return }
             if !Self.hasMap {
                 section = .studio
@@ -66,6 +81,14 @@ public final class StudioModel: ObservableObject {
         }
     }
     @Published public var agendaTab: AgendaTab = .today
+    @Published public var habitsOpen = false
+
+    /// Hábitos abrem pelo cartão do dia, numa folha.
+    public func showHabits() {
+        section = .agenda
+        agendaTab = .today
+        habitsOpen = true
+    }
     @Published public private(set) var docs: [StudioDoc] = [] {
         didSet {
             guard docs != oldValue else { return }
@@ -270,6 +293,10 @@ public final class StudioModel: ObservableObject {
         if let v = SmokeHarness.string("smokeSection"), let wanted = AeliraSection(rawValue: v) {
             section = wanted
             mapProject = SmokeHarness.string("smokeProject")
+        }
+        if let v = SmokeHarness.string("smokeAgenda"), let wanted = AgendaTab(rawValue: v) {
+            section = .agenda
+            agendaTab = wanted
         }
         if let v = SmokeHarness.string("smokeNode") { graphSelection = v }
         if let v = SmokeHarness.string("smokeTab") { settingsTab = v; settingsOpen = true }
@@ -964,7 +991,7 @@ public final class StudioModel: ObservableObject {
             case "home": section = .home
             case "agenda": section = .agenda
             case "tasks": section = .tasks
-            case "habits": section = .agenda; agendaTab = .habits
+            case "habits": showHabits()
             case "settings": settingsTab = "aparencia"; settingsOpen = true
             default: break
             }
