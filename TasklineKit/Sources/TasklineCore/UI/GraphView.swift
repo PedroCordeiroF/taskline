@@ -35,14 +35,26 @@ struct GraphCanvas<Host: StudioHost>: View {
     /// "+N concluídas" aberto, por projeto.
     @State private var expanded: Set<String> = []
 
+    /// O recorte pedido, em texto: muda quando o desenho precisa ser refeito.
+    private var scope: String {
+        var parts: [String] = []
+        parts.append(only.map { $0.sorted().joined(separator: ",") } ?? "")
+        parts.append(focus ?? "")
+        parts.append(project ?? "")
+        parts.append(kinds.map(\.rawValue).sorted().joined(separator: ","))
+        parts.append(String(layered))
+        parts.append(String(reorganize))
+        parts.append(String(collapsing))
+        if collapsing { parts.append(studio.graphPinned ?? "") }
+        if let project { parts.append(String(expanded.contains(project))) }
+        return parts.joined(separator: "|")
+    }
+
     var body: some View {
         GeometryReader { geo in
             // a proporção em degraus, para redimensionar a janela não refazer o desenho a cada ponto
             let aspect = ((shape ?? max(geo.size.width, 1) / max(geo.size.height, 1)) * 4).rounded() / 4
-            let scope = [only.map { $0.sorted().joined(separator: ",") } ?? "", focus ?? "", project ?? "",
-                         kinds.map(\.rawValue).sorted().joined(separator: ","), "\(layered)", "\(reorganize)",
-                         "\(collapsing)", collapsing ? studio.graphPinned ?? "" : "", project.map { "\(expanded.contains($0))" } ?? ""]
-                .joined(separator: "|")
+            let scope = scope
             // pedir o mapa aqui é o que mostra se algo mudou (a conta só é refeita quando muda)
             let full = studio.graph(tasks: host.snapshot.tasks)
             let key = "\(studio.graphVersion)|\(aspect)|\(studio.proposals.map(\.target).sorted().joined(separator: ","))|" + scope
