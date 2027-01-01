@@ -1,6 +1,9 @@
 name: Fumaca
 
 on:
+  # TEMPORARIO (Onda 1): remover depois das capturas
+  push:
+    branches: [feat/kuroe-v080-onda1]
   workflow_dispatch:
     inputs:
       only:
@@ -45,7 +48,7 @@ concurrency:
 
 jobs:
   mac:
-    if: inputs.platforms == 'all' || inputs.platforms == 'mac'
+    if: github.event_name == 'push' || inputs.platforms == 'all' || inputs.platforms == 'mac'
     runs-on: ${{ inputs.mac_runner || 'macos-15' }}
     timeout-minutes: 25
     steps:
