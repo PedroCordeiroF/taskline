@@ -56,6 +56,13 @@ private struct GroupMenu: View {
 
     var body: some View {
         Button("Renomear", systemImage: "pencil", action: rename)
+        #if os(macOS)
+        move("Mover grupo para a esquerda", "arrow.left", -1)
+        move("Mover grupo para a direita", "arrow.right", 1)
+        #else
+        move("Mover grupo para cima", "arrow.up", -1)
+        move("Mover grupo para baixo", "arrow.down", 1)
+        #endif
         Menu("Cor") {
             ForEach(TLPalette.names, id: \.self) { name in
                 Button {
@@ -71,6 +78,11 @@ private struct GroupMenu: View {
         }
         Button("Desfazer grupo", systemImage: "rectangle.stack.badge.minus") { studio.editTabs { $0.dissolve(group.id) } }
         Button("Fechar grupo", systemImage: "xmark", role: .destructive) { studio.editTabs { $0.closeGroup(group.id) } }
+    }
+
+    private func move(_ title: String, _ symbol: String, _ step: Int) -> some View {
+        Button(title, systemImage: symbol) { studio.editTabs { $0.shiftGroup(group.id, by: step) } }
+            .disabled(!studio.tabs.canShiftGroup(group.id, by: step))
     }
 }
 
@@ -158,22 +170,30 @@ public struct NoteTabsBar: View {
 
     private func grouped(_ group: TabGroup, _ ids: [String]) -> some View {
         let color = TLColor.project(group.color)
+        let toggle = { studio.editTabs { $0.update(group.id) { $0.collapsed.toggle() } } }
         return HStack(spacing: 2) {
-            Button {
-                studio.editTabs { $0.update(group.id) { $0.collapsed.toggle() } }
-            } label: {
-                Text(group.collapsed ? "\(group.name) · \(ids.count)" : group.name)
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(TLColor.text)
-                    .lineLimit(1)
-                    .padding(.horizontal, 10)
-                    .frame(height: 24)
-                    .background(color.opacity(0.45), in: Capsule())
-                    .contentShape(Capsule())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Grupo \(group.name), \(ids.count) abas")
-            .accessibilityValue(group.collapsed ? "recolhido" : "aberto")
+            // sem `Button`, como na aba: é o que deixa o arraste do grupo começar
+            Text(group.collapsed ? "\(group.name) · \(ids.count)" : group.name)
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(TLColor.text)
+                .lineLimit(1)
+                .padding(.horizontal, 10)
+                .frame(height: 24)
+                .background(color.opacity(0.45), in: Capsule())
+                .contentShape(Capsule())
+                .onTapGesture(perform: toggle)
+                .accessibilityElement(children: .ignore)
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction(.default, toggle)
+                .accessibilityLabel("Grupo \(group.name), \(ids.count) abas")
+                .accessibilityValue(group.collapsed ? "recolhido" : "aberto")
+                .focusable(interactions: .activate)
+                .focused($focusedTab, equals: "g:" + group.id)
+                .kFocusRing(Capsule(), focused: focusedTab == "g:" + group.id)
+                .onKeyPress(keys: [.return, .space]) { _ in
+                    toggle()
+                    return .handled
+                }
             .contextMenu { GroupMenu(studio: studio, group: group) { renaming = group.id } }
             .popover(isPresented: Binding(get: { renaming == group.id }, set: { if !$0 { renaming = nil } })) {
                 TextField("Nome do grupo", text: Binding(
@@ -184,9 +204,16 @@ public struct NoteTabsBar: View {
                     .padding(12)
                     .onSubmit { renaming = nil }
             }
+            .draggable(NoteTabs.dragPayload(group: group.id))
+            // aba solta no nome entra no grupo; outro grupo troca de lugar com este
             .dropDestination(for: String.self) { items, _ in
-                guard let id = items.first else { return false }
-                studio.editTabs { $0.add(id, to: group.id) }
+                guard let item = items.first else { return false }
+                if let dragged = NoteTabs.draggedGroup(item) {
+                    guard dragged != group.id, let first = ids.first else { return false }
+                    studio.editTabs { $0.drop(group: dragged, on: first, rightHalf: false) }
+                } else {
+                    studio.editTabs { $0.add(item, to: group.id) }
+                }
                 return true
             }
             if !group.collapsed { ForEach(ids, id: \.self) { tab($0) } }
@@ -247,6 +274,10 @@ public struct NoteTabsBar: View {
         .dropDestination(for: String.self) { items, location in
             guard let dragged = items.first, dragged != id else { return false }
             let width = widths[id] ?? 0
+            if let group = NoteTabs.draggedGroup(dragged) {
+                studio.editTabs { $0.drop(group: group, on: id, rightHalf: location.x > width * 0.5) }
+                return true
+            }
             studio.editTabs { tabs in
                 if location.x < width * 0.3 {
                     tabs.move(dragged, next: id, after: false)

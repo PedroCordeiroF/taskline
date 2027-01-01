@@ -224,6 +224,56 @@ public struct NoteTabs: Codable, Equatable, Sendable {
         return moved != self
     }
 
+    /// Arrastar o grupo inteiro: as abas dele vão juntas para antes ou depois de `target`.
+    /// Um grupo nunca entra em outro: soltar sobre uma aba agrupada encosta no grupo inteiro.
+    public mutating func moveGroup(_ key: String, next target: String, after: Bool) {
+        let block = ids.filter { membership[$0] == key }
+        guard !block.isEmpty, ids.contains(target), membership[target] != key else { return }
+        var rest = ids.filter { membership[$0] != key }
+        var anchor = target
+        if let other = membership[target] {
+            let neighbors = rest.filter { membership[$0] == other }
+            anchor = (after ? neighbors.last : neighbors.first) ?? target
+        }
+        guard let i = rest.firstIndex(of: anchor) else { return }
+        rest.insert(contentsOf: block, at: after ? i + 1 : i)
+        ids = rest
+    }
+
+    /// Menu: o grupo pula a aba solta ou o grupo vizinho.
+    public mutating func shiftGroup(_ key: String, by step: Int) {
+        let parts = segments
+        guard step != 0, let i = parts.firstIndex(where: { $0.group?.id == key }) else { return }
+        let j = i + (step < 0 ? -1 : 1)
+        guard parts.indices.contains(j), let target = parts[j].ids.first else { return }
+        moveGroup(key, next: target, after: step > 0)
+    }
+
+    public func canShiftGroup(_ key: String, by step: Int) -> Bool {
+        var moved = self
+        moved.shiftGroup(key, by: step)
+        return moved != self
+    }
+
+    /// O que viaja no arraste quando se puxa o nome do grupo (uma aba viaja só com o id dela).
+    public static func dragPayload(group key: String) -> String { "grupo:" + key }
+
+    public static func draggedGroup(_ payload: String) -> String? {
+        payload.hasPrefix("grupo:") ? String(payload.dropFirst(6)) : nil
+    }
+
+    /// Grupo solto sobre uma aba. Sobre outro grupo, vai para o lado de onde vinha;
+    /// sobre uma aba solta, vale a metade em que foi solto.
+    public mutating func drop(group key: String, on target: String, rightHalf: Bool) {
+        var after = rightHalf
+        if membership[target] != nil,
+           let from = ids.firstIndex(where: { membership[$0] == key }),
+           let to = ids.firstIndex(of: target) {
+            after = from < to
+        }
+        moveGroup(key, next: target, after: after)
+    }
+
     /// Soltar uma aba em cima de outra: entra no grupo dela, ou cria um com as duas.
     public mutating func join(_ id: String, with target: String) {
         guard id != target, ids.contains(id), ids.contains(target) else { return }

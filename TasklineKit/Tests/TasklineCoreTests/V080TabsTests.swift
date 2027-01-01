@@ -52,3 +52,64 @@ final class V080TabsTests: XCTestCase {
         XCTAssertEqual(tabs.back(from: "b"), "novo")
     }
 }
+
+/// Arrastar o grupo de abas inteiro.
+final class V080GroupDragTests: XCTestCase {
+    /// `a` solta, grupo 1 (`b`, `c`), grupo 2 (`d`, `e`), `f` solta.
+    private func strip() -> (NoteTabs, String, String) {
+        var tabs = NoteTabs(["a", "b", "c", "d", "e", "f"])
+        let one = tabs.newGroup(for: "b")
+        tabs.add("c", to: one)
+        let two = tabs.newGroup(for: "d")
+        tabs.add("e", to: two)
+        XCTAssertEqual(tabs.ids, ["a", "b", "c", "d", "e", "f"])
+        return (tabs, one, two)
+    }
+
+    func testDragOntoLooseTabsKeepsTheGroupTogether() {
+        var (tabs, one, _) = strip()
+        tabs.drop(group: one, on: "a", rightHalf: false)
+        XCTAssertEqual(tabs.ids, ["b", "c", "a", "d", "e", "f"])
+        tabs.drop(group: one, on: "f", rightHalf: true)
+        XCTAssertEqual(tabs.ids, ["a", "d", "e", "f", "b", "c"])
+        XCTAssertEqual(tabs.group(of: "b")?.id, one)
+        XCTAssertEqual(tabs.group(of: "c")?.id, one)
+        XCTAssertNil(tabs.group(of: "f"))
+    }
+
+    func testGroupsNeverNest() {
+        var (tabs, one, two) = strip()
+        // solto no meio do outro grupo: passa para o outro lado dele, sem entrar
+        tabs.drop(group: one, on: "d", rightHalf: false)
+        XCTAssertEqual(tabs.ids, ["a", "d", "e", "b", "c", "f"])
+        tabs.drop(group: one, on: "e", rightHalf: true)
+        XCTAssertEqual(tabs.ids, ["a", "b", "c", "d", "e", "f"])
+        XCTAssertEqual(tabs.group(of: "d")?.id, two)
+        XCTAssertEqual(tabs.group(of: "b")?.id, one)
+    }
+
+    func testDroppingOnItselfChangesNothing() {
+        var (tabs, one, _) = strip()
+        let before = tabs
+        tabs.drop(group: one, on: "c", rightHalf: true)
+        tabs.drop(group: "nao-existe", on: "a", rightHalf: true)
+        XCTAssertEqual(tabs, before)
+    }
+
+    func testMenuMovesTheGroupOneSegment() {
+        var (tabs, one, two) = strip()
+        tabs.shiftGroup(one, by: -1)
+        XCTAssertEqual(tabs.ids, ["b", "c", "a", "d", "e", "f"])
+        XCTAssertFalse(tabs.canShiftGroup(one, by: -1))
+        tabs.shiftGroup(one, by: 1)
+        tabs.shiftGroup(one, by: 1)
+        XCTAssertEqual(tabs.ids, ["a", "d", "e", "b", "c", "f"])
+        XCTAssertTrue(tabs.canShiftGroup(two, by: 1))
+    }
+
+    func testDragPayloadIsNotMistakenForATab() {
+        XCTAssertEqual(NoteTabs.draggedGroup(NoteTabs.dragPayload(group: "x")), "x")
+        XCTAssertNil(NoteTabs.draggedGroup("projects/kuroe/grupo.md"))
+        XCTAssertNil(NoteTabs.draggedGroup("task:1"))
+    }
+}
