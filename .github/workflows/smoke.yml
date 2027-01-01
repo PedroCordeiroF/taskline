@@ -1,9 +1,6 @@
 name: Fumaca
 
 on:
-  push:
-    branches: [fix/kuroe-sync-conflitos]
-    paths: [.github/workflows/smoke.yml]
   workflow_dispatch:
     inputs:
       only:
@@ -48,7 +45,7 @@ concurrency:
 
 jobs:
   mac:
-    if: github.event_name == 'push' || inputs.platforms == 'all' || inputs.platforms == 'mac'
+    if: inputs.platforms == 'all' || inputs.platforms == 'mac'
     runs-on: ${{ inputs.mac_runner || 'macos-15' }}
     timeout-minutes: 25
     steps:
@@ -62,7 +59,7 @@ jobs:
             echo "reused=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          run_id="53159727850"
+          run_id="${{ inputs.mac_run_id }}"
           if [ -z "$run_id" ]; then
             run_id=$(gh run list --workflow macos.yml --commit "$GITHUB_SHA" --status success --limit 1 --json databaseId --jq '.[0].databaseId // ""' || true)
           fi
@@ -151,7 +148,7 @@ jobs:
           echo "::error title=Erros::$(grep -E 'error:' build.log | sed "s|$GITHUB_WORKSPACE/||" | sort -u | head -40 | awk '{printf "%s%%0A", $0}')"
 
   ios:
-    if: github.event_name == 'push' || inputs.platforms == 'all' || inputs.platforms == 'ios'
+    if: inputs.platforms == 'all' || inputs.platforms == 'ios'
     runs-on: ${{ inputs.ios_runner || 'macos-15' }}
     timeout-minutes: 30
     steps:
@@ -165,7 +162,7 @@ jobs:
             echo "reused=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          run_id="53159727800"
+          run_id="${{ inputs.ios_run_id }}"
           if [ -z "$run_id" ]; then
             run_id=$(gh run list --workflow ios.yml --commit "$GITHUB_SHA" --status success --limit 1 --json databaseId --jq '.[0].databaseId // ""' || true)
           fi
@@ -250,4 +247,3 @@ jobs:
         run: |
           test -f build.log || exit 0
           echo "::error title=Erros::$(grep -E 'error:' build.log | sed "s|$GITHUB_WORKSPACE/||" | sort -u | head -40 | awk '{printf "%s%%0A", $0}')"
-# nova tentativa: o runner do Mac nao pegou o job
