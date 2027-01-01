@@ -48,7 +48,7 @@ private func status(_ pick: (ThemePalette) -> UInt32) -> Color {
     return tl(dark.status(pick(dark)), light.status(pick(light)))
 }
 
-/// Cores do tema escolhido (16 temas em `ThemeData.swift`), com claro e escuro automáticos.
+/// Cores do tema escolhido (19 temas em `ThemeData.swift`), com claro e escuro automáticos.
 public enum TLColor {
     public static var bg: Color { theme { $0.bg } }
     public static var dock: Color { theme { $0.side } }

@@ -819,6 +819,11 @@ public struct MarkdownBody<Host: StudioHost>: View {
                 let encoded = link.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
                 part.link = URL(string: "aelira://" + encoded)
                 part.foregroundColor = TLColor.accentText
+                if Appearance.theme.underlinesLinks { part.underlineStyle = .single }
+            }
+            // links de fora, do próprio Markdown
+            if Appearance.theme.underlinesLinks {
+                for run in part.runs where run.link != nil { part[run.range].underlineStyle = .single }
             }
             out += part
         }

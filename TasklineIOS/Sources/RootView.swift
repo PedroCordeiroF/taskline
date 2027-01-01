@@ -44,17 +44,20 @@ struct RootView: View {
                         if !typing { FloatingBar(studio: studio) }
                     }
             }
-            if studio.paletteOpen {
-                PaletteView(studio: studio, host: model)
-                    .background(TLColor.bg.ignoresSafeArea())
-                    .transition(.opacity)
-            }
             ToastView()
             CaptureLayer()
         }
         .background { hardwareKeys }
         // redesenha quando o tema ou o vidro mudam
         .id(studio.stamp)
+        // a busca fica fora do redesenho: a prévia de tema não pode apagar o que foi digitado
+        .overlay {
+            if studio.paletteOpen {
+                PaletteView(studio: studio, host: model)
+                    .background(TLColor.bg.ignoresSafeArea())
+                    .transition(.opacity)
+            }
+        }
         .kExternalEntry(studio, host: model)
         .background(TLColor.bg.ignoresSafeArea().id(studio.stamp))
         .background {

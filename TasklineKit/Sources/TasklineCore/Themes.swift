@@ -57,6 +57,8 @@ public struct AeliraTheme: Identifiable, Hashable, Sendable {
     public var dots: [UInt32]
     public var dark: ThemePalette
     public var light: ThemePalette
+    /// No Sumi o destaque é a própria tinta: só o sublinhado separa o link do texto.
+    public var underlinesLinks: Bool { id == "sumi" }
 }
 
 /// Os quatro marca-textos. A letra é o que vai no arquivo: `=={a}trecho==`.
@@ -105,15 +107,37 @@ public enum SurfaceStyle: String, CaseIterable, Sendable {
 
 public enum ThemeCatalog {
     public static let fallbackID = "blue"
+    /// Temas que saíram: quem usava passa para o mais parecido.
+    public static let retired = ["monokai": "gruvbox", "amberink": "kintsugi",
+                                 "deepnavy": "nightowl", "voltgraphite": "lime"]
+
+    public static func canonical(_ id: String?) -> String {
+        guard let id else { return fallbackID }
+        let current = retired[id] ?? id
+        return all.contains { $0.id == current } ? current : fallbackID
+    }
+
     public static func theme(_ id: String?) -> AeliraTheme {
-        all.first { $0.id == id } ?? all.first { $0.id == fallbackID }!
+        let wanted = canonical(id)
+        return all.first { $0.id == wanted }!
+    }
+
+    /// Busca por nome sem ligar para acento ou caixa; quem começa com o texto vem antes.
+    public static func search(_ query: String) -> [AeliraTheme] {
+        func fold(_ text: String) -> String {
+            text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "pt_BR")).lowercased()
+        }
+        let wanted = fold(query.trimmingCharacters(in: .whitespaces))
+        guard !wanted.isEmpty else { return all }
+        let starts = all.filter { fold($0.name).hasPrefix(wanted) }
+        return starts + all.filter { fold($0.name).contains(wanted) && !fold($0.name).hasPrefix(wanted) }
     }
 }
 
 /// Aparência escolhida neste aparelho (tema e vidro). Claro/escuro segue o `ThemeChoice` de cada app.
 public enum Appearance {
     private static let themeKey = "aelira.theme", surfaceKey = "aelira.surface"
-    public static var themeID: String = UserDefaults.standard.string(forKey: themeKey) ?? ThemeCatalog.fallbackID {
+    public static var themeID: String = ThemeCatalog.canonical(UserDefaults.standard.string(forKey: themeKey)) {
         didSet { UserDefaults.standard.set(themeID, forKey: themeKey); theme = ThemeCatalog.theme(themeID) }
     }
     public static var surface: SurfaceStyle = SurfaceStyle(rawValue: UserDefaults.standard.string(forKey: surfaceKey) ?? "") ?? .glass {

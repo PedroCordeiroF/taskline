@@ -2,9 +2,9 @@ import XCTest
 @testable import TasklineCore
 
 final class ThemeTests: XCTestCase {
-    func testSixteenThemesWithUniqueIDs() {
-        XCTAssertEqual(ThemeCatalog.all.count, 16)
-        XCTAssertEqual(Set(ThemeCatalog.all.map(\.id)).count, 16)
+    func testNineteenThemesWithUniqueIDs() {
+        XCTAssertEqual(ThemeCatalog.all.count, 19)
+        XCTAssertEqual(Set(ThemeCatalog.all.map(\.id)).count, 19)
         XCTAssertEqual(ThemeCatalog.theme("nope").id, ThemeCatalog.fallbackID)
     }
 

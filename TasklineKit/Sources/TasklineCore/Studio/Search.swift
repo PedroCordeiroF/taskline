@@ -40,6 +40,8 @@ public enum Palette {
         ("daily", "Diário de hoje", "calendar.badge.clock"),
         ("map", "Mapa Geral", "point.3.connected.trianglepath.dotted"),
         ("theme", "Trocar claro e escuro", "circle.lefthalf.filled"),
+        ("surface", "Alternar Vidro e Sólido", "square.on.square"),
+        ("themes", "Tema do Kuroe", "paintpalette"),
         ("home", "Ir para Início", "house"),
         ("agenda", "Ir para Agenda", "calendar"),
         ("tasks", "Ir para Tarefas", "checklist"),
@@ -89,9 +91,7 @@ public enum Palette {
                             symbol: "number", action: .tag(tag))
             }
         case "/":
-            out = ThemeCatalog.all.filter { match($0.name) }.map {
-                PaletteItem(id: "theme:" + $0.id, title: $0.name, detail: $0.subtitle, symbol: "paintpalette", action: .theme($0.id))
-            }
+            out = ThemeCatalog.all.filter { match($0.name) }.map(themeItem)
         default:
             if words.isEmpty { return start(docs: docs, tasks: tasks, recents: recents, shortcuts: shortcuts) }
             if text.hasPrefix("#") { return [] }
@@ -100,8 +100,10 @@ public enum Palette {
             let found = tasks.filter { $0.deletedAt == nil && $0.archivedAt == nil && match($0.title) }.map {
                 PaletteItem(id: "task:" + $0.id.uuidString, title: $0.title, detail: "Tarefa", symbol: "checkmark.circle", action: .task($0.id))
             }
+            // tema pelo nome, sem precisar da "/" (uma letra só traria quase todos)
+            let looks = text.count < 2 ? [] : ThemeCatalog.all.filter { match($0.name) }.map(themeItem)
             // quem bate no título vem primeiro: dentro do grupo e entre os grupos
-            let groups = [("Notas", notes), ("Tarefas", found), ("Projetos", projectItems), ("Ações", cmds)].map { name, items in
+            let groups = [("Notas", notes), ("Tarefas", found), ("Projetos", projectItems), ("Ações", cmds), ("Temas", looks)].map { name, items in
                 items.enumerated().sorted { a, b in
                     let x = match(a.element.title), y = match(b.element.title)
                     return x == y ? a.offset < b.offset : x
@@ -113,6 +115,10 @@ public enum Palette {
             }.flatMap(\.element)
         }
         return Array(out.prefix(limit))
+    }
+
+    private static func themeItem(_ theme: AeliraTheme) -> PaletteItem {
+        PaletteItem(id: "theme:" + theme.id, title: theme.name, detail: theme.subtitle, symbol: "paintpalette", action: .theme(theme.id))
     }
 
     private static func section(_ name: String, _ item: PaletteItem) -> PaletteItem {
@@ -138,7 +144,7 @@ public enum Palette {
             PaletteItem(id: "doc:" + doc.id, title: doc.title, detail: doc.folder.title, symbol: doc.kind.symbol,
                         action: .open(doc: doc.id), section: group)
         }
-        var out = ["newNote", "newTask", "daily", "theme"].compactMap { command($0, "Ações", shortcuts) }
+        var out = ["newNote", "newTask", "daily", "themes", "theme", "surface"].compactMap { command($0, "Ações", shortcuts) }
         let recent = recents.compactMap { id in docs.first { $0.id == id } }.prefix(4)
         out += recent.map { item($0, "Recentes") }
         out += ["home", "agenda", "tasks", "map", "habits", "settings"].compactMap { command($0, "Ir para", shortcuts) }

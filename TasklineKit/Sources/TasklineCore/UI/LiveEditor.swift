@@ -154,6 +154,9 @@ private enum LiveStyle {
                     }
                 } else {
                     storage.addAttributes([.foregroundColor: PlatformColor(TLColor.accentText), .aeliraLink: name], range: range)
+                    if Appearance.theme.underlinesLinks {
+                        storage.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: range)
+                    }
                 }
             case .checkbox(let done):
                 storage.addAttributes([.font: PlatformFont.monospacedSystemFont(ofSize: size, weight: .bold),

@@ -523,6 +523,7 @@ public struct PaletteView<Host: StudioHost>: View {
                     .padding(8)
                 }
                 .onChange(of: selected) { _, index in proxy.scrollTo(index) }
+                .onChange(of: focusedTheme(items)) { _, id in previewLook(id) }
             }
             #if os(macOS)
             if hasPreview(items) {
@@ -554,6 +555,22 @@ public struct PaletteView<Host: StudioHost>: View {
         .background(TLColor.bg)
         #endif
         .onAppear { focused = true }
+    }
+
+    /// Tema sob a seleção, só quando a pessoa está buscando.
+    private func focusedTheme(_ items: [PaletteItem]) -> String? {
+        guard !query.isEmpty, items.indices.contains(selected), case .theme(let id) = items[selected].action else { return nil }
+        return id
+    }
+
+    /// Prévia ao vivo enquanto o tema está selecionado; sair dele desfaz.
+    private func previewLook(_ id: String?) {
+        if let id {
+            studio.beginLook(host)
+            studio.previewTheme(id)
+        } else if studio.paletteOpen {
+            studio.cancelLook()
+        }
     }
 
     private var quickCards: some View {

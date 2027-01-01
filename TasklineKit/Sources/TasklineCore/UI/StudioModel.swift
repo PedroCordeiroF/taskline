@@ -203,6 +203,8 @@ public final class StudioModel: ObservableObject {
     @Published public var paletteOpen = false {
         didSet {
             if paletteOpen, themeHudOpen { closeThemeHud(apply: false) }
+            // fechar a busca sem escolher desfaz a prévia de tema
+            if !paletteOpen, !themeHudOpen { cancelLook() }
             // fechou sem escolher: o "+" não vale para o clique seguinte
             if !paletteOpen { DispatchQueue.main.async { [weak self] in self?.wantsNewTab = false } }
         }
@@ -620,9 +622,9 @@ public final class StudioModel: ObservableObject {
 
     /// Fecha a aba; se era a da frente, passa para a vizinha.
     public func closeTab(_ id: String, showTask: (UUID) -> Void = { _ in }) {
-        let front = currentTab(task: nil) == id
+        let wasFront = currentTab(task: nil) == id
         let next = tabs.close(id)
-        guard front else { return }
+        guard wasFront else { return }
         front = nil
         if case .task = TabTarget(id) { openPage = nil } else if openDoc == id { openDoc = nil } else { openFolder = nil }
         if let next { activate(next, showTask: showTask) }
@@ -1106,6 +1108,8 @@ public final class StudioModel: ObservableObject {
             case "daily": daily(host: host)
             case "map": section = .map
             case "theme": host.toggleScheme()
+            case "surface": setSurface(Appearance.surface == .glass ? .solid : .glass)
+            case "themes": openThemeHud("", host: host)
             case "home": section = .home
             case "agenda": section = .agenda
             case "tasks": section = .tasks
