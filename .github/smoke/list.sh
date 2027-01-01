@@ -33,6 +33,7 @@ cat <<L
 23-mapa-selecionado|-smokeLinks YES -smokeSection map -smokeNode projects/kuroe/smoke-ligacoes.md
 24-ligacoes-nota|-smokeLinks YES -smokeDoc projects/kuroe/smoke-ligacoes.md
 25-versao-antiga|-smokeStale YES
+26-ligacoes-tarefa|-smokeTask build-mac
 L
 }
 iphone_shots() {
