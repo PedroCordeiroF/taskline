@@ -396,6 +396,14 @@ public enum GraphOrbit {
         var inner = members.filter { GraphDigest.needsAttention(states[$0.id]) || cites[$0.id] != nil }
         var outer = members.filter { m in !inner.contains { $0.id == m.id } }
         if inner.isEmpty { (inner, outer) = (outer, []) }
+        // ligados ficam vizinhos no anel: a linha entre eles não atravessa o nome da pasta
+        var queue = inner, chained: [GraphNode] = []
+        while !queue.isEmpty {
+            let last = chained.last.map { Set((cites[$0.id] ?? []) + (citedBy[$0.id] ?? [])) } ?? []
+            let next = queue.firstIndex { last.contains($0.id) } ?? 0
+            chained.append(queue.remove(at: next))
+        }
+        inner = chained
 
         let stretch = min(max(aspect, 1), 1.6)
         var out = Arrangement()

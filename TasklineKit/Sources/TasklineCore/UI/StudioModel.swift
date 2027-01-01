@@ -245,7 +245,7 @@ public final class StudioModel: ObservableObject {
                              "---\ntype: note\ntitle: \(title)\n\(extra)---\n\n# \(title)\n\n\(body)\n")
         }
         if SmokeHarness.bool("smokeLinks") {
-            note("smoke-ligacoes", "Ideias para a semana", "Seguir o [[Plano da entrega]] e o [[Roteiro do lançamento]].")
+            note("smoke-ligacoes", "Ideias para a semana", "Seguir o [[Plano da entrega]] e o [[Roteiro do lançamento]], no [[Tom de voz]].")
             note("smoke-ata", "Ata de segunda", "Partimos das [[Ideias para a semana]].")
         }
         if SmokeHarness.bool("smokeStale") {

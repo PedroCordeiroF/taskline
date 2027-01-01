@@ -330,9 +330,10 @@ public struct NoteView<Host: StudioHost>: View {
     private func bodyLine(_ line: Int) -> Int { line + prefix.filter { $0 == "\n" }.count }
 
     /// No iPhone a folga do editor somada ao espaçamento deixava um vão antes de "Ligações".
-    private var lastGap: CGFloat {
+    private func lastGap(_ text: String) -> CGFloat {
         #if os(iOS)
-        return -30
+        // texto que acaba em quebra de linha já mostra uma linha vazia embaixo
+        return text.hasSuffix("\n") ? -52 : -30
         #else
         return 0
         #endif
@@ -372,7 +373,8 @@ public struct NoteView<Host: StudioHost>: View {
                                actions: editorActions(line: part.line))
                         // o editor já traz folga; colado numa imagem sobram só 8 pt
                         .padding(.top, index == 0 ? 0 : isImage(parts, index - 1) ? -12 : -8)
-                        .padding(.bottom, index + 1 == parts.count ? lastGap : isImage(parts, index + 1) ? -36 : -18)
+                        .padding(.bottom, index + 1 == parts.count ? lastGap(NoteParts.trimmed(parts, index).text)
+                                 : isImage(parts, index + 1) ? -36 : -18)
                 }
             }
             if draft.isEmpty {
