@@ -68,8 +68,10 @@ struct GraphCanvas<Host: StudioHost>: View {
         if shownScope != scope {
             shownScope = scope
             pan = .zero
-            let fit = min(1, size.width / max(next.half.x * 2, 1), size.height / max(next.half.y * 2, 1))
-            zoom = max(fit, movable ? 0.75 : 0.4)
+            // a legenda fica por cima da borda de baixo
+            let fit = min(1, size.width / max(next.half.x * 2, 1), (size.height - (movable ? 56 : 0)) / max(next.half.y * 2, 1))
+            zoom = max(fit, movable ? 0.6 : 0.4)
+            if movable { pan.height = -28 }
         }
     }
 

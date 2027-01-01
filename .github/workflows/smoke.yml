@@ -1,9 +1,6 @@
 name: Fumaca
 
 on:
-  # TEMPORARIO (Onda 1): remover depois das capturas
-  push:
-    branches: [feat/kuroe-v080-onda1]
   workflow_dispatch:
     inputs:
       only:
@@ -48,7 +45,7 @@ concurrency:
 
 jobs:
   mac:
-    if: github.event_name == 'push' || inputs.platforms == 'all' || inputs.platforms == 'mac'
+    if: inputs.platforms == 'all' || inputs.platforms == 'mac'
     runs-on: ${{ inputs.mac_runner || 'macos-15' }}
     timeout-minutes: 25
     steps:
@@ -62,7 +59,7 @@ jobs:
             echo "reused=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          run_id="${{ inputs.mac_run_id || '53136822189' }}"
+          run_id="${{ inputs.mac_run_id }}"
           if [ -z "$run_id" ]; then
             run_id=$(gh run list --workflow macos.yml --commit "$GITHUB_SHA" --status success --limit 1 --json databaseId --jq '.[0].databaseId // ""' || true)
           fi
@@ -141,17 +138,6 @@ jobs:
           done
           [ -n "$ONLY" ] || ls /tmp/shots | grep -q png || { echo "::error::nenhuma captura"; exit 1; }
           echo "::notice title=mac::$(ls /tmp/shots | wc -l) capturas"
-      - name: Relatorio de queda (temporario)
-        if: always()
-        run: |
-          sleep 20
-          f=$(ls -t ~/Library/Logs/DiagnosticReports/*.ips 2>/dev/null | head -1)
-          [ -n "$f" ] || { echo "sem relatorio"; exit 0; }
-          tail -n +2 "$f" | python3 -c 'import json,sys
-          d=json.load(sys.stdin); print(d.get("exception"), d.get("termination"), d.get("asi"))
-          names=[i.get("name") for i in d.get("usedImages",[])]
-          t=d["threads"][d.get("faultingThread",0)]
-          for fr in t["frames"][:45]: print(names[fr["imageIndex"]], fr.get("symbol"), fr.get("sourceFile"), fr.get("sourceLine"))'
       - name: Publicar
         if: always()
         run: bash .github/smoke/publish.sh tmp/kuroe-png-mac
@@ -176,7 +162,7 @@ jobs:
             echo "reused=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          run_id="${{ inputs.ios_run_id || '53136822145' }}"
+          run_id="${{ inputs.ios_run_id }}"
           if [ -z "$run_id" ]; then
             run_id=$(gh run list --workflow ios.yml --commit "$GITHUB_SHA" --status success --limit 1 --json databaseId --jq '.[0].databaseId // ""' || true)
           fi

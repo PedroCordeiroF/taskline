@@ -12,7 +12,7 @@ public protocol OrbitRule: Sendable {
 public struct EqualRing: OrbitRule {
     public var minimum: Double
     public var spacing: Double
-    public init(minimum: Double = 112, spacing: Double = 108) {
+    public init(minimum: Double = 104, spacing: Double = 92) {
         self.minimum = minimum
         self.spacing = spacing
     }
@@ -46,7 +46,7 @@ public enum GraphOrbit {
     public typealias Point = GraphLayout.Point
 
     /// Meia largura e meia altura que um item ocupa, contando o nome.
-    static let halfItem = Point(68, 52)
+    static let halfItem = Point(62, 46)
     /// Raio do item sem ninguém em volta.
     static let leaf = 54.0
 
@@ -140,16 +140,20 @@ public enum GraphOrbit {
             guard let below = children[id] else { radius[id] = leaf; continue }
             let (_, ring) = rule.ring(count: below.count, back: byID[id]!.kind == .project || roots.contains(id) ? nil : 0)
             let slots = below.count + (byID[id]!.kind == .project || roots.contains(id) ? 0 : 1)
-            let half = sin(Double.pi / Double(max(slots, 2)))
-            let widest = below.map { radius[$0]! }.max()!
+            let step = 2 * Double.pi / Double(max(slots, 2))
             var reach = leaf
-            for child in below {
+            for (i, child) in below.enumerated() {
                 let own = radius[child]!
                 var far = ring
-                if own > leaf {
-                    // o ramo vai mais longe, até não passar por cima dos vizinhos
-                    let neighbor = below.count > 1 ? widest : leaf
-                    far = max(ring + own - leaf, slots > 2 ? (own + min(neighbor, own)) / (2 * half) : 0)
+                if own > leaf, slots <= 2 {
+                    far = ring + own - leaf
+                } else if own > leaf {
+                    // o ramo vai só o bastante para não passar por cima dos vizinhos de lado
+                    let beside = [i - 1, i + 1].filter { below.indices.contains($0) }.map { radius[below[$0]]! }
+                    let side = ring * sin(step), room = own + leaf
+                    if room > side { far = max(far, ring * cos(step) + (room * room - side * side).squareRoot()) }
+                    if let other = beside.max(), other > leaf { far = max(far, (own + other) / (2 * sin(step / 2))) }
+                    far = max(far, own + 20)
                 }
                 distance[child] = far
                 reach = max(reach, far + own)
@@ -192,13 +196,58 @@ public enum GraphOrbit {
         }
     }
 
-    /// Grupos em fileiras, na ordem em que vieram; os soltos numa fileira no fim.
+    private struct Box { var ids: [String]; var minX, minY, width, height: Double }
+
+    /// O maior grupo no meio e os outros no lugar livre mais perto, esticado na forma da janela.
+    /// Vale o lugar de cada item (não o retângulo do grupo), então um grupo aproveita o canto do outro.
+    private static func around(_ groups: [[String]], local: [String: Point], aspect: Double) -> [String: Point] {
+        let wide = max(aspect, 0.3), step = 24.0
+        var offsets: [(x: Double, y: Double)] = []
+        for i in -60...60 {
+            for j in -60...60 { offsets.append((Double(i) * step, Double(j) * step)) }
+        }
+        func cost(_ p: (x: Double, y: Double)) -> Double { (p.x / wide) * (p.x / wide) + p.y * p.y }
+        offsets.sort { cost($0) != cost($1) ? cost($0) < cost($1) : ($0.y, $0.x) < ($1.y, $1.x) }
+        let order = groups.indices.sorted {
+            groups[$0].count == groups[$1].count ? $0 < $1 : groups[$0].count > groups[$1].count
+        }
+        var out: [String: Point] = [:]
+        var taken: [Point] = []
+        for index in order {
+            let ids = groups[index]
+            let points = ids.map { local[$0]! }
+            let mx = (points.map(\.x).min()! + points.map(\.x).max()!) / 2
+            let my = (points.map(\.y).min()! + points.map(\.y).max()!) / 2
+            let spot = offsets.first { offset in
+                !points.contains { p in
+                    let x = p.x - mx + offset.x, y = p.y - my + offset.y
+                    return taken.contains { abs($0.x - x) < halfItem.x * 2 && abs($0.y - y) < halfItem.y * 2 }
+                }
+            }
+            // sem vaga na grade (não acontece com poucos itens): logo abaixo de tudo
+            let at = spot ?? (0, (taken.map(\.y).max() ?? 0) + halfItem.y * 2 + (points.map(\.y).max()! - my))
+            for (id, p) in zip(ids, points) {
+                let point = Point(p.x - mx + at.x, p.y - my + at.y)
+                out[id] = point
+                taken.append(point)
+            }
+        }
+        let xs = out.values.map(\.x), ys = out.values.map(\.y)
+        let midX = ((xs.min() ?? 0) + (xs.max() ?? 0)) / 2, midY = ((ys.min() ?? 0) + (ys.max() ?? 0)) / 2
+        return out.mapValues { Point($0.x - midX, $0.y - midY) }
+    }
+
+    /// Mapa grande: grupos em fileiras, na ordem em que vieram; os soltos numa fileira no fim.
     private static func pack(_ groups: [[String]], loose: [String], local: [String: Point], aspect: Double) -> [String: Point] {
-        struct Box { var ids: [String]; var minX, minY, width, height: Double }
         let boxes = groups.map { ids -> Box in
             let xs = ids.map { local[$0]!.x }, ys = ids.map { local[$0]!.y }
             let minX = xs.min()! - halfItem.x, minY = ys.min()! - halfItem.y
             return Box(ids: ids, minX: minX, minY: minY, width: xs.max()! + halfItem.x - minX, height: ys.max()! + halfItem.y - minY)
+        }
+        if groups.reduce(0, { $0 + $1.count }) + loose.count <= 80 {
+            var at = local
+            for id in loose { at[id] = Point(0, 0) }
+            return around(groups + loose.map { [$0] }, local: at, aspect: aspect)
         }
         let area = boxes.reduce(0) { $0 + $1.width * $1.height } + Double(loose.count) * halfItem.x * halfItem.y * 4
         let width = max(boxes.map(\.width).max() ?? 0, (area * max(aspect, 0.3)).squareRoot() * 1.1)
@@ -249,12 +298,56 @@ public enum GraphOrbit {
         // na ordem de preferência
         let sides: [(LabelSide, Double)] = [(.below, Double.pi / 2), (.above, -Double.pi / 2), (.left, Double.pi), (.right, 0)]
         var out: [String: LabelSide] = [:]
-        for node in graph.nodes {
-            let lines = directions[node.id] ?? []
-            let scored = sides.map { side, angle in
-                (side, lines.map { abs(atan2(sin($0 - angle), cos($0 - angle))) }.min() ?? Double.pi)
+        // o que já ocupa cada quadrado do mapa, para não comparar cada nome com todos os itens
+        var taken: [Int: [(x: Double, y: Double, w: Double, h: Double, owner: String, cost: Double)]] = [:]
+        func cells(_ x: Double, _ y: Double, _ w: Double, _ h: Double) -> [Int] {
+            var keys: [Int] = []
+            for i in Int((x / 160).rounded(.down))...Int(((x + w) / 160).rounded(.down)) {
+                for j in Int((y / 80).rounded(.down))...Int(((y + h) / 80).rounded(.down)) { keys.append(i &* 100_003 &+ j) }
             }
-            out[node.id] = scored.first { $0.1 >= 0.9 }?.0 ?? scored.max { $0.1 < $1.1 }!.0
+            return keys
+        }
+        func occupy(_ x: Double, _ y: Double, _ w: Double, _ h: Double, _ owner: String, _ cost: Double) {
+            for key in cells(x, y, w, h) { taken[key, default: []].append((x, y, w, h, owner, cost)) }
+        }
+        for node in graph.nodes {
+            if let p = positions[node.id] { occupy(p.x * 0.8 - 17, p.y * 0.8 - 17, 34, 34, node.id, 10) }
+        }
+        for node in graph.nodes.sorted(by: { $0.id < $1.id }) {
+            guard let at = positions[node.id] else { continue }
+            // um pouco mais apertado que o tamanho real, que é como o mapa costuma abrir
+            let x = at.x * 0.8, y = at.y * 0.8
+            let lines = directions[node.id] ?? []
+            let r = node.kind == .project ? 20.0 : 15.0
+            let wide = min(128, Double(node.title.count) * 6.5 + 4), tall = node.title.count > 20 ? 30.0 : 16.0
+            func area(_ side: LabelSide) -> (x: Double, y: Double, w: Double, h: Double) {
+                switch side {
+                case .below: return (x - wide / 2, y + r + 4, wide, tall)
+                case .above: return (x - wide / 2, y - r - 4 - tall, wide, tall)
+                case .left: return (x - r - 6 - wide, y - tall / 2, wide, tall)
+                case .right: return (x + r + 6, y - tall / 2, wide, tall)
+                }
+            }
+            var best: (side: LabelSide, cost: Double) = (.below, .infinity)
+            for (order, item) in sides.enumerated() {
+                let box = area(item.0)
+                let clear = lines.map { abs(atan2(sin($0 - item.1), cos($0 - item.1))) }.min() ?? Double.pi
+                var cost = Double(order) * 0.1 + (clear >= 0.9 ? 0 : 2 + (0.9 - clear))
+                // disco coberto pesa mais que nome encostado em nome
+                var seen: Set<String> = []
+                for key in cells(box.x, box.y, box.w, box.h) {
+                    for other in taken[key] ?? [] where other.owner != node.id
+                        && box.x < other.x + other.w && box.x + box.w > other.x
+                        && box.y < other.y + other.h && box.y + box.h > other.y
+                        && seen.insert("\(other.cost) \(other.owner)").inserted {
+                        cost += other.cost
+                    }
+                }
+                if cost < best.cost { best = (item.0, cost) }
+            }
+            out[node.id] = best.side
+            let label = area(best.side)
+            occupy(label.x, label.y, label.w, label.h, node.id, 5)
         }
         return out
     }
