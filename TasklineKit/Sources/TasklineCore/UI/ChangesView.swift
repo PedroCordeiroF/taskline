@@ -25,6 +25,8 @@ public struct ChangesView: View {
     @State private var unavailable: Set<String> = []
     @State private var secrets: [String] = []
     @State private var busy = false
+    /// Em Demo a lista já vem aberta, para aparecer.
+    @State private var showReplaced: Bool?
     /// Na primeira visita, abre o primeiro arquivo para o diff já aparecer.
     @State private var started = false
 
@@ -48,6 +50,13 @@ public struct ChangesView: View {
                 old: "---\nvisibility: private\n---\n# Exemplo privado\n",
                 new: "---\nvisibility: private\n---\n# Exemplo privado\n\nTexto inventado para o Demo.\n"),
     ]
+
+    private static let replacedExample = [
+        RepoSync.Replaced(id: "demo", path: "projects/kuroe/ideias-de-abas.md",
+                          date: Date().addingTimeInterval(-7200), shown: true),
+    ]
+
+    private var replaced: [RepoSync.Replaced] { isDemo ? Self.replacedExample : sync.replaced }
 
     private var connected: Bool { sync.repo != nil && !sync.needsToken }
     private var changes: [FileChange] { isDemo ? Self.examples.map(\.change) : sync.pending }
@@ -73,7 +82,8 @@ public struct ChangesView: View {
         .foregroundStyle(TLColor.text)
         .task {
             if !isDemo { await sync.refreshPending() }
-            if !started, let first = changes.first {
+            // na captura de fumaça a lista fica fechada, para a seção de baixo aparecer
+            if !started, SmokeHarness.string("smokeDest") == nil, let first = changes.first {
                 started = true
                 toggle(first)
             }
@@ -104,8 +114,62 @@ public struct ChangesView: View {
             .glass()
             commit
         }
+        if !replaced.isEmpty { replacedSection }
         if case .failed(let reason) = sync.status { note(reason, symbol: "xmark.circle") }
         if sync.status == .offline { note("Sem rede. As mudanças ficam guardadas aqui.", symbol: "wifi.slash") }
+    }
+
+    private var replacedSection: some View {
+        let open = showReplaced ?? isDemo
+        return VStack(alignment: .leading, spacing: 0) {
+            Button { showReplaced = !open } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "clock.arrow.circlepath").foregroundStyle(TLColor.muted)
+                    Text("Substituídas recentemente (\(replaced.count))").font(.callout.weight(.semibold))
+                    Spacer(minLength: 4)
+                    Image(systemName: open ? "chevron.up" : "chevron.down").font(.caption).foregroundStyle(TLColor.faint)
+                }
+                .padding(.horizontal, 12)
+                .frame(minHeight: 46)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            if open {
+                Hairline()
+                ForEach(replaced) { item in
+                    HStack(spacing: 10) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text((item.path as NSString).lastPathComponent).font(.callout).lineLimit(1)
+                            Text((item.path as NSString).deletingLastPathComponent + " · "
+                                 + item.date.formatted(date: .abbreviated, time: .shortened))
+                                .font(.caption).foregroundStyle(TLColor.muted).lineLimit(1)
+                        }
+                        Spacer(minLength: 4)
+                        if item.isPrivate == true { Chip("Privado", symbol: "lock") }
+                        Button("Restaurar") { restore(item) }
+                            .buttonStyle(AeliraButtonStyle())
+                            .disabled(isDemo)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                }
+                Text("Guardadas só neste aparelho por 30 dias.")
+                    .font(.caption).foregroundStyle(TLColor.faint).padding(12)
+            }
+        }
+        .glass()
+    }
+
+    private func restore(_ item: RepoSync.Replaced) {
+        Task {
+            if await sync.restore(item) {
+                opened = []
+                published = [:]
+                studio.message = "Versão restaurada."
+            } else {
+                studio.message = "Não consegui restaurar essa versão."
+            }
+        }
     }
 
     private var commit: some View {

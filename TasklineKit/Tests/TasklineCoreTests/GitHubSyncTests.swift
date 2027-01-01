@@ -10,8 +10,14 @@ private final class FakeGitHub: @unchecked Sendable {
     private var blobs: [String: Data] = [:]
     private var trees: [String: [String: String]] = [:]
     private var commits: [String: (tree: String, parent: String?)] = [:]
+    private var dates: [String: Date] = [:]
+    /// A consulta de histórico responde com erro.
+    var historyFails = false
+    private(set) var historyCalls = 0
     private var head: String?
     private var counter = 0
+    /// Derruba a rede depois de tantos downloads, para simular o app suspenso no meio.
+    var downloadsLeft: Int?
     var offline = false
     var push = true
     /// Roda antes do próximo PATCH, para simular outro aparelho.
@@ -29,7 +35,7 @@ private final class FakeGitHub: @unchecked Sendable {
     }
 
     /// Outro aparelho grava direto no repositório.
-    func commit(_ changes: [String: String?]) {
+    func commit(_ changes: [String: String?], at date: Date = Date()) {
         lock.lock(); defer { lock.unlock() }
         var tree = head.map { trees[commits[$0]!.tree]! } ?? [:]
         for (path, text) in changes {
@@ -41,19 +47,53 @@ private final class FakeGitHub: @unchecked Sendable {
         let treeID = next(), commitID = next()
         trees[treeID] = tree
         commits[commitID] = (treeID, head)
+        dates[commitID] = date
         head = commitID
     }
 
     var transport: HTTPTransport {
         { [self] request in
             if offline { throw URLError(.notConnectedToInternet) }
+            if let left = downloadsLeft, request.url!.path.contains("/git/blobs/"), request.httpMethod == "GET" {
+                if left == 0 { throw URLError(.notConnectedToInternet) }
+                downloadsLeft = left - 1
+            }
             if request.httpMethod == "PATCH", let hook = beforeMove { beforeMove = nil; hook() }
             return handle(request)
         }
     }
 
+    func forgetRequests() { lock.lock(); defer { lock.unlock() }; requests = []; historyCalls = 0 }
+
+    private func history(_ body: [String: Any]) -> HTTPReply {
+        lock.lock(); defer { lock.unlock() }
+        requests.append("POST /graphql")
+        historyCalls += 1
+        if historyFails { return json(200, ["errors": [["type": "INTERNAL"]]]) }
+        let variables = body["variables"] as! [String: Any]
+        var object: [String: Any] = [:]
+        var i = 0
+        while let file = variables["p\(i)"] as? String {
+            var nodes: [[String: Any]] = [], id = variables["head"] as? String
+            while let current = id, let commit = commits[current], nodes.count < 30 {
+                let now = trees[commit.tree]![file]
+                if now != commit.parent.flatMap({ trees[commits[$0]!.tree]![file] }) {
+                    nodes.append(["committedDate": ISO8601DateFormatter().string(from: dates[current] ?? Date()),
+                                  "file": now.map { ["oid": $0] as Any } ?? NSNull()])
+                }
+                id = commit.parent
+            }
+            object["f\(i)"] = ["nodes": nodes]
+            i += 1
+        }
+        return json(200, ["data": ["repository": ["object": object]]])
+    }
+
     private func handle(_ request: URLRequest) -> HTTPReply {
         let url = request.url!.absoluteString
+        if url == "https://api.github.com/graphql" {
+            return history(try! JSONSerialization.jsonObject(with: request.httpBody!) as! [String: Any])
+        }
         let path = String(url.split(separator: "?")[0].dropFirst("https://api.github.com/repos/dona/notas".count))
         let body = request.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
         let method = request.httpMethod!
@@ -157,7 +197,134 @@ final class GitHubSyncTests: XCTestCase {
         XCTAssertFalse(server.forced)
     }
 
-    func testConflictKeepsBothVersions() async throws {
+    /// Cópias guardadas no aparelho, como caminho → texto.
+    private func setAside(_ vault: Vault) -> [String: String] {
+        let folder = vault.root.appendingPathComponent(RepoSync.conflictsPath)
+        var out: [String: String] = [:]
+        guard let walk = FileManager.default.enumerator(atPath: folder.path) else { return out }
+        for case let name as String in walk where name != "index.json" {
+            if let text = try? String(contentsOf: folder.appendingPathComponent(name), encoding: .utf8) { out[name] = text }
+        }
+        return out
+    }
+
+    private func name(_ stem: String, _ text: String) -> String {
+        "\(stem) (\(GitBlob.sha(Data(text.utf8)).prefix(8))).md"
+    }
+
+    /// Apaga o `sync.json`, como numa reinstalação que manteve a pasta.
+    private func forget(_ vault: Vault) throws {
+        try FileManager.default.removeItem(at: vault.root.appendingPathComponent(RepoSync.statePath))
+    }
+
+    func testLostBaseWithRemoteEditIsNotAConflict() async throws {
+        let (mac, macSync) = device("Mac")
+        server.commit(["projects/a.md": "v1\n", "projects/apagada.md": "x\n"])
+        _ = try await macSync.sync()
+        server.commit(["projects/a.md": "v2 do agente\n", "projects/apagada.md": nil])
+        server.commit(["projects/a.md": "v3 do agente\n"])
+        try forget(mac)
+        let outcome = try await macSync.sync()
+        // sem base vale o repositório; a versão daqui fica guardada, sem duplicar nada
+        XCTAssertEqual(outcome.conflicts, ["projects/a.md"])
+        XCTAssertEqual(mac.source("projects/a.md"), "v3 do agente\n")
+        // o que foi apagado lá não volta
+        XCTAssertNil(mac.source("projects/apagada.md"))
+        XCTAssertEqual(server.files, ["projects/a.md": "v3 do agente\n"])
+    }
+
+    func testRoundCutInTheMiddleDoesNotInventConflicts() async throws {
+        let (mac, macSync) = device("Mac")
+        server.commit(["projects/a.md": "a1\n", "projects/b.md": "b1\n"])
+        _ = try await macSync.sync()
+        server.commit(["projects/a.md": "a2\n", "projects/b.md": "b2\n"])
+        server.downloadsLeft = 1
+        do {
+            _ = try await macSync.sync()
+            XCTFail("a rede caiu no meio")
+        } catch { XCTAssertEqual(error as? GitHubError, .offline) }
+        server.downloadsLeft = nil
+        server.commit(["projects/a.md": "a3\n"])
+        let outcome = try await macSync.sync()
+        XCTAssertEqual(outcome.conflicts, [])
+        XCTAssertEqual(mac.source("projects/a.md"), "a3\n")
+        XCTAssertEqual(mac.source("projects/b.md"), "b2\n")
+    }
+
+    func testFirstConnectionWithGeneratedRecordsIsSilent() async throws {
+        let (mac, macSync) = device("Mac")
+        server.commit(["tasks/t.md": "do cofre\n", "projects/x/_project.md": "do cofre\n"])
+        try mac.write("tasks/t.md", "gerado pelo app\n")
+        try mac.write("projects/x/_project.md", "gerado pelo app\n")
+        let outcome = try await macSync.sync()
+        XCTAssertEqual(outcome.conflicts, [])
+        XCTAssertEqual(mac.source("tasks/t.md"), "do cofre\n")
+        XCTAssertEqual(server.files.count, 2)
+        XCTAssertEqual(setAside(mac).count, 2)
+    }
+
+    func testSameContentIsSetAsideOnlyOnce() async throws {
+        let (mac, macSync) = device("Mac")
+        server.commit(["projects/a.md": "base\n"])
+        _ = try await macSync.sync()
+        for theirs in ["um\n", "dois\n"] {
+            try mac.write("projects/a.md", "meu\n")
+            server.commit(["projects/a.md": theirs])
+            _ = try await macSync.sync()
+        }
+        XCTAssertEqual(setAside(mac), [name("projects/a", "meu\n"): "meu\n"])
+        XCTAssertEqual(server.files, ["projects/a.md": "dois\n"])
+    }
+
+    func testOldCopiesAreNeverSentAgain() async throws {
+        let (mac, macSync) = device("Mac")
+        server.commit(["projects/a.md": "base\n", "conflitos/tasks/t (conflito Mac).md": "resto\n"])
+        _ = try await macSync.sync()
+        XCTAssertNil(mac.source("conflitos/tasks/t (conflito Mac).md"))
+        // resíduos no disco: a pasta antiga e uma cópia ao lado que nunca subiu
+        try mac.write("conflitos/tasks/u (conflito Mac).md", "resto local\n")
+        try mac.write("projects/a (conflito Mac 2).md", "velha\n")
+        let outcome = try await macSync.sync()
+        XCTAssertEqual(outcome.pushed, 0)
+        XCTAssertEqual(server.files.keys.sorted(), ["conflitos/tasks/t (conflito Mac).md", "projects/a.md"])
+        XCTAssertNil(mac.source("projects/a (conflito Mac 2).md"))
+        XCTAssertEqual(setAside(mac), [name("projects/a", "velha\n"): "velha\n"])
+        let waiting = await macSync.pending()
+        XCTAssertEqual(waiting, 0)
+    }
+
+    func testStateFromThePreviousVersionNeverDeletesTheOldFolder() async throws {
+        let (mac, macSync) = device("Mac")
+        server.commit(["projects/a.md": "base\n", "conflitos/tasks/t.md": "resto\n"])
+        _ = try await macSync.sync()
+        let url = mac.root.appendingPathComponent(RepoSync.statePath)
+        var state = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        var base = try XCTUnwrap(state["base"] as? [String: String])
+        base["conflitos/tasks/t.md"] = GitBlob.sha(Data("resto\n".utf8))
+        state["base"] = base
+        try JSONSerialization.data(withJSONObject: state).write(to: url)
+        try mac.write("projects/a.md", "editada\n")
+        _ = try await macSync.sync()
+        XCTAssertEqual(server.files, ["projects/a.md": "editada\n", "conflitos/tasks/t.md": "resto\n"])
+    }
+
+    func testPrivateConflictNeverLeavesTheDevice() async throws {
+        let (mac, macSync) = device("Mac")
+        let secret = { (text: String) in "---\nvisibility: private\n---\n\n\(text)\n" }
+        server.commit(["human/d.md": "base\n", "projects/p.md": secret("base")])
+        _ = try await macSync.sync()
+        try mac.write("human/d.md", "diário do mac\n")
+        try mac.write("projects/p.md", secret("do mac"))
+        server.commit(["human/d.md": "do outro\n", "projects/p.md": secret("do outro")])
+        _ = try await macSync.sync()
+        try mac.write("projects/nova.md", "outra coisa\n")
+        _ = try await macSync.sync()
+        XCTAssertEqual(server.files.keys.sorted(), ["human/d.md", "projects/nova.md", "projects/p.md"])
+        XCTAssertFalse(server.files.values.contains { $0.contains("do mac") })
+        XCTAssertEqual(setAside(mac).values.sorted(), [secret("do mac"), "diário do mac\n"].sorted())
+    }
+
+    func testRealConflictInDoubtUsesTheRepositoryAndKeepsMine() async throws {
         let (mac, macSync) = device("Mac")
         server.commit(["human/a.md": "base\n", "tasks/t.md": "base\n"])
         _ = try await macSync.sync()
@@ -167,8 +334,178 @@ final class GitHubSyncTests: XCTestCase {
         let outcome = try await macSync.sync()
         XCTAssertEqual(outcome.conflicts, ["human/a.md", "tasks/t.md"])
         XCTAssertEqual(mac.source("human/a.md"), "do outro\n")
-        XCTAssertEqual(server.files["human/a (conflito Mac).md"], "do mac\n")
-        XCTAssertEqual(server.files["conflitos/tasks/t (conflito Mac).md"], "do mac\n")
+        XCTAssertEqual(server.files.keys.sorted(), ["human/a.md", "tasks/t.md"])
+        XCTAssertEqual(setAside(mac), [name("human/a", "do mac\n"): "do mac\n",
+                                       name("tasks/t", "do mac\n"): "do mac\n"])
+    }
+
+    private func touch(_ vault: Vault, _ path: String, ago: TimeInterval) throws {
+        try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-ago)],
+                                              ofItemAtPath: vault.root.appendingPathComponent(path).path)
+    }
+
+    func testStaleBaseIsSilent() async throws {
+        let (mac, macSync) = device("Mac")
+        server.commit(["projects/a.md": "v1\n"])
+        _ = try await macSync.sync()
+        server.commit(["projects/a.md": "v2\n"])
+        server.commit(["projects/a.md": "v3 do agente\n"])
+        try mac.write("projects/a.md", "v2\n")
+        server.forgetRequests()
+        let outcome = try await macSync.sync()
+        XCTAssertEqual(outcome.conflicts, [])
+        XCTAssertEqual(mac.source("projects/a.md"), "v3 do agente\n")
+        XCTAssertEqual(setAside(mac), [:])
+        XCTAssertEqual(server.historyCalls, 1)
+    }
+
+    func testMineWinsOnlyWhenClearlyNewer() async throws {
+        let (mac, macSync) = device("Mac")
+        server.commit(["projects/novo.md": "base\n", "projects/perto.md": "base\n"], at: Date().addingTimeInterval(-900))
+        _ = try await macSync.sync()
+        server.commit(["projects/novo.md": "deles\n"], at: Date().addingTimeInterval(-600))
+        server.commit(["projects/perto.md": "deles\n"], at: Date().addingTimeInterval(-600))
+        try mac.write("projects/novo.md", "meu\n")
+        try mac.write("projects/perto.md", "meu\n")
+        try touch(mac, "projects/novo.md", ago: 500)
+        try touch(mac, "projects/perto.md", ago: 570)
+        let outcome = try await macSync.sync()
+        XCTAssertEqual(outcome.conflicts, ["projects/novo.md", "projects/perto.md"])
+        XCTAssertEqual(server.files, ["projects/novo.md": "meu\n", "projects/perto.md": "deles\n"])
+        XCTAssertEqual(mac.source("projects/novo.md"), "meu\n")
+        XCTAssertEqual(mac.source("projects/perto.md"), "deles\n")
+        XCTAssertEqual(setAside(mac), [name("projects/novo", "deles\n"): "deles\n",
+                                       name("projects/perto", "meu\n"): "meu\n"])
+    }
+
+    func testEditBeatsDeletionOnBothSides() async throws {
+        let (mac, macSync) = device("Mac")
+        server.commit(["projects/a.md": "base\n", "projects/b.md": "base\n"])
+        _ = try await macSync.sync()
+        try mac.write("projects/a.md", "editada aqui\n")
+        try mac.remove("projects/b.md")
+        server.commit(["projects/a.md": nil, "projects/b.md": "editada lá\n"])
+        _ = try await macSync.sync()
+        XCTAssertEqual(server.files, ["projects/a.md": "editada aqui\n", "projects/b.md": "editada lá\n"])
+        XCTAssertEqual(mac.source("projects/b.md"), "editada lá\n")
+    }
+
+    func testFirstConnectionCutInTheMiddleStillPrefersTheRepository() async throws {
+        let (mac, macSync) = device("Mac")
+        server.commit(["tasks/a.md": "cofre a\n", "tasks/b.md": "cofre b\n"], at: Date().addingTimeInterval(-3600))
+        try mac.write("tasks/a.md", "gerado a\n")
+        try mac.write("tasks/b.md", "gerado b\n")
+        server.downloadsLeft = 1
+        do {
+            _ = try await macSync.sync()
+            XCTFail("a rede caiu no meio")
+        } catch { XCTAssertEqual(error as? GitHubError, .offline) }
+        server.downloadsLeft = nil
+        _ = try await macSync.sync()
+        XCTAssertEqual(server.files, ["tasks/a.md": "cofre a\n", "tasks/b.md": "cofre b\n"])
+        XCTAssertEqual(mac.source("tasks/b.md"), "cofre b\n")
+    }
+
+    func testHistoryUnavailableFallsBackToTheRepository() async throws {
+        let (mac, macSync) = device("Mac")
+        server.commit(["projects/a.md": "base\n"], at: Date().addingTimeInterval(-900))
+        _ = try await macSync.sync()
+        server.commit(["projects/a.md": "deles\n"], at: Date().addingTimeInterval(-600))
+        try mac.write("projects/a.md", "meu\n")
+        server.historyFails = true
+        _ = try await macSync.sync()
+        XCTAssertEqual(mac.source("projects/a.md"), "deles\n")
+        XCTAssertEqual(setAside(mac), [name("projects/a", "meu\n"): "meu\n"])
+    }
+
+    func testRestoreKeepsTheVersionThatLeaves() async throws {
+        let (mac, macSync) = device("Mac")
+        server.commit(["projects/a.md": "base\n"])
+        _ = try await macSync.sync()
+        try mac.write("projects/a.md", "meu\n")
+        server.commit(["projects/a.md": "deles\n"])
+        _ = try await macSync.sync()
+        var list = await macSync.replaced()
+        XCTAssertEqual(list.map(\.path), ["projects/a.md"])
+        let done = try await macSync.restore(list[0].id)
+        XCTAssertTrue(done)
+        XCTAssertEqual(mac.source("projects/a.md"), "meu\n")
+        list = await macSync.replaced()
+        XCTAssertEqual(setAside(mac), [name("projects/a", "deles\n"): "deles\n"])
+        _ = try await macSync.sync()
+        XCTAssertEqual(server.files, ["projects/a.md": "meu\n"])
+        // e dá para desfazer
+        let undone = try await macSync.restore(list[0].id)
+        XCTAssertTrue(undone)
+        XCTAssertEqual(mac.source("projects/a.md"), "deles\n")
+    }
+
+    func testCopiesExpireAfterThirtyDays() async throws {
+        let (mac, macSync) = device("Mac")
+        server.commit(["projects/a.md": "base\n"])
+        _ = try await macSync.sync()
+        try mac.write("projects/a.md", "meu\n")
+        server.commit(["projects/a.md": "deles\n"])
+        _ = try await macSync.sync()
+        await macSync.purge(now: Date().addingTimeInterval(29 * 86_400))
+        XCTAssertEqual(setAside(mac).count, 1)
+        await macSync.purge(now: Date().addingTimeInterval(31 * 86_400))
+        XCTAssertEqual(setAside(mac), [:])
+        let list = await macSync.replaced()
+        XCTAssertEqual(list, [])
+    }
+
+    /// Orçamento de chamadas: sem conflito, nada além do que a sincronização já fazia.
+    func testHTTPCallBudget() async throws {
+        let (mac, macSync) = device("Mac")
+        let paths = (0..<100).map { String(format: "projects/n%03d.md", $0) }
+        func all(_ text: String) -> [String: String?] { Dictionary(uniqueKeysWithValues: paths.map { ($0, text + $0) }) }
+        server.commit(all("v1 "), at: Date().addingTimeInterval(-900))
+        server.forgetRequests()
+        _ = try await macSync.sync()
+        XCTAssertEqual(server.historyCalls, 0, "primeiro encontro sem nada só daqui")
+        XCTAssertEqual(server.requests.count, 4 + 100)
+
+        server.commit([paths[0]: "deles"])
+        try mac.write(paths[1], "meu")
+        server.forgetRequests()
+        _ = try await macSync.sync()
+        XCTAssertEqual(server.historyCalls, 0, "sync normal")
+        // info, ref, commit, árvore, 1 baixado, 1 blob, árvore, commit, ref
+        XCTAssertEqual(server.requests.count, 9)
+
+        try mac.write(paths[2], "meu 2")
+        server.commit([paths[2]: "deles 2"])
+        server.forgetRequests()
+        _ = try await macSync.sync()
+        XCTAssertEqual(server.historyCalls, 1, "1 conflito")
+
+        for path in paths.prefix(45) { try mac.write(path, "meu 3 " + path) }
+        server.commit(Dictionary(uniqueKeysWithValues: paths.prefix(45).map { ($0, "deles 3 " + $0) }))
+        server.forgetRequests()
+        _ = try await macSync.sync()
+        XCTAssertEqual(server.historyCalls, 3, "45 conflitos, 20 por consulta")
+
+        try forget(mac)
+        server.forgetRequests()
+        _ = try await macSync.sync()
+        XCTAssertEqual(server.historyCalls, 0, "sem base, nada só daqui")
+        try forget(mac)
+        try mac.write("projects/so-aqui.md", "nova")
+        server.forgetRequests()
+        _ = try await macSync.sync()
+        XCTAssertEqual(server.historyCalls, 1, "sem base, com arquivo só daqui")
+
+        var start = Date()
+        server.commit(all("v4 "))
+        server.forgetRequests()
+        start = Date()
+        _ = try await macSync.sync()
+        print("TL53 100 arquivos recebidos com gravação incremental: \(Date().timeIntervalSince(start)) s")
+        let data = try Data(contentsOf: mac.root.appendingPathComponent(RepoSync.statePath))
+        start = Date()
+        for _ in 0..<100 { PrivateFile.write(data, to: mac.root.appendingPathComponent(RepoSync.statePath)) }
+        print("TL53 100 gravações de sync.json (\(data.count) bytes): \(Date().timeIntervalSince(start)) s")
     }
 
     func testBranchMovedDuringPushIsRetriedWithoutForce() async throws {

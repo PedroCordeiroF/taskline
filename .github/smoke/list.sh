@@ -28,6 +28,7 @@ cat <<L
 16-cor-da-tag|-smokeDoc $D -smokeProps YES -smokeColor release
 17-filtros|-smokeFolder projects/kuroe -smokeFilter release
 18-atalhos|-smokeTab atalhos
+21-alteracoes|-smokeDest changes
 L
 }
 iphone_shots() {

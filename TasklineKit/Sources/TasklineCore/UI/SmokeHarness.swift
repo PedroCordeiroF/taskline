@@ -28,6 +28,7 @@ public enum SmokeHarness {
             || d.string(forKey: "smokeColor") != nil
             || d.bool(forKey: "smokeTabsSheet")
             || d.string(forKey: "smokeTask") != nil
+            || d.string(forKey: "smokeDest") != nil
             || d.bool(forKey: "smokeThemes")
             || d.bool(forKey: "smokeCapture")
     }
