@@ -1,5 +1,8 @@
 #if canImport(SwiftUI)
 import SwiftUI
+#if os(macOS)
+import AppKit
+#endif
 
 public enum AeliraSection: String, CaseIterable, Identifiable, Sendable {
     case home, agenda, studio, tasks, map, changes
@@ -164,8 +167,22 @@ public final class StudioModel: ObservableObject {
     @Published public private(set) var taskRefs: [UUID: [String]] = [:]
     /// Documento aberto no Estúdio.
     @Published public var openDoc: String? {
-        didSet { if let openDoc { tabs.open(openDoc, after: oldValue, inGroup: joins(openDoc)) } }
+        didSet {
+            guard let openDoc else { return }
+            openPage = nil
+            arrive(openDoc)
+        }
     }
+    /// Tarefa aberta como página inteira na aba (TL-50). O pop-up não passa por aqui.
+    @Published public private(set) var openPage: UUID?
+    /// De onde a página foi aberta, para o "‹ voltar".
+    public private(set) var pageOrigin: AeliraSection = .agenda
+    /// A última aba que esteve na frente: é nela que o clique simples navega.
+    private var front: String? {
+        didSet { UserDefaults.standard.set(front, forKey: Self.tabsKey(demo: vault.root == Self.root(demo: true)) + ".front") }
+    }
+    /// "+" e "Abrir em nova aba": o próximo destino ganha uma aba só dele.
+    private var wantsNewTab = false
     /// Notas, tarefas e projetos abertos em abas; ficam guardadas só neste aparelho.
     @Published public private(set) var tabs = NoteTabs() {
         didSet { if tabs != oldValue { keepTabs() } }
@@ -173,16 +190,23 @@ public final class StudioModel: ObservableObject {
     /// Pasta ou projeto aberto como coleção, quando não há documento aberto.
     @Published public var openFolder: String? {
         didSet {
-            guard let openFolder, project(folder: openFolder) != nil else { return }
-            let tab = TabTarget.folder(openFolder).id
-            tabs.open(tab, after: openDoc ?? oldValue.map { TabTarget.folder($0).id }, inGroup: joins(tab))
+            guard let openFolder else { return }
+            openPage = nil
+            guard project(folder: openFolder) != nil else { return }
+            arrive(TabTarget.folder(openFolder).id)
         }
     }
     @Published public var collectionLens: CollectionLens = .list
     @Published public private(set) var colors = PropertyColors()
     @Published public private(set) var propertyRules = PropertyRules()
     /// Abrir o ⌘K com o painel de temas na tela desfaz a prévia.
-    @Published public var paletteOpen = false { didSet { if paletteOpen, themeHudOpen { closeThemeHud(apply: false) } } }
+    @Published public var paletteOpen = false {
+        didSet {
+            if paletteOpen, themeHudOpen { closeThemeHud(apply: false) }
+            // fechou sem escolher: o "+" não vale para o clique seguinte
+            if !paletteOpen { DispatchQueue.main.async { [weak self] in self?.wantsNewTab = false } }
+        }
+    }
     /// Fechar as Configurações (fora do Esc) guarda o que está na tela.
     @Published public var settingsOpen = false { didSet { if !settingsOpen { applyLook() } } }
     @Published public var themeHudOpen = false
@@ -245,7 +269,9 @@ public final class StudioModel: ObservableObject {
         openDoc = nil
         openFolder = nil
         searchTasks = []
+        openPage = nil
         tabs = Self.storedTabs(demo: demo)
+        front = UserDefaults.standard.string(forKey: Self.tabsKey(demo: demo) + ".front")
         loadColors()
         loadRules()
         reload()
@@ -278,7 +304,7 @@ public final class StudioModel: ObservableObject {
         reload()
         if SmokeHarness.string("smokeTabs") != nil { tabs = NoteTabs() }
         if let v = SmokeHarness.string("smokeFolder") { show(folder: v) }
-        if let v = SmokeHarness.string("smokeTabs") { v.split(separator: ",").forEach { open(String($0)) } }
+        if let v = SmokeHarness.string("smokeTabs") { v.split(separator: ",").forEach { openInNewTab(String($0)) } }
         let size = SmokeHarness.bool("smokeCollapse") ? 3 : SmokeHarness.bool("smokeGroup") ? 2 : 0
         if size > 0, tabs.ids.count >= size {
             let chosen = Array(tabs.ids.prefix(size))
@@ -299,6 +325,10 @@ public final class StudioModel: ObservableObject {
             agendaTab = wanted
         }
         if let v = SmokeHarness.string("smokeNode") { graphSelection = v }
+        if let v = SmokeHarness.string("smokePage"), let task = searchTasks.first(where: { $0.externalRef == v }) {
+            section = .agenda
+            showPage(task: task.id)
+        }
         if let v = SmokeHarness.string("smokeTab") { settingsTab = v; settingsOpen = true }
         if !SmokeHarness.hasDeferredAction {
             SmokeHarness.markReady(after: 0.9)
@@ -337,6 +367,7 @@ public final class StudioModel: ObservableObject {
             if case .task(let task) = TabTarget(id) { return live.contains(task) }
             return true
         }
+        if let page = openPage, !live.contains(page) { leavePage() }
         indexForSearch()
     }
 
@@ -470,17 +501,99 @@ public final class StudioModel: ObservableObject {
         }
     }
 
-    /// Abre a aba de uma tarefa (quando o detalhe dela aparece).
-    public func openTab(task: UUID) {
+    private func arrive(_ tab: String) {
+        let current = front.flatMap { tabs.ids.contains($0) ? $0 : nil } ?? tabs.ids.last
+        if wantsNewTab || Self.commandClick {
+            tabs.open(tab, after: current, inGroup: joins(tab))
+        } else {
+            tabs.navigate(to: tab, from: current)
+        }
+        wantsNewTab = false
+        front = tab
+    }
+
+    /// ⌘-clique: abre em outra aba. Só conta clique; atalho com ⌘ não.
+    public static var commandClick: Bool {
+        #if os(macOS)
+        guard let event = NSApp.currentEvent, [.leftMouseDown, .leftMouseUp].contains(event.type) else { return false }
+        return event.modifierFlags.contains(.command)
+        #else
+        return false
+        #endif
+    }
+
+    /// "Abrir em nova aba", para nota ou pasta.
+    public func openInNewTab(_ id: String) {
+        wantsNewTab = true
+        switch TabTarget(id) {
+        case .note(let path): open(path)
+        case .folder(let folder): show(folder: folder)
+        case .task(let task): showPage(task: task, newTab: true)
+        }
+        wantsNewTab = false
+    }
+
+    /// O "+" da faixa: escolhe no ⌘K o que vai na aba nova.
+    public func newTab() {
+        paletteOpen = true
+        wantsNewTab = true
+    }
+
+    /// "Abrir como página" (TL-50): a aba atual passa a ser a tarefa.
+    public func showPage(task: UUID, newTab: Bool = false) {
         let tab = TabTarget.task(task).id
-        tabs.open(tab, after: currentTab(task: nil), inGroup: joins(tab))
+        if openPage == nil { pageOrigin = section }
+        if newTab { wantsNewTab = true }
+        openDoc = nil
+        openFolder = nil
+        arrive(tab)
+        openPage = task
+        section = .studio
+        paletteOpen = false
+    }
+
+    /// "‹ voltar" da página da tarefa.
+    public func leavePage() {
+        guard let page = openPage else { return }
+        let existing = Set(docs.map(\.id))
+        let previous = tabs.back(from: TabTarget.task(page).id) { id in
+            switch TabTarget(id) {
+            case .note(let path): return existing.contains(path)
+            case .folder(let folder): return project(folder: folder) != nil
+            case .task: return false
+            }
+        }
+        openPage = nil
+        if let previous { front = previous }
+        if pageOrigin != .studio {
+            section = pageOrigin
+        } else if let previous {
+            switch TabTarget(previous) {
+            case .note(let path): open(path)
+            case .folder(let folder): show(folder: folder)
+            case .task: break
+            }
+        } else {
+            section = .agenda
+        }
     }
 
     /// A aba que está na frente.
     public func currentTab(task: UUID?) -> String? {
         if let task { return TabTarget.task(task).id }
         guard section == .studio else { return nil }
+        if let openPage { return TabTarget.task(openPage).id }
         return openDoc ?? openFolder.map { TabTarget.folder($0).id }
+    }
+
+    /// De onde a página veio, para o rótulo do "‹ voltar".
+    public var pageBackTitle: String {
+        switch pageOrigin {
+        case .home: return "Início"
+        case .agenda, .tasks: return agendaTab == .list ? "Tarefas" : "Agenda"
+        case .map: return "Mapa"
+        default: return "Voltar"
+        }
     }
 
     public func tabTitle(_ id: String) -> String {
@@ -495,7 +608,13 @@ public final class StudioModel: ObservableObject {
         switch TabTarget(id) {
         case .note(let path): open(path)
         case .folder(let folder): show(folder: folder)
-        case .task(let task): showTask(task)
+        case .task(let task):
+            // no iPhone não há página: a tarefa sobe na folha
+            #if os(macOS)
+            showPage(task: task)
+            #else
+            showTask(task)
+            #endif
         }
     }
 
@@ -504,7 +623,8 @@ public final class StudioModel: ObservableObject {
         let front = currentTab(task: nil) == id
         let next = tabs.close(id)
         guard front else { return }
-        if openDoc == id { openDoc = nil } else { openFolder = nil }
+        front = nil
+        if case .task = TabTarget(id) { openPage = nil } else if openDoc == id { openDoc = nil } else { openFolder = nil }
         if let next { activate(next, showTask: showTask) }
     }
 
@@ -718,7 +838,6 @@ public final class StudioModel: ObservableObject {
     public func follow<H: StudioHost>(_ name: String, host: H) {
         if name.hasPrefix("task:") {
             if let task = task(slug: String(name.dropFirst(5)), host: host) {
-                stayInGroup(TabTarget.task(task.id).id)
                 host.showTask(task.id)
             }
         } else if let target = Wikilink.resolve(name, in: links.names).flatMap(doc) {
@@ -728,7 +847,6 @@ public final class StudioModel: ObservableObject {
             let key = Wikilink.key(name)
             let found = host.snapshot.tasks.filter { $0.deletedAt == nil && $0.archivedAt == nil && StudioDoc.slug($0.title) == key }
             if let task = found.first(where: \.isOpen) ?? found.first {
-                stayInGroup(TabTarget.task(task.id).id)
                 host.showTask(task.id)
             } else if let template = doc(titled: name) {
                 stayInGroup(template.id)

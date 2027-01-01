@@ -79,6 +79,10 @@ public struct TaskDetailView<Accessory: View>: View {
     /// Quem já aparece em outras tarefas, para escolher no Responsável.
     private let people: [String]
     private let accessory: Accessory
+    /// Com valor, é a página inteira: este é o destino do "‹".
+    private let back: String?
+    /// "Abrir como página", quando o app oferece.
+    private let expand: (() -> Void)?
 
     #if os(iOS)
     /// Cresce com o tamanho de texto do sistema, para o rótulo não quebrar no meio.
@@ -94,7 +98,7 @@ public struct TaskDetailView<Accessory: View>: View {
 
     public init(stored: TaskItem?, projects: [Project], checklist: [ChecklistItem], links: [TaskAttachment],
                 today: Day, trailingSpace: CGFloat = 0, notes: TaskNoteLinks? = nil, people: [String] = [],
-                actions: TaskDetailActions,
+                actions: TaskDetailActions, back: String? = nil, expand: (() -> Void)? = nil,
                 @ViewBuilder accessory: () -> Accessory) {
         self.stored = stored
         self.projects = projects
@@ -105,6 +109,8 @@ public struct TaskDetailView<Accessory: View>: View {
         self.notes = notes
         self.people = people
         self.actions = actions
+        self.back = back
+        self.expand = expand
         self.accessory = accessory()
     }
 
@@ -114,10 +120,11 @@ public struct TaskDetailView<Accessory: View>: View {
 
     public var body: some View {
         VStack(spacing: 0) {
-            header
+            if let back { pageHeader(back) } else { header }
             ScrollViewReader { scroll in
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
+                    if back != nil { projectPill }
                     basics
                     properties
                     placeAndMeeting
@@ -127,6 +134,8 @@ public struct TaskDetailView<Accessory: View>: View {
                     footer
                 }
                 .padding(16)
+                .frame(maxWidth: back == nil ? .infinity : 720)
+                .frame(maxWidth: .infinity)
                 .padding(.trailing, trailingSpace)
             }
             .task {
@@ -139,7 +148,7 @@ public struct TaskDetailView<Accessory: View>: View {
         }
         .foregroundStyle(TLColor.text)
         .tint(TLColor.text)
-        .background(TLColor.card)
+        .background(back == nil ? TLColor.card : TLColor.bg)
         .environment(\.timeZone, .app)
         .onAppear { load() }
         .onDisappear { save() }
@@ -175,12 +184,17 @@ public struct TaskDetailView<Accessory: View>: View {
             Circle().fill(TLColor.ink).frame(width: 8, height: 8)
             Text(project?.name ?? "Sem projeto").font(.footnote.weight(.bold)).lineLimit(1)
             Spacer()
-            Button { draft.pinned.toggle() } label: { iconLabel(draft.pinned ? "pin.fill" : "pin") }
-                .buttonStyle(.plain)
-                .help(draft.pinned ? "Tirar de Urgentes" : "Fixar em Urgentes")
-                .accessibilityLabel("Fixar em Urgentes")
-                .accessibilityAddTraits(draft.pinned ? .isSelected : [])
+            pinButton
             accessory
+            if let expand {
+                Button {
+                    save()
+                    expand()
+                } label: { iconLabel("arrow.up.left.and.arrow.down.right") }
+                    .buttonStyle(.plain)
+                    .help("Abrir como página")
+                    .accessibilityLabel("Abrir como página")
+            }
             Button { actions.close() } label: { iconLabel("xmark") }
                 .buttonStyle(.plain)
                 .help("Salvar e fechar")
@@ -190,6 +204,48 @@ public struct TaskDetailView<Accessory: View>: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
         .background(tint)
+    }
+
+    private var pinButton: some View {
+        Button { draft.pinned.toggle() } label: { iconLabel(draft.pinned ? "pin.fill" : "pin") }
+            .buttonStyle(.plain)
+            .help(draft.pinned ? "Tirar de Urgentes" : "Fixar em Urgentes")
+            .accessibilityLabel("Fixar em Urgentes")
+            .accessibilityAddTraits(draft.pinned ? .isSelected : [])
+    }
+
+    private func pageHeader(_ title: String) -> some View {
+        HStack(spacing: 8) {
+            Button {
+                save()
+                actions.close()
+            } label: {
+                Label(title, systemImage: "chevron.left")
+                    .font(.footnote.weight(.semibold))
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 32)
+                    .overlay(Capsule().strokeBorder(TLColor.line))
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Voltar para \(title)")
+            Spacer()
+            pinButton
+            accessory
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+    }
+
+    private var projectPill: some View {
+        HStack(spacing: 6) {
+            Circle().fill(TLColor.ink).frame(width: 7, height: 7)
+            Text(project?.name ?? "Sem projeto").font(.footnote.weight(.bold)).lineLimit(1)
+        }
+        .foregroundStyle(TLColor.ink)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(tint, in: Capsule())
     }
 
     private func iconLabel(_ name: String) -> some View {

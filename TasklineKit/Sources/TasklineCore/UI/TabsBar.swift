@@ -79,9 +79,7 @@ private struct GroupMenu: View {
 public struct NoteTabsBar: View {
     @AppStorage(ShortcutMap.key) private var shortcuts = ""
     @ObservedObject private var studio: StudioModel
-    private let activeTask: UUID?
     private let showTask: (UUID) -> Void
-    private let closeTask: () -> Void
     @State private var widths: [String: CGFloat] = [:]
     @State private var contentWidth: CGFloat = 0
     @State private var visibleWidth: CGFloat = 0
@@ -91,20 +89,18 @@ public struct NoteTabsBar: View {
     @FocusState private var focusedTab: String?
     @State private var renaming: String?
 
-    public init(studio: StudioModel, activeTask: UUID?, showTask: @escaping (UUID) -> Void,
-                closeTask: @escaping () -> Void) {
+    public init(studio: StudioModel, showTask: @escaping (UUID) -> Void) {
         self.studio = studio
-        self.activeTask = activeTask
         self.showTask = showTask
-        self.closeTask = closeTask
     }
 
-    private var front: String? { studio.currentTab(task: activeTask) }
+    private var front: String? { studio.currentTab(task: nil) }
 
     public var body: some View {
         HStack(spacing: 8) {
             strip
             if contentWidth > visibleWidth + 1 { overflow }
+            plus
             search
         }
         .padding(.horizontal, 8)
@@ -277,6 +273,18 @@ public struct NoteTabsBar: View {
         }
     }
 
+    private var plus: some View {
+        Button { studio.newTab() } label: {
+            Image(systemName: "plus").font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(TLColor.muted)
+                .frame(width: 28, height: 28)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("Nova aba (ou ⌘-clique num item)")
+        .accessibilityLabel("Nova aba")
+    }
+
     private var search: some View {
         Button { studio.paletteOpen = true } label: {
             HStack(spacing: 6) {
@@ -294,7 +302,6 @@ public struct NoteTabsBar: View {
     }
 
     private func close(_ id: String) {
-        if case .task(let task) = TabTarget(id), task == activeTask { closeTask() }
         studio.closeTab(id, showTask: showTask)
     }
 

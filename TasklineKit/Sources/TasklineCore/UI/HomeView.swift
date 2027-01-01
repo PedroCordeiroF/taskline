@@ -1020,7 +1020,7 @@ public struct TasksView<Host: StudioHost>: View {
     /// "10:15" quando é hoje; senão o prazo, ou o dia marcado.
     private func when(_ task: TaskItem) -> String? {
         let scheduled = task.scheduledAt.map { Day(date: $0) }
-        if let start = task.scheduledAt, scheduled == host.today { return Format.time(start) }
+        if let start = task.scheduledAt, scheduled == host.today { return MonthText.time(start) }
         if let due = task.dueDate { return "prazo " + Self.dayMonth(due) }
         return scheduled.map { "marcada " + Self.dayMonth($0) }
     }

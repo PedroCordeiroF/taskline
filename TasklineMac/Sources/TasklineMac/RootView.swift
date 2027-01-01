@@ -21,8 +21,7 @@ struct RootView: View {
                 .safeAreaInset(edge: .top, spacing: 0) {
                     VStack(spacing: 0) {
                         // uma linha só: abas e ⌘K (também é onde se arrasta a janela)
-                        NoteTabsBar(studio: studio, activeTask: model.inspected,
-                                    showTask: { model.showTask($0) }, closeTask: { model.inspected = nil })
+                        NoteTabsBar(studio: studio, showTask: { model.showTask($0) })
                         banner
                     }
                 }
@@ -54,9 +53,6 @@ struct RootView: View {
         .sheet(item: meetingShown) { detail in
             MeetingDetailView(detail, join: { Open.web($0) }, copy: { Open.copy($0) },
                               maps: { Open.maps($0) }, close: { model.openedMeeting = nil })
-        }
-        .onChange(of: model.inspected) { _, id in
-            if let id { studio.openTab(task: id) }
         }
         .onChange(of: studio.settingsOpen) { _, open in
             // o texto que estava em edição deixa de receber as teclas
@@ -165,7 +161,9 @@ struct RootView: View {
                 studio.settingsOpen = true
             }
         case .studio:
-            if let id = studio.openDoc {
+            if let page = studio.openPage {
+                InspectorView(taskID: page, page: true).id(page)
+            } else if let id = studio.openDoc {
                 NoteView(studio: studio, host: model, id: id, trailing: TLLayout.scrollGutter).id(id)
             } else if let folder = studio.openFolder {
                 CollectionView(studio: studio, host: model, folder: folder, trailing: TLLayout.scrollGutter).id(folder)

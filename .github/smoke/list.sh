@@ -35,10 +35,12 @@ cat <<L
 25-versao-antiga|-smokeStale YES
 26-ligacoes-tarefa|-smokeTask build-mac -smokeScroll YES
 21-alteracoes|-smokeDest changes
+27-pagina-tarefa|-smokeLinks YES -smokePage build-mac
 L
 }
 iphone_shots() {
 cat <<L
+28-tarefa-pagina-iphone|-smokeTask build-mac -smokeDetent YES
 19-abas-folha|-smokeTabs $R,$V,$D -smokeGroup YES -smokeDoc $D -smokeTabsSheet YES
 20-abas-folha-recolhida|-smokeTabs $R,$V,$D,projects/kuroe/smoke-leitura.md -smokeCollapse YES -smokeDoc projects/kuroe/smoke-leitura.md -smokeTabsSheet YES
 L

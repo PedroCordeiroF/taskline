@@ -95,9 +95,6 @@ struct RootView: View {
         .sensoryFeedback(.success, trigger: model.createdCount)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in typing = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in typing = false }
-        .onChange(of: model.inspected) { _, id in
-            if let id { studio.openTab(task: id) }
-        }
         .onChange(of: studio.message) { _, text in
             if !text.isEmpty {
                 model.toast = Toast(text: text)

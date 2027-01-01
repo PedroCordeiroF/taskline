@@ -257,6 +257,10 @@ public struct FolderTree<Host: StudioHost>: View {
         let isTop = !path.contains("/")
         let project = path.hasPrefix("projects/")
             ? studio.docs.first { $0.id.hasPrefix(path + "/") }?.project ?? studio.folderTitle(path) : nil
+        if studio.project(folder: path) != nil {
+            Button("Abrir em nova aba") { studio.openInNewTab(TabTarget.folder(path).id) }
+            Divider()
+        }
         Button("Nova nota aqui") {
             studio.expanded.insert(path)
             studio.newNote(in: path, today: host.today)
@@ -287,6 +291,7 @@ public struct FolderTree<Host: StudioHost>: View {
 
     @ViewBuilder private func noteMenu(_ doc: StudioDoc) -> some View {
         Button("Abrir") { studio.open(doc.id) }
+        Button("Abrir em nova aba") { studio.openInNewTab(doc.id) }
         Button(studio.favorites.contains(doc.id) ? "Tirar do Início" : "Fixar no Início") { studio.toggleFavorite(doc.id) }
         Button("Duplicar") { studio.duplicate(doc.id) }
         Menu("Mover para…") {
