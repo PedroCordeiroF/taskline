@@ -5,12 +5,13 @@ import AppKit
 #endif
 
 public enum AeliraSection: String, CaseIterable, Identifiable, Sendable {
-    case home, agenda, studio, tasks, map, changes
+    case home, agenda, habits, studio, tasks, map, changes
     public var id: String { rawValue }
     public var title: String {
         switch self {
         case .home: return "Início"
         case .agenda: return "Agenda"
+        case .habits: return "Hábitos"
         case .studio: return "Estúdio"
         case .tasks: return "Tarefas"
         case .map: return "Mapa Geral"
@@ -21,6 +22,7 @@ public enum AeliraSection: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .home: return "house"
         case .agenda: return "calendar"
+        case .habits: return "checkmark.circle"
         case .studio: return "folder"
         case .tasks: return "checklist"
         case .map: return "point.3.connected.trianglepath.dotted"
@@ -29,17 +31,16 @@ public enum AeliraSection: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-/// No Mac: Dia · Semana · Mês · Lista · Hábitos. No iPhone, semana e mês ficam juntos em "Calendário".
+/// As mesmas visões no Mac e no iPhone (TL-80). Hábitos são um destino próprio.
 public enum AgendaTab: String, CaseIterable, Identifiable, Sendable {
-    case today, week, month, list, habits
+    case today, week, month, list
     public var id: String { rawValue }
     public var title: String {
         switch self {
         case .today: return "Dia"
         case .week: return "Semana"
         case .month: return "Mês"
-        case .list: return "Lista"
-        case .habits: return "Hábitos"
+        case .list: return "Tarefas"
         }
     }
 }
@@ -88,11 +89,8 @@ public final class StudioModel: ObservableObject {
     }
     @Published public var agendaTab: AgendaTab = .today
 
-    /// Hábitos têm aba própria dentro da Agenda (TL-81).
-    public func showHabits() {
-        section = .agenda
-        agendaTab = .habits
-    }
+    /// Hábitos têm destino próprio, fora da Agenda (TL-80).
+    public func showHabits() { section = .habits }
     @Published public private(set) var docs: [StudioDoc] = [] {
         didSet {
             guard docs != oldValue else { return }
@@ -451,6 +449,10 @@ public final class StudioModel: ObservableObject {
         case .today:
             section = .agenda
             agendaTab = .today
+        case .tasks:
+            section = .tasks
+        case .habits:
+            showHabits()
         case .daily:
             daily(host: host)
         case .task(let id):
@@ -653,8 +655,8 @@ public final class StudioModel: ObservableObject {
     public var pageBackTitle: String {
         switch pageOrigin {
         case .home: return "Início"
+        case .habits: return "Hábitos"
         case .agenda, .tasks:
-            if agendaTab == .habits { return "Hábitos" }
             return agendaTab == .list ? "Tarefas" : "Agenda"
         case .map: return "Mapa"
         default: return "Voltar"

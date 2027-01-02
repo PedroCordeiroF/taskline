@@ -199,6 +199,8 @@ struct RootView: View {
         case .home: HomeView(studio: studio, host: model)
         // "Tarefas" vira Agenda › Tarefas assim que é escolhido
         case .agenda, .tasks: agenda
+        case .habits:
+            ScreenScroll { HabitsBoard(host: model).padding(16) }
         case .studio: StudioScreen(studio: studio, github: model.github)
         case .changes:
             ChangesView(studio: studio, sync: model.github, isDemo: model.isDemo) {
@@ -214,47 +216,17 @@ struct RootView: View {
         }
     }
 
-    /// Hoje · Calendário · Tarefas (TL-43).
-    private enum AgendaPart: String, CaseIterable {
-        case today = "Hoje", calendar = "Calendário", tasks = "Tarefas", habits = "Hábitos"
-    }
-
-    private var part: Binding<AgendaPart> {
-        Binding(get: {
-            switch studio.agendaTab {
-            case .today: return .today
-            case .week, .month: return .calendar
-            case .list: return .tasks
-            case .habits: return .habits
-            }
-        }, set: { value in
-            switch value {
-            case .today: studio.agendaTab = .today
-            case .calendar: studio.agendaTab = .week
-            case .tasks: studio.agendaTab = .list
-            case .habits: studio.agendaTab = .habits
-            }
-        })
-    }
-
+    /// Dia · Semana · Mês · Tarefas, as mesmas visões do Mac (TL-80).
     private var agenda: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Agenda").screenTitle().foregroundStyle(TLColor.text)
                 .padding(.horizontal, 16)
-            PillSegments("Agenda", selection: part, options: AgendaPart.allCases, expands: true) { $0.rawValue }
+            PillSegments("Agenda", selection: $studio.agendaTab, options: AgendaTab.allCases, expands: true) { $0.title }
                 .padding(.horizontal, 16)
             switch studio.agendaTab {
             case .today: TodayView()
-            case .week, .month:
-                HStack {
-                    Spacer()
-                    PillSegments("Calendário", selection: $studio.agendaTab, options: [AgendaTab.week, .month]) { $0.title }
-                }
-                .padding(.horizontal, 16)
-                WeekView(showsMonth: studio.agendaTab == .month)
+            case .week, .month: WeekView(showsMonth: studio.agendaTab == .month)
             case .list: TasksView(host: model)
-            case .habits:
-                ScrollView { HabitsBoard(host: model).padding(16) }
             }
         }
     }
@@ -339,7 +311,7 @@ private struct StudioScreen: View {
     }
 }
 
-/// Barra flutuante: Início, Agenda, Estúdio, Grafo e a busca (o ⌘K do iPhone).
+/// Barra flutuante: Início, Agenda, Hábitos, Estúdio (e Grafo no iPad) e o botão de criar.
 private struct FloatingBar: View {
     var themed = Themed()
     @EnvironmentObject private var model: AppModel
@@ -395,6 +367,7 @@ private struct FloatingBar: View {
             HStack(spacing: 2) {
                 item(.home, "Início", "house", badge: badge)
                 item(.agenda, "Agenda", "calendar")
+                item(.habits, "Hábitos", "checkmark.circle")
                 item(.studio, "Estúdio", "folder")
                 if StudioModel.hasMap { item(.map, "Grafo", "point.3.connected.trianglepath.dotted") }
             }

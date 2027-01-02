@@ -30,8 +30,8 @@ struct DetailView: View {
     private var backTitle: String {
         switch model.studio.section {
         case .home: return "Início"
+        case .habits: return "Hábitos"
         case .agenda, .tasks:
-            if model.studio.agendaTab == .habits { return "Hábitos" }
             return model.studio.agendaTab == .list ? "Tarefas" : "Agenda"
         case .map: return "Mapa"
         default: return "Voltar"

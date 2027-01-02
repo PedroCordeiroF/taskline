@@ -14,13 +14,15 @@ final class ExternalTests: XCTestCase {
 
     private func link(_ text: String) -> DeepLink? { DeepLink(URL(string: text)!) }
 
-    func testDeepLinksAreOnlyTheThreeAllowed() {
+    func testDeepLinksAreOnlyTheAllowedOnes() {
         let id = UUID()
         XCTAssertEqual(link("kuroe://today"), .today)
         XCTAssertEqual(link("kuroe://daily"), .daily)
+        XCTAssertEqual(link("kuroe://tasks"), .tasks)
+        XCTAssertEqual(link("kuroe://habits"), .habits)
         XCTAssertEqual(link("kuroe://task/\(id.uuidString.lowercased())"), .task(id))
         for bad in ["kuroe://open?note=human%2Fa.md", "kuroe://today?x=1", "kuroe://task/abc", "kuroe://task",
-                    "kuroe://daily/x", "kuroe://delete", "https://today"] {
+                    "kuroe://daily/x", "kuroe://tasks/x", "kuroe://habits?day=1", "kuroe://delete", "https://today"] {
             XCTAssertNil(link(bad), bad)
         }
     }

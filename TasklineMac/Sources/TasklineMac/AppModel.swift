@@ -364,10 +364,18 @@ final class AppModel: ObservableObject, StudioHost {
                 self.openCapture()
                 return nil
             }
-            if self.studio.section == .agenda,
-               let index = ["1", "2", "3", "4", "5"].firstIndex(of: event.charactersIgnoringModifiers ?? "") {
-                self.studio.agendaTab = AgendaTab.allCases[index]
-                return nil
+            // 1–4: visões da Agenda; 5: Hábitos
+            if self.studio.section == .agenda || self.studio.section == .habits {
+                let key = event.charactersIgnoringModifiers ?? ""
+                if let index = ["1", "2", "3", "4"].firstIndex(of: key) {
+                    self.studio.section = .agenda
+                    self.studio.agendaTab = AgendaTab.allCases[index]
+                    return nil
+                }
+                if key == "5" {
+                    self.studio.showHabits()
+                    return nil
+                }
             }
             if event.keyCode == 53, self.inspected != nil {
                 self.inspected = nil

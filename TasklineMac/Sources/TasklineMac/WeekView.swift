@@ -40,13 +40,7 @@ struct AgendaScreen: View {
                 .foregroundStyle(TLColor.text)
                 .padding(.horizontal, 20)
                 .padding(.top, 12)
-                if tab == .habits {
-                    ScrollView {
-                        HabitsBoard(host: model)
-                            .padding(.horizontal, 20)
-                            .padding(.bottom, 20)
-                    }
-                } else if tab == .list {
+                if tab == .list {
                     TasksView(host: model, trailing: TLLayout.scrollGutter)
                 } else {
                     HStack(alignment: .top, spacing: 14) {
@@ -73,7 +67,6 @@ struct AgendaScreen: View {
         case .today: return Format.longDay(model.today)
         case .week: return "Semana de " + Format.short(monday)
         case .month: return ""
-        case .habits: return ""
         case .list:
             let open = model.snapshot.liveTasks.filter(\.isOpen).count
             return open == 1 ? "1 aberta" : "\(open) abertas"
@@ -91,7 +84,7 @@ struct AgendaScreen: View {
 
     @ViewBuilder private func actions(wide: Bool) -> some View {
         HStack(spacing: 8) {
-            if tab != .list, tab != .habits, wide {
+            if tab != .list, wide {
                 Button { columnHidden.toggle() } label: { Image(systemName: "sidebar.left") }
                     .buttonStyle(PillStyle())
                     .help(columnHidden ? "Mostrar a coluna Sem hora" : "Recolher a coluna Sem hora")
@@ -133,7 +126,7 @@ struct AgendaScreen: View {
         case .month:
             MonthView(snapshot: model.display, today: model.today, actions: monthActions)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        case .list, .habits:
+        case .list:
             EmptyView()
         }
     }

@@ -324,8 +324,7 @@ struct MoreButton: View {
     private func pick(_ item: AgendaItem) {
         open = false
         if item.id.hasPrefix("habit:") {
-            model.go(.agenda)
-            model.studio.showHabits()
+            model.go(.habits)
         } else if item.kind == .meeting {
             model.openedMeeting = item.id
         } else {

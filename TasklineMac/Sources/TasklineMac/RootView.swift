@@ -155,6 +155,8 @@ struct RootView: View {
 
     @ViewBuilder private var screen: some View {
         switch studio.section {
+        case .habits:
+            ScrollView { HabitsBoard(host: model).padding(24) }
         case .home: HomeView(studio: studio, host: model, trailing: TLLayout.scrollGutter)
         case .map: MapView(studio: studio, host: model)
         case .changes:
@@ -225,6 +227,8 @@ struct Sidebar: View {
             header
             item(.home, badge: studio.attentionCount(model.snapshot))
             item(.agenda)
+            row(AeliraSection.habits.title, AeliraSection.habits.symbol, count: habitCount,
+                active: studio.section == .habits) { model.go(.habits) }
             item(.map)
             item(.changes, badge: model.isDemo ? 0 : github.pending.count)
                 .task { if !model.isDemo { await github.refreshPending() } }
@@ -315,11 +319,17 @@ struct Sidebar: View {
         .accessibilityLabel(title)
     }
 
+    /// "feitos/total" de hoje, ao lado de Hábitos.
+    private var habitCount: String {
+        guard let summary = model.habitData?.summary(model.today), summary.total > 0 else { return "" }
+        return "\(summary.done)/\(summary.total)"
+    }
+
     private func item(_ section: AeliraSection, badge: Int = 0) -> some View {
         row(section.title, section.symbol, badge: badge, active: studio.section == section) { model.go(section) }
     }
 
-    private func row(_ title: String, _ icon: String, hint: String = "", badge: Int = 0, active: Bool,
+    private func row(_ title: String, _ icon: String, hint: String = "", badge: Int = 0, count: String = "", active: Bool,
                      action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 10) {
@@ -329,6 +339,7 @@ struct Sidebar: View {
                     Text(title).font(.system(size: 13, weight: active ? .bold : .medium)).lineLimit(1)
                     Spacer(minLength: 0)
                     if badge > 0 { Text("\(badge)").font(.caption2.weight(.semibold)).foregroundStyle(TLColor.muted) }
+                    if !count.isEmpty { Text(count).font(.caption2.weight(.semibold).monospacedDigit()).foregroundStyle(TLColor.muted) }
                     if !hint.isEmpty { Keycap(hint) }
                 }
             }
