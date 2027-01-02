@@ -49,6 +49,10 @@ public final class GitHubSync: ObservableObject {
     @Published public private(set) var replaced: [RepoSync.Replaced] = []
     /// Arquivos que não subiram porque parecem ter chave ou senha. Só os nomes, nunca o trecho.
     @Published public private(set) var held: [String] = []
+    /// Arquivos que eram privados e esperam o OK para voltar a subir.
+    @Published public private(set) var returning: [String] = []
+    /// Arquivos privados que ainda estão no repositório.
+    @Published public private(set) var exposed: [String] = []
     /// Avisa quando um arquivo novo fica retido.
     public var onHeld: ((String) -> Void)?
     /// Há repositório escolhido, mas o token desta sessão ainda não foi informado.
@@ -126,6 +130,8 @@ public final class GitHubSync: ObservableObject {
         pending = []
         replaced = []
         held = []
+        returning = []
+        exposed = []
         needsToken = false
         guard let root, let repo, let ref = RepoRef(repo) else {
             status = .off
@@ -248,12 +254,19 @@ public final class GitHubSync: ObservableObject {
         guard let engine else { return }
         let found = await engine.changes()
         let saved = await engine.replaced()
+        let left = await engine.exposed()
         guard engine === self.engine else { return }
+        if exposed.isEmpty, !left.isEmpty {
+            onHeld?("Há arquivos privados ainda guardados no GitHub. Veja em Alterações.")
+        }
+        exposed = left
         pending = found
         replaced = saved
         // apagou o arquivo retido: o aviso sai junto
         held = held.filter { path in found.contains { $0.path == path } }
-        if status == .held, held.isEmpty { status = .saved }
+        returning = returning.filter { path in found.contains { $0.path == path } }
+        if status == .held, held.isEmpty, returning.isEmpty, exposed.isEmpty { status = .saved }
+        if status == .saved, !exposed.isEmpty { status = .held }
         if status == .saved, reviewBeforeSending, !found.isEmpty { status = .waiting }
         if status == .waiting, found.isEmpty { status = .saved }
     }
@@ -299,7 +312,8 @@ public final class GitHubSync: ObservableObject {
             conflicts += outcome.conflicts.filter { !conflicts.contains($0) }
             let new = outcome.held.filter { !held.contains($0) }
             held = outcome.held
-            status = !conflicts.isEmpty ? .conflict : held.isEmpty ? .saved : .held
+            returning = outcome.returning
+            status = !conflicts.isEmpty ? .conflict : held.isEmpty && returning.isEmpty ? .saved : .held
             if !new.isEmpty {
                 onHeld?("Não enviei \(new.count == 1 ? "1 arquivo" : "\(new.count) arquivos"): parece haver uma chave ou senha. Veja em Alterações.")
             }
@@ -318,6 +332,21 @@ public final class GitHubSync: ObservableObject {
         }
         await refreshPending()
         return done
+    }
+
+    /// Remove do repositório os arquivos privados, depois da confirmação. Devolve quantos saíram.
+    public func removeExposed() async -> Int? {
+        guard let engine else { return nil }
+        do {
+            let count = try await engine.removeExposed()
+            status = .saved
+            onPulled?()
+            await refreshPending()
+            return count
+        } catch {
+            status = .failed((error as? GitHubError)?.localizedDescription ?? "Não consegui remover os arquivos.")
+            return nil
+        }
     }
 
     /// A pessoa viu o aviso de conflito.

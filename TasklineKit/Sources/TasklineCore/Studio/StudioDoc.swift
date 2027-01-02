@@ -193,6 +193,8 @@ public struct StudioDoc: Identifiable, Equatable, Sendable {
     public var body: String
     /// Nome do `_project.md` da pasta onde a nota está. Não vai para o arquivo.
     public var projectName: String?
+    /// A ficha do projeto onde a nota está é privada. Quem lê a pasta preenche.
+    public var inPrivateProject = false
 
     public init(id: String, meta: Frontmatter = Frontmatter(), body: String = "") {
         self.id = id
@@ -258,7 +260,7 @@ public struct StudioDoc: Identifiable, Equatable, Sendable {
         }
     }
     /// Nota pessoal (Minha área ou `visibility: private`): nunca vai para agentes.
-    public var isPrivate: Bool { folder == .mine || meta.text("visibility")?.lowercased() == "private" }
+    public var isPrivate: Bool { inPrivateProject || Area.of(path: id, meta: meta) == .humana }
 
     public func applies(to project: String?) -> Bool {
         if scope.contains("global") { return true }

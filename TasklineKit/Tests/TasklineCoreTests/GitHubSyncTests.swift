@@ -5,7 +5,7 @@ import FoundationNetworking
 @testable import TasklineCore
 
 /// Um GitHub de mentira, em memória, só com o que o envio usa.
-private final class FakeGitHub: @unchecked Sendable {
+final class FakeGitHub: @unchecked Sendable {
     private let lock = NSLock()
     private var blobs: [String: Data] = [:]
     private var trees: [String: [String: String]] = [:]
@@ -25,6 +25,8 @@ private final class FakeGitHub: @unchecked Sendable {
     private(set) var requests: [String] = []
     private(set) var forced = false
     private(set) var messages: [String] = []
+    /// Corpo de tudo o que foi pedido ao servidor.
+    private(set) var bodies: [String] = []
 
     private func next() -> String { counter += 1; return "o\(counter)" }
 
@@ -104,6 +106,7 @@ private final class FakeGitHub: @unchecked Sendable {
         }
         lock.lock(); defer { lock.unlock() }
         requests.append(method + " " + path)
+        if let sentBody = request.httpBody { bodies.append(String(decoding: sentBody, as: UTF8.self)) }
         let last = String(path.split(separator: "/").last ?? "")
         switch (method, path) {
         case ("GET", ""):
@@ -169,31 +172,31 @@ final class GitHubSyncTests: XCTestCase {
 
     func testEmptyRepositoryThenSecondDevice() async throws {
         let (mac, macSync) = device("Mac"), (phone, phoneSync) = device("iPhone")
-        try mac.write("human/a.md", "um\n")
+        try mac.write("habits/a.md", "um\n")
         try mac.write("tasks/t.md", "tarefa\n")
         try mac.write(".aelira/device.json", "{}")
         _ = try await macSync.sync()
-        XCTAssertEqual(server.files, ["human/a.md": "um\n", "tasks/t.md": "tarefa\n"])
+        XCTAssertEqual(server.files, ["habits/a.md": "um\n", "tasks/t.md": "tarefa\n"])
         let got = try await phoneSync.sync()
         XCTAssertEqual(got.pulled, 2)
-        XCTAssertEqual(phone.source("human/a.md"), "um\n")
+        XCTAssertEqual(phone.source("habits/a.md"), "um\n")
         let left = await macSync.pending()
         XCTAssertEqual(left, 0)
     }
 
     func testEditsAndDeletionsTravelInOneCommit() async throws {
         let (mac, macSync) = device("Mac"), (phone, phoneSync) = device("iPhone")
-        server.commit(["human/a.md": "um\n", "human/b.md": "dois\n", "README.md": "fica\n"])
+        server.commit(["habits/a.md": "um\n", "habits/b.md": "dois\n", "README.md": "fica\n"])
         _ = try await macSync.sync()
         _ = try await phoneSync.sync()
-        try mac.write("human/a.md", "um, editado\n")
-        try mac.remove("human/b.md")
+        try mac.write("habits/a.md", "um, editado\n")
+        try mac.remove("habits/b.md")
         let sent = try await macSync.sync()
         XCTAssertEqual(sent.pushed, 2)
-        XCTAssertEqual(server.files, ["human/a.md": "um, editado\n", "README.md": "fica\n"])
+        XCTAssertEqual(server.files, ["habits/a.md": "um, editado\n", "README.md": "fica\n"])
         _ = try await phoneSync.sync()
-        XCTAssertEqual(phone.source("human/a.md"), "um, editado\n")
-        XCTAssertNil(phone.source("human/b.md"))
+        XCTAssertEqual(phone.source("habits/a.md"), "um, editado\n")
+        XCTAssertNil(phone.source("habits/b.md"))
         XCTAssertFalse(server.forced)
     }
 
@@ -311,31 +314,33 @@ final class GitHubSyncTests: XCTestCase {
     func testPrivateConflictNeverLeavesTheDevice() async throws {
         let (mac, macSync) = device("Mac")
         let secret = { (text: String) in "---\nvisibility: private\n---\n\n\(text)\n" }
-        server.commit(["human/d.md": "base\n", "projects/p.md": secret("base")])
+        server.commit(["habits/d.md": "base\n", "projects/p.md": secret("base")])
         _ = try await macSync.sync()
-        try mac.write("human/d.md", "diário do mac\n")
+        try mac.write("habits/d.md", "diário do mac\n")
         try mac.write("projects/p.md", secret("do mac"))
-        server.commit(["human/d.md": "do outro\n", "projects/p.md": secret("do outro")])
+        server.commit(["habits/d.md": "do outro\n", "projects/p.md": secret("do outro")])
         _ = try await macSync.sync()
         try mac.write("projects/nova.md", "outra coisa\n")
         _ = try await macSync.sync()
-        XCTAssertEqual(server.files.keys.sorted(), ["human/d.md", "projects/nova.md", "projects/p.md"])
+        XCTAssertEqual(server.files.keys.sorted(), ["habits/d.md", "projects/nova.md", "projects/p.md"])
         XCTAssertFalse(server.files.values.contains { $0.contains("do mac") })
-        XCTAssertEqual(setAside(mac).values.sorted(), [secret("do mac"), "diário do mac\n"].sorted())
+        // a nota privada fica como está aqui: nada de fora passa por cima
+        XCTAssertEqual(mac.source("projects/p.md"), secret("do mac"))
+        XCTAssertEqual(setAside(mac).values.sorted(), ["diário do mac\n"])
     }
 
     func testRealConflictInDoubtUsesTheRepositoryAndKeepsMine() async throws {
         let (mac, macSync) = device("Mac")
-        server.commit(["human/a.md": "base\n", "tasks/t.md": "base\n"])
+        server.commit(["habits/a.md": "base\n", "tasks/t.md": "base\n"])
         _ = try await macSync.sync()
-        try mac.write("human/a.md", "do mac\n")
+        try mac.write("habits/a.md", "do mac\n")
         try mac.write("tasks/t.md", "do mac\n")
-        server.commit(["human/a.md": "do outro\n", "tasks/t.md": "do outro\n"])
+        server.commit(["habits/a.md": "do outro\n", "tasks/t.md": "do outro\n"])
         let outcome = try await macSync.sync()
-        XCTAssertEqual(outcome.conflicts, ["human/a.md", "tasks/t.md"])
-        XCTAssertEqual(mac.source("human/a.md"), "do outro\n")
-        XCTAssertEqual(server.files.keys.sorted(), ["human/a.md", "tasks/t.md"])
-        XCTAssertEqual(setAside(mac), [name("human/a", "do mac\n"): "do mac\n",
+        XCTAssertEqual(outcome.conflicts, ["habits/a.md", "tasks/t.md"])
+        XCTAssertEqual(mac.source("habits/a.md"), "do outro\n")
+        XCTAssertEqual(server.files.keys.sorted(), ["habits/a.md", "tasks/t.md"])
+        XCTAssertEqual(setAside(mac), [name("habits/a", "do mac\n"): "do mac\n",
                                        name("tasks/t", "do mac\n"): "do mac\n"])
     }
 
@@ -510,21 +515,21 @@ final class GitHubSyncTests: XCTestCase {
 
     func testBranchMovedDuringPushIsRetriedWithoutForce() async throws {
         let (mac, macSync) = device("Mac")
-        server.commit(["human/a.md": "base\n"])
+        server.commit(["habits/a.md": "base\n"])
         _ = try await macSync.sync()
-        try mac.write("human/meu.md", "meu\n")
-        server.beforeMove = { [server] in server.commit(["human/deles.md": "deles\n"]) }
+        try mac.write("habits/meu.md", "meu\n")
+        server.beforeMove = { [server] in server.commit(["habits/deles.md": "deles\n"]) }
         _ = try await macSync.sync()
-        XCTAssertEqual(server.files.keys.sorted(), ["human/a.md", "human/deles.md", "human/meu.md"])
-        XCTAssertEqual(mac.source("human/deles.md"), "deles\n")
+        XCTAssertEqual(server.files.keys.sorted(), ["habits/a.md", "habits/deles.md", "habits/meu.md"])
+        XCTAssertEqual(mac.source("habits/deles.md"), "deles\n")
         XCTAssertFalse(server.forced)
     }
 
     func testOfflineKeepsTheQueueForLater() async throws {
         let (mac, macSync) = device("Mac")
-        server.commit(["human/a.md": "base\n"])
+        server.commit(["habits/a.md": "base\n"])
         _ = try await macSync.sync()
-        try mac.write("human/a.md", "sem rede\n")
+        try mac.write("habits/a.md", "sem rede\n")
         server.offline = true
         do {
             _ = try await macSync.sync()
@@ -534,40 +539,40 @@ final class GitHubSyncTests: XCTestCase {
         XCTAssertEqual(waiting, 1)
         server.offline = false
         _ = try await macSync.sync()
-        XCTAssertEqual(server.files["human/a.md"], "sem rede\n")
+        XCTAssertEqual(server.files["habits/a.md"], "sem rede\n")
     }
 
     func testReviewBeforeSendingListsChangesAndUsesTheMessage() async throws {
         let (mac, macSync) = device("Mac")
-        server.commit(["human/a.md": "um\n", "human/b.md": "dois\n"])
+        server.commit(["habits/a.md": "um\n", "habits/b.md": "dois\n"])
         _ = try await macSync.sync()
-        try mac.write("human/a.md", "um, editado\n")
-        try mac.write("human/c.md", "novo\n")
-        try mac.remove("human/b.md")
+        try mac.write("habits/a.md", "um, editado\n")
+        try mac.write("habits/c.md", "novo\n")
+        try mac.remove("habits/b.md")
         // no modo de revisão, a rodada automática só recebe
         let received = try await macSync.sync(push: false)
         XCTAssertEqual(received.pushed, 0)
-        XCTAssertEqual(server.files["human/a.md"], "um\n")
+        XCTAssertEqual(server.files["habits/a.md"], "um\n")
         let changes = await macSync.changes()
-        XCTAssertEqual(changes.map(\.path), ["human/a.md", "human/b.md", "human/c.md"])
+        XCTAssertEqual(changes.map(\.path), ["habits/a.md", "habits/b.md", "habits/c.md"])
         XCTAssertEqual(changes.map(\.kind), [.modified, .removed, .added])
-        let before = try await macSync.published("human/a.md")
+        let before = try await macSync.published("habits/a.md")
         XCTAssertEqual(before, Data("um\n".utf8))
         _ = try await macSync.sync(message: "Minha mensagem")
         XCTAssertEqual(server.messages.last, "Minha mensagem")
-        XCTAssertEqual(server.files, ["human/a.md": "um, editado\n", "human/c.md": "novo\n"])
+        XCTAssertEqual(server.files, ["habits/a.md": "um, editado\n", "habits/c.md": "novo\n"])
         let left = await macSync.changes()
         XCTAssertEqual(left, [])
     }
 
     func testWipedFolderNeverEmptiesTheRepository() async throws {
         let (mac, macSync) = device("Mac")
-        server.commit(["human/a.md": "base\n"])
+        server.commit(["habits/a.md": "base\n"])
         _ = try await macSync.sync()
-        try FileManager.default.removeItem(at: mac.root.appendingPathComponent("human"))
+        try FileManager.default.removeItem(at: mac.root.appendingPathComponent("habits"))
         _ = try await macSync.sync()
-        XCTAssertEqual(server.files, ["human/a.md": "base\n"])
-        XCTAssertEqual(mac.source("human/a.md"), "base\n")
+        XCTAssertEqual(server.files, ["habits/a.md": "base\n"])
+        XCTAssertEqual(mac.source("habits/a.md"), "base\n")
     }
 
     func testReadOnlyTokenIsRefused() async throws {
@@ -584,7 +589,7 @@ final class GitHubSyncTests: XCTestCase {
 
     func testAutomaticSendHoldsWhatLooksSecret() async throws {
         let (mac, macSync) = device("Mac")
-        server.commit(["human/a.md": "base\n"])
+        server.commit(["habits/a.md": "base\n"])
         _ = try await macSync.sync()
         try mac.write("projects/chave.md", fake)
         try mac.write("projects/ok.md", "nada demais\n")
@@ -610,32 +615,16 @@ final class GitHubSyncTests: XCTestCase {
 
     func testEmptyRepositoryNeverStartsWithAHeldFile() async throws {
         let (mac, macSync) = device("Mac")
-        try mac.write("human/a.md", fake)
+        try mac.write("habits/a.md", fake)
         try mac.write("tasks/t.md", "tarefa\n")
         let outcome = try await macSync.sync()
-        XCTAssertEqual(outcome.held, ["human/a.md"])
+        XCTAssertEqual(outcome.held, ["habits/a.md"])
         XCTAssertEqual(server.files, ["tasks/t.md": "tarefa\n"])
-    }
-
-    func testPrivateNotesStayMarkedInChanges() async throws {
-        let (mac, macSync) = device("Mac")
-        let secret = "---\nvisibility: private\n---\n\npessoal\n"
-        server.commit(["projects/some.md": secret, "projects/vira-publica.md": secret, "projects/aberta.md": "aberta\n"])
-        _ = try await macSync.sync()
-        try mac.remove("projects/some.md")
-        try mac.write("projects/vira-publica.md", "sem o campo\n")
-        try mac.write("projects/aberta.md", "editada\n")
-        try mac.write("projects/nova.md", secret)
-        try mac.write("human/diario.md", "meu\n")
-        let changes = await macSync.changes()
-        XCTAssertEqual(changes.filter(\.isPrivate).map(\.path),
-                       ["human/diario.md", "projects/nova.md", "projects/some.md", "projects/vira-publica.md"])
-        XCTAssertEqual(changes.filter { !$0.isPrivate }.map(\.path), ["projects/aberta.md"])
     }
 
     func testTokenNeverReachesTheFolder() async throws {
         let (mac, macSync) = device("Mac")
-        try mac.write("human/a.md", "um\n")
+        try mac.write("habits/a.md", "um\n")
         _ = try await macSync.sync()
         let walk = FileManager.default.enumerator(atPath: mac.root.path)!
         for case let name as String in walk {

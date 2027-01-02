@@ -5,25 +5,15 @@ public struct FileChange: Identifiable, Equatable, Sendable {
     public enum Kind: String, Sendable { case added, modified, removed }
     public var path: String
     public var kind: Kind
-    /// Pessoal: está em `human/` ou é uma nota com `visibility: private`, agora ou na versão já enviada.
-    public var isPrivate: Bool
     public var id: String { path }
 
-    public init(path: String, kind: Kind, isPrivate: Bool = false) {
+    public init(path: String, kind: Kind) {
         self.path = path
         self.kind = kind
-        self.isPrivate = isPrivate || path.hasPrefix("human/")
     }
 
     public var isImage: Bool {
         ["png", "jpg", "jpeg", "gif", "webp", "heic"].contains((path as NSString).pathExtension.lowercased())
-    }
-
-    /// O mesmo critério do resto do app, olhando o conteúdo de uma versão do arquivo.
-    public static func isPrivate(_ path: String, _ data: Data) -> Bool {
-        if path.hasPrefix("human/") { return true }
-        guard path.hasSuffix(".md") else { return false }
-        return StudioDoc(path: path, source: String(decoding: data, as: UTF8.self)).isPrivate
     }
 }
 

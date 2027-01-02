@@ -24,7 +24,17 @@ public struct Vault: Sendable {
         (try? url(path)).flatMap { try? String(contentsOf: $0, encoding: .utf8) }
     }
 
-    public func read(_ path: String) -> StudioDoc? { source(path).map { StudioDoc(path: path, source: $0) } }
+    public func read(_ path: String) -> StudioDoc? {
+        var doc = parsed(path)
+        let parts = path.split(separator: "/")
+        if parts.count > 2, parts[0] == "projects",
+           let sheet = source(ProjectFile.path("projects/" + parts[1])) {
+            doc?.inPrivateProject = Area.isPrivate(Frontmatter.parse(sheet).0)
+        }
+        return doc
+    }
+
+    private func parsed(_ path: String) -> StudioDoc? { source(path).map { StudioDoc(path: path, source: $0) } }
 
     /// Nome, data e tamanho de cada arquivo da pasta: muda quando algo é gravado, criado ou apagado,
     /// sem precisar abrir nenhum deles.
@@ -90,12 +100,14 @@ public struct Vault: Sendable {
         let names = Dictionary(projects().map { (String($0.folder.dropFirst("projects/".count)), $0.project.name) },
                                uniquingKeysWith: { a, _ in a })
         var out: [StudioDoc] = []
+        let hidden = AreaMap(vault: self).folders
         for folder in StudioFolder.allCases {
             let base = root.appendingPathComponent(folder.rawValue)
             guard let walk = fm.enumerator(atPath: base.path) else { continue }
             for case let name as String in walk where name.hasSuffix(".md") {
                 if (name as NSString).lastPathComponent == ProjectFile.name { continue }
-                if var doc = read(folder.rawValue + "/" + name) {
+                if var doc = parsed(folder.rawValue + "/" + name) {
+                    doc.inPrivateProject = hidden.contains { doc.id.hasPrefix($0) }
                     if folder == .projects { doc.projectName = doc.group.flatMap { names[$0] } }
                     out.append(doc)
                 }
@@ -327,7 +339,7 @@ public struct Vault: Sendable {
 
     public func send(subject: String, request: String, pack: ContextPack, now: Date = Date()) throws -> String {
         // última barreira: nota pessoal não sai daqui, venha de onde vier o pedido
-        func isPrivate(_ id: String) -> Bool { id.hasPrefix("human/") || read(id)?.isPrivate == true }
+        func isPrivate(_ id: String) -> Bool { Area.of(path: id) == .humana || read(id)?.isPrivate == true }
         guard !isPrivate(subject) else { throw VaultError.privateNote }
         let list = pack.included.filter { !isPrivate($0.id) }.map { "- \($0.id)" }.joined(separator: "\n")
         let text = "# Pedido\n\n\(request)\n\n## Sobre\n\n\(subject)\n\n## Contexto enviado\n\n\(list)\n"

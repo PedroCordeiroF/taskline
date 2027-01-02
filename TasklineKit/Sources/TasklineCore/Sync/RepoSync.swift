@@ -32,8 +32,10 @@ public actor RepoSync {
         var branch = ""
         var head = ""
         var base: [String: String] = [:]
-        /// Arquivos cuja versão enviada é pessoal. Opcional para ler o estado de versões anteriores.
-        var personal: [String]?
+        /// Arquivos que já subiram e viraram privados: não sobem nem descem sem o OK da pessoa.
+        var retired: [String]?
+        /// Arquivos privados que ainda estão no repositório. `nil` enquanto não foi conferido.
+        var exposed: [String]?
     }
 
     public struct Outcome: Equatable, Sendable {
@@ -43,6 +45,18 @@ public actor RepoSync {
         public var conflicts: [String] = []
         /// Arquivos que parecem ter chave ou senha e por isso não subiram.
         public var held: [String] = []
+        /// Arquivos que eram privados e esperam o OK para voltar a subir.
+        public var returning: [String] = []
+    }
+
+    /// O que está na pasta, separado por área.
+    private struct Scan {
+        var areas: AreaMap
+        var shared: [String: String] = [:]
+        var human: Set<String> = []
+
+        /// Privado aqui, ou privado pelo próprio caminho mesmo sem cópia neste aparelho.
+        func hides(_ path: String) -> Bool { human.contains(path) || areas.of(path) == .humana }
     }
 
     private let root: URL
@@ -64,26 +78,29 @@ public actor RepoSync {
     }
 
     /// Quantos arquivos ainda não subiram.
-    public func pending() -> Int {
-        let state = loadState(), local = localFiles()
-        return Set(local.keys).union(state.base.keys).filter { local[$0] != state.base[$0] }.count
-    }
+    public func pending() -> Int { changes().count }
 
-    /// O que mudou aqui desde o último envio.
+    /// O que mudou aqui desde o último envio. A área humana nunca aparece.
     public func changes() -> [FileChange] {
-        let state = loadState(), local = localFiles()
-        return Set(local.keys).union(state.base.keys).sorted().compactMap { path in
-            guard local[path] != state.base[path] else { return nil }
-            let kind: FileChange.Kind = state.base[path] == nil ? .added : local[path] == nil ? .removed : .modified
-            let personal = state.personal?.contains(path) == true
-                || read(path).map { FileChange.isPrivate(path, $0) } == true
-            return FileChange(path: path, kind: kind, isPrivate: personal)
+        var state = loadState()
+        let found = scan()
+        retire(&state, found)
+        return Set(found.shared.keys).union(state.base.keys).sorted().compactMap { path in
+            guard found.shared[path] != state.base[path] else { return nil }
+            let kind: FileChange.Kind = state.base[path] == nil ? .added : found.shared[path] == nil ? .removed : .modified
+            return FileChange(path: path, kind: kind)
         }
     }
 
-    /// Mudanças ainda não enviadas que parecem ter chave ou senha.
+    /// Arquivos privados que ainda estão no repositório (atuais; o histórico guarda também os antigos).
+    public func exposed() -> [String] { loadState().exposed ?? [] }
+
+    /// Mudanças ainda não enviadas que parecem ter chave ou senha, ou que eram privadas.
     public func suspects() -> [String] {
-        changes().filter { change in read(change.path).map { looksSecret(change, $0) } == true }.map(\.path)
+        let retired = Set(loadState().retired ?? [])
+        return changes().filter { change in
+            retired.contains(change.path) || read(change.path).map { looksSecret(change, $0) } == true
+        }.map(\.path)
     }
 
     private func looksSecret(_ change: FileChange, _ data: Data) -> Bool {
@@ -139,18 +156,25 @@ public actor RepoSync {
     private func round(_ state: inout State, _ outcome: inout Outcome, push: Bool, note: String?,
                        approved: Set<String>) async throws {
         outcome.held = []
+        outcome.returning = []
+        try FileStore(Vault(root: root)).separateReviewNotes()
+        var found = scan()
+        retire(&state, found)
         var head = try await api.head(state.branch)
         if head == nil {
             // repositório vazio: o primeiro arquivo precisa da API de conteúdo
             guard push else { return }
-            let local = localFiles()
-            var found: (path: String, data: Data)?
-            for path in local.keys.sorted() {
-                guard let data = read(path) else { continue }
+            var start: (path: String, data: Data)?
+            for path in found.shared.keys.sorted() {
+                guard let data = read(path), found.areas.of(path, data: data) == .agentes else { continue }
+                if state.retired?.contains(path) == true, !approved.contains(path) {
+                    outcome.returning.append(path)
+                    continue
+                }
                 if held(path, data, approved: approved) { outcome.held.append(path) }
-                else if found == nil { found = (path, data) }
+                else if start == nil { start = (path, data) }
             }
-            guard let (first, data) = found else { return }
+            guard let (first, data) = start else { return }
             try await api.createFirstFile(first, data, message: note ?? message(1))
             state.base = [first: GitBlob.sha(data)]
             outcome.pushed += 1
@@ -161,22 +185,40 @@ public actor RepoSync {
         guard let head else { throw GitHubError.server(409) }
         let tree = try await api.treeSHA(of: head)
         // pasta apagada inteira não significa "apague o repositório": baixa tudo de novo
-        if localFiles().isEmpty, !state.base.isEmpty { (state.head, state.base) = ("", [:]) }
-        if head != state.head {
-            try await pull(try await api.files(tree: tree), head: head, &state, &outcome)
+        if found.shared.isEmpty, !state.base.isEmpty { (state.head, state.base) = ("", [:]) }
+        var remote: [String: String]?
+        if head != state.head || state.exposed == nil { remote = try await api.files(tree: tree) }
+        if head != state.head, let remote {
+            try await pull(remote, head: head, found, &state, &outcome)
             state.head = head
             save(state)
         }
-        setAsideLeftovers(state)
-        let local = localFiles()
-        remember(&state, local)
+        // um aparelho com versão antiga pode ter mandado o texto das revisões de volta
+        try FileStore(Vault(root: root)).separateReviewNotes()
+        setAsideLeftovers(state, found)
+        // o que chegou agora pode ser privado: separar de novo antes de comparar, ou viraria "apagado aqui"
+        found = scan()
+        retire(&state, found)
+        if let remote {
+            state.exposed = remote.keys.filter { Self.managed($0) && found.shared[$0] == nil
+                && (found.hides($0) || state.retired?.contains($0) == true) }.sorted()
+        }
+        save(state)
+        let local = found.shared
         let changed = Set(local.keys).union(state.base.keys).filter { local[$0] != state.base[$0] }.sorted()
         guard push, !changed.isEmpty else { return }
         outcome.held = []
         var entries: [(path: String, sha: String?)] = []
         var sent: [String: String?] = [:]
+        let retired = Set(state.retired ?? [])
         for path in changed {
+            if retired.contains(path), !approved.contains(path) {
+                outcome.returning.append(path)
+                continue
+            }
             if let data = read(path) {
+                // virou privado enquanto a rodada acontecia: fica para a próxima separar
+                guard found.areas.of(path, data: data) == .agentes else { continue }
                 if held(path, data, approved: approved) {
                     outcome.held.append(path)
                     continue
@@ -194,29 +236,95 @@ public actor RepoSync {
         try await api.move(state.branch, to: commit)
         for (path, sha) in sent { state.base[path] = sha }
         state.head = commit
+        state.retired = state.retired?.filter { sent[$0] == nil }
+        state.exposed = state.exposed?.filter { sent[$0] == nil }
         save(state)
-        remember(&state, local)
         outcome.pushed += entries.count
     }
 
-    /// Guarda quais versões enviadas são pessoais, para o selo valer mesmo depois de apagar o arquivo
-    /// ou tirar o `visibility: private` dele.
-    private func remember(_ state: inout State, _ local: [String: String]) {
-        let before = Set(state.personal ?? [])
-        let now = state.base.keys.filter { path in
-            guard path.hasSuffix(".md") else { return false }
-            guard local[path] == state.base[path], let data = read(path) else { return before.contains(path) }
-            return FileChange.isPrivate(path, data)
-        }.sorted()
-        guard now != state.personal else { return }
-        state.personal = now
-        save(state)
+    private func scan() -> Scan {
+        var files: [String: Data] = [:]
+        for folder in Self.folders {
+            guard let walk = FileManager.default.enumerator(atPath: url(folder).path) else { continue }
+            for case let name as String in walk {
+                let path = folder + "/" + name
+                if Self.managed(path), (walk.fileAttributes?[.type] as? FileAttributeType) == .typeRegular,
+                   let data = read(path) {
+                    files[path] = data
+                }
+            }
+        }
+        if let data = read(FileStore.dataPath) { files[FileStore.dataPath] = data }
+        let vault = Vault(root: root)
+        var out = Scan(areas: AreaMap(vault: vault))
+        for (path, data) in files { out.areas.claim(from: path, data: data, vault: vault) }
+        for (path, data) in files {
+            if out.areas.of(path, data: data) == .humana { out.human.insert(path) }
+            else { out.shared[path] = GitBlob.sha(data) }
+        }
+        return out
     }
 
-    private func pull(_ tree: [String: String], head: String, _ state: inout State,
+    /// O que virou privado sai da base: assim não é enviado, baixado nem tratado como apagado. O que é privado
+    /// fora de `human/` fica anotado, para só voltar a subir com o OK da pessoa.
+    private func retire(_ state: inout State, _ found: Scan) {
+        let gone = state.base.keys.filter { found.hides($0) }
+        for path in gone { state.base[path] = nil }
+        let marked = Set(gone).union(found.human.filter { Area.of(path: $0) == .agentes })
+        guard !marked.isEmpty else { return }
+        state.retired = Set(state.retired ?? []).union(marked).sorted()
+        if state.exposed != nil, !gone.isEmpty { state.exposed = Set(state.exposed ?? []).union(gone).sorted() }
+    }
+
+    /// Tira os arquivos privados do repositório, num commit normal (o histórico continua lá). Antes, garante
+    /// uma cópia neste aparelho. Só roda quando a pessoa confirma.
+    public func removeExposed() async throws -> Int {
+        if let running {
+            _ = try? await running.value
+            return try await removeExposed()
+        }
+        let task = Task { try await remove() }
+        running = task
+        defer { running = nil }
+        return try await task.value.pushed
+    }
+
+    private func remove() async throws -> Outcome {
+        var state = loadState()
+        let wanted = Set(state.exposed ?? [])
+        guard !wanted.isEmpty, let head = try await api.head(state.branch) else { return Outcome() }
+        let tree = try await api.treeSHA(of: head)
+        let remote = try await api.files(tree: tree).filter { wanted.contains($0.key) }
+        for (path, sha) in remote.sorted(by: { $0.key < $1.key }) {
+            let mine = read(path)
+            if mine.map(GitBlob.sha) == sha { continue }
+            let data = try await api.blob(sha)
+            if mine == nil { try write(path, data, expecting: nil) }
+            else if !setAside(data, from: path) { throw CocoaError(.fileWriteUnknown) }
+        }
+        if !remote.isEmpty {
+            let entries = remote.keys.sorted().map { (path: $0, sha: String?.none) }
+            let newTree = try await api.createTree(base: tree, entries: entries)
+            let count = entries.count
+            let commit = try await api.createCommit(
+                "Kuroe (\(device)): remove \(count) \(count == 1 ? "arquivo privado" : "arquivos privados")",
+                tree: newTree, parent: head)
+            try await api.move(state.branch, to: commit)
+        }
+        state = loadState()
+        state.retired = Set(state.retired ?? []).union(remote.keys).sorted()
+        state.exposed = []
+        save(state)
+        var outcome = Outcome()
+        outcome.pushed = remote.count
+        return outcome
+    }
+
+    private func pull(_ tree: [String: String], head: String, _ found: Scan, _ state: inout State,
                       _ outcome: inout Outcome) async throws {
-        let remote = tree.filter { Self.managed($0.key) }
-        let local = localFiles()
+        let retired = Set(state.retired ?? [])
+        let remote = tree.filter { Self.managed($0.key) && !found.hides($0.key) && !retired.contains($0.key) }
+        let local = found.shared
         // `head` só é gravado quando uma rodada inteira termina: um primeiro encontro cortado continua sendo um
         let first = state.head.isEmpty
         var disputed: [String] = []
@@ -368,7 +476,7 @@ public actor RepoSync {
         purge()
         return index().filter(\.shown).sorted { $0.date > $1.date }.map { item in
             var item = item
-            item.isPrivate = read(item.id).map { FileChange.isPrivate(item.path, $0) } == true
+            item.isPrivate = read(item.id).map { AreaMap(vault: Vault(root: root)).of(item.path, data: $0) == .humana } == true
             return item
         }
     }
@@ -401,8 +509,8 @@ public actor RepoSync {
     private static let leftover = #" \(conflito (Mac|iPhone)( \d+)?\)(\.[^./]+)?$"#
 
     /// Cópias antigas que nunca subiram saem das pastas em vez de ir para o repositório.
-    private func setAsideLeftovers(_ state: State) {
-        for path in localFiles().keys where state.base[path] == nil
+    private func setAsideLeftovers(_ state: State, _ found: Scan) {
+        for path in found.shared.keys where state.base[path] == nil
             && path.range(of: Self.leftover, options: .regularExpression) != nil {
             if let data = read(path), setAside(data, from: path) { try? FileManager.default.removeItem(at: url(path)) }
         }
@@ -441,22 +549,6 @@ public actor RepoSync {
     private func url(_ path: String) -> URL { root.appendingPathComponent(path) }
 
     private func read(_ path: String) -> Data? { try? Data(contentsOf: url(path)) }
-
-    private func localFiles() -> [String: String] {
-        var out: [String: String] = [:]
-        for folder in Self.folders {
-            guard let walk = FileManager.default.enumerator(atPath: url(folder).path) else { continue }
-            for case let name as String in walk {
-                let path = folder + "/" + name
-                if Self.managed(path), (walk.fileAttributes?[.type] as? FileAttributeType) == .typeRegular,
-                   let data = read(path) {
-                    out[path] = GitBlob.sha(data)
-                }
-            }
-        }
-        if let data = read(FileStore.dataPath) { out[FileStore.dataPath] = GitBlob.sha(data) }
-        return out
-    }
 
     /// Se o arquivo mudou enquanto baixávamos, para: a próxima rodada trata como conflito.
     private func unchanged(_ path: String, _ expected: String?) throws {

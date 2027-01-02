@@ -27,6 +27,7 @@ public struct ChangesView: View {
     @State private var busy = false
     /// Em Demo a lista já vem aberta, para aparecer.
     @State private var showReplaced: Bool?
+    @State private var confirmRemoval = false
     /// Na primeira visita, abre o primeiro arquivo para o diff já aparecer.
     @State private var started = false
 
@@ -45,10 +46,6 @@ public struct ChangesView: View {
                 old: "", new: "# Ideias de abas\n\nAbrir o link da nota numa aba nova.\n"),
         Example(change: FileChange(path: "templates/rascunho-antigo.md", kind: .removed),
                 old: "# Rascunho antigo\n\nNão é mais usado.\n", new: ""),
-        // inventado, só para mostrar o selo
-        Example(change: FileChange(path: "projects/kuroe/exemplo-privado.md", kind: .modified, isPrivate: true),
-                old: "---\nvisibility: private\n---\n# Exemplo privado\n",
-                new: "---\nvisibility: private\n---\n# Exemplo privado\n\nTexto inventado para o Demo.\n"),
     ]
 
     private static let replacedExample = [
@@ -99,6 +96,13 @@ public struct ChangesView: View {
              ? "Nada sobe sozinho: o envio só acontece no botão abaixo."
              : "O envio automático está ligado: as mudanças sobem sozinhas em alguns segundos.")
             .font(.caption).foregroundStyle(TLColor.muted)
+        Text("Minha área e notas privadas não são enviadas: ficam só neste aparelho.")
+            .font(.caption).foregroundStyle(TLColor.muted)
+        if !sync.exposed.isEmpty, !isDemo { exposedSection }
+        if !sync.returning.isEmpty, secrets.isEmpty, !isDemo {
+            note("Eram privados e não foram enviados: \(sync.returning.joined(separator: ", ")). Para entregar aos agentes, use o Commit & Push e confirme.",
+                 symbol: "lock.open")
+        }
         if !sync.held.isEmpty, secrets.isEmpty, !isDemo {
             note("Não enviados, porque parecem ter uma chave ou senha: \(sync.held.joined(separator: ", ")). Apague o trecho ou, se for engano, use o Commit & Push para confirmar.",
                  symbol: "exclamationmark.shield")
@@ -117,6 +121,34 @@ public struct ChangesView: View {
         if !replaced.isEmpty { replacedSection }
         if case .failed(let reason) = sync.status { note(reason, symbol: "xmark.circle") }
         if sync.status == .offline { note("Sem rede. As mudanças ficam guardadas aqui.", symbol: "wifi.slash") }
+    }
+
+    private var exposedSection: some View {
+        let count = sync.exposed.count
+        return VStack(alignment: .leading, spacing: 8) {
+            Label(count == 1 ? "1 arquivo privado ainda está no GitHub" : "\(count) arquivos privados ainda estão no GitHub",
+                  systemImage: "exclamationmark.shield")
+                .font(.headline).foregroundStyle(TLColor.warn)
+            Text("Eles não são mais enviados, mas quem acessa o repositório ainda consegue ler, inclusive no histórico. Se algum tiver senha ou chave, troque.")
+                .font(.callout).foregroundStyle(TLColor.muted)
+            Text(sync.exposed.joined(separator: "\n")).font(.caption).foregroundStyle(TLColor.faint).textSelection(.enabled)
+            Button("Remover do repositório") { confirmRemoval = true }.buttonStyle(AeliraButtonStyle())
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glass()
+        .confirmationDialog("Atualizou o Kuroe no Mac e no iPhone?", isPresented: $confirmRemoval, titleVisibility: .visible) {
+            Button("Sim, remover do repositório", role: .destructive) {
+                Task {
+                    if let removed = await sync.removeExposed() {
+                        studio.message = "\(removed) removidos do GitHub. As cópias ficam neste aparelho."
+                    }
+                }
+            }
+            Button("Cancelar", role: .cancel) {}
+        } message: {
+            Text("Um aparelho com versão antiga apaga a cópia dele ao ver a remoção. Faça um backup antes. O histórico do repositório continua guardando os arquivos.")
+        }
     }
 
     private var replacedSection: some View {
@@ -184,7 +216,7 @@ public struct ChangesView: View {
                 .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(TLColor.line))
             Text("Em branco, vai a sugestão acima.").font(.caption).foregroundStyle(TLColor.faint)
             if !secrets.isEmpty {
-                note("Parece haver uma chave ou senha em: \(secrets.joined(separator: ", ")). Toque de novo para enviar assim mesmo.",
+                note("Confira antes: \(secrets.joined(separator: ", ")) (parece ter chave ou senha, ou era privado). Toque de novo para enviar assim mesmo.",
                      symbol: "exclamationmark.triangle")
             }
             Button(busy ? "Enviando…" : "Commit & Push") { send() }
@@ -217,11 +249,6 @@ public struct ChangesView: View {
         }
     }
 
-    /// Vale o que está aqui e a versão já enviada, que aparece na diferença.
-    private func isPrivate(_ change: FileChange) -> Bool {
-        change.isPrivate || published[change.path].map { FileChange.isPrivate(change.path, $0) } == true
-    }
-
     private func row(_ change: FileChange) -> some View {
         let open = opened.contains(change.path)
         return VStack(alignment: .leading, spacing: 0) {
@@ -234,7 +261,6 @@ public struct ChangesView: View {
                             .font(.caption).foregroundStyle(TLColor.muted).lineLimit(1)
                     }
                     Spacer(minLength: 4)
-                    if isPrivate(change) { Chip("Privado", symbol: "lock") }
                     Image(systemName: open ? "chevron.up" : "chevron.down").font(.caption).foregroundStyle(TLColor.faint)
                 }
                 .padding(.horizontal, 12)

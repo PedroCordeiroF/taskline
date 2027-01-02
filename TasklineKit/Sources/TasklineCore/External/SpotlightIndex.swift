@@ -9,22 +9,6 @@ public struct SpotlightEntry: Equatable, Sendable {
 
 /// O que pode aparecer na busca do sistema. Na dúvida, fica de fora.
 public enum SpotlightIndex {
-    private static func isPrivate(_ meta: Frontmatter) -> Bool {
-        meta.text("visibility")?.trimmingCharacters(in: .whitespaces).lowercased() == "private"
-    }
-
-    /// Fichas de projeto marcadas como privadas: a pasta inteira fica de fora.
-    private static func privateProjects(_ vault: Vault) -> (folders: Set<String>, ids: Set<UUID>) {
-        var folders: Set<String> = [], ids: Set<UUID> = []
-        for project in vault.projects() {
-            guard let source = vault.source(project.folder + "/" + ProjectFile.name),
-                  isPrivate(Frontmatter.parse(source).0) else { continue }
-            folders.insert(project.folder + "/")
-            ids.insert(project.project.id)
-        }
-        return (folders, ids)
-    }
-
     /// Primeiras linhas de texto, sem imagens, ligações para outras notas ou caminhos de `human/`.
     private static func summary(_ body: String) -> String {
         let lines = body.components(separatedBy: "\n").filter { line in
@@ -36,14 +20,14 @@ public enum SpotlightIndex {
     }
 
     public static func entries(vault: Vault, docs: [StudioDoc], tasks: [TaskItem]) -> [SpotlightEntry] {
-        let hidden = privateProjects(vault)
+        let areas = AreaMap(vault: vault)
         var out: [SpotlightEntry] = docs.filter { doc in
-            (doc.id.hasPrefix("projects/") || doc.id.hasPrefix("skills/")) && !doc.isPrivate && !isPrivate(doc.meta)
-                && !hidden.folders.contains { doc.id.hasPrefix($0) }
+            (doc.id.hasPrefix("projects/") || doc.id.hasPrefix("skills/")) && !doc.isPrivate
         }.map { SpotlightEntry(id: "doc:" + $0.id, title: $0.title, summary: summary($0.body)) }
         for task in tasks where task.deletedAt == nil && task.archivedAt == nil {
-            if let project = task.projectID, hidden.ids.contains(project) { continue }
-            guard let source = vault.source(TaskFile.path(task.id)), !isPrivate(Frontmatter.parse(source).0) else { continue }
+            if let project = task.projectID, areas.projects.contains(project) { continue }
+            let path = TaskFile.path(task.id)
+            guard let source = vault.source(path), areas.of(path, data: Data(source.utf8)) == .agentes else { continue }
             out.append(SpotlightEntry(id: "task:" + task.id.uuidString.lowercased(), title: task.title, summary: "Tarefa"))
         }
         return out

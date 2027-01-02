@@ -83,7 +83,7 @@ public enum NoteAssets {
 extension Vault {
     /// Grava a imagem e devolve o link para a nota.
     public func addImage(_ data: Data, ext: String, for note: String, now: Date = Date()) throws -> String {
-        let isPrivate = note.hasPrefix("human/") || read(note)?.isPrivate == true
+        let isPrivate = Area.of(path: note) == .humana || read(note)?.isPrivate == true
         let folder = NoteAssets.folder(isPrivate: isPrivate)
         let name = NoteAssets.fileName(now: now, ext: ext)
         let stem = (name as NSString).deletingPathExtension

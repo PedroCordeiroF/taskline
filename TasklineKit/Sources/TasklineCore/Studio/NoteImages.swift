@@ -144,7 +144,7 @@ extension Vault {
     public func privateImages(of path: String, movingTo directory: String? = nil) -> [PrivateImage] {
         guard let doc = read(path) else { return [] }
         let folder = (directory ?? doc.directory).split(separator: "/").first.map(String.init)
-        guard folder != StudioFolder.mine.rawValue, doc.meta.text("visibility")?.lowercased() != "private" else { return [] }
+        guard Area.of(path: (folder ?? "") + "/x", meta: doc.meta) == .agentes, !doc.inPrivateProject else { return [] }
         var out: [PrivateImage] = []
         for reference in NoteAssets.references(in: doc.body) {
             let found: PrivateImage?

@@ -11,6 +11,9 @@ public struct FileStore: Sendable {
     /// Fica só no aparelho (chaves de calendário e eventos de exemplo).
     public static let devicePath = ".aelira/device.json"
 
+    /// Texto das revisões do dia: é da pessoa, fica só no aparelho.
+    static let notesPath = ".aelira/reviews.json"
+
     private struct Shared: Codable {
         var reviews: [DayReview] = []
         var briefings: [DailyBriefing] = []
@@ -63,6 +66,10 @@ public struct FileStore: Sendable {
 
         let shared = json(Shared.self, Self.dataPath) ?? Shared()
         (s.reviews, s.briefings, s.proposals) = (shared.reviews, shared.briefings, shared.proposals)
+        let notes = json([String: String].self, Self.notesPath) ?? [:]
+        for i in s.reviews.indices where s.reviews[i].note.isEmpty {
+            s.reviews[i].note = notes[s.reviews[i].date.value] ?? ""
+        }
         let device = json(Device.self, Self.devicePath) ?? Device()
         (s.events, s.eventPrefs, s.calendarPrefs) = (device.events, device.eventPrefs, device.calendarPrefs)
         return s
@@ -87,13 +94,34 @@ public struct FileStore: Sendable {
         try commitTasks(old, new, now: now)
         try commitHabits(old, new, now: now)
         if old.reviews != new.reviews || old.briefings != new.briefings || old.proposals != new.proposals {
-            try writeJSON(Self.dataPath, Shared(reviews: new.reviews, briefings: new.briefings,
-                                                proposals: new.proposals), now: now)
+            try saveShared(Shared(reviews: new.reviews, briefings: new.briefings, proposals: new.proposals), now: now)
         }
         if old.events != new.events || old.eventPrefs != new.eventPrefs || old.calendarPrefs != new.calendarPrefs {
             try writeJSON(Self.devicePath, Device(events: new.events, eventPrefs: new.eventPrefs,
                                                   calendarPrefs: new.calendarPrefs), now: now)
         }
+    }
+
+    /// O arquivo que vai para o repositório nunca leva o texto das revisões.
+    private func saveShared(_ value: Shared, now: Date) throws {
+        var value = value
+        var notes = json([String: String].self, Self.notesPath) ?? [:]
+        let before = notes
+        for i in value.reviews.indices {
+            let day = value.reviews[i].date.value
+            if value.reviews[i].note.isEmpty { continue }
+            notes[day] = value.reviews[i].note
+            value.reviews[i].note = ""
+        }
+        if notes != before { try writeJSON(Self.notesPath, notes, now: now) }
+        try writeJSON(Self.dataPath, value, now: now)
+    }
+
+    /// Tira do arquivo compartilhado o texto que versões anteriores gravaram ali.
+    func separateReviewNotes(now: Date = Date()) throws {
+        guard let shared = json(Shared.self, Self.dataPath), shared.reviews.contains(where: { !$0.note.isEmpty })
+        else { return }
+        try saveShared(shared, now: now)
     }
 
     private func writeJSON<T: Encodable>(_ path: String, _ value: T, now: Date) throws {
