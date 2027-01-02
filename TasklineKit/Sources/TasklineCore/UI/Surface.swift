@@ -169,7 +169,7 @@ public struct SVGView {
     }
 
     /// Desenho com preto escrito à mão continua em fundo branco, para não sumir.
-    private var themed: String? {
+    private var tinted: String? {
         guard let ink, !svg.contains("#000"), !svg.contains("black"),
               let tag = svg.range(of: "<svg"), let end = svg.range(of: ">", range: tag.upperBound..<svg.endIndex)
         else { return nil }
@@ -195,9 +195,9 @@ public struct SVGView {
 
     fileprivate var html: String {
         // como imagem: nada dentro do SVG roda nem busca arquivo de fora
-        "<meta name='viewport' content='width=device-width'><body style='margin:0;background:\(themed == nil ? "#fff" : "transparent")'>"
+        "<meta name='viewport' content='width=device-width'><body style='margin:0;background:\(tinted == nil ? "#fff" : "transparent")'>"
             + "<img style='width:100%;height:100vh;object-fit:contain' src='data:image/svg+xml;base64,"
-            + Data((themed ?? svg).utf8).base64EncodedString() + "'></body>"
+            + Data((tinted ?? svg).utf8).base64EncodedString() + "'></body>"
     }
 }
 
