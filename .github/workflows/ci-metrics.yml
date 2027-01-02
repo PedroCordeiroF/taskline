@@ -8,7 +8,6 @@ on:
       - "iOS"
       - "Fumaca"
       - "Release"
-      - "Banco e scripts"
     types: [completed]
 
 permissions:
