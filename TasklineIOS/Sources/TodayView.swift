@@ -27,10 +27,10 @@ private struct TodayScreen: View {
 
     var body: some View {
         ScrollViewReader { proxy in
-            VStack(spacing: 10) {
-            // fora da rolagem: a data e o resumo ficam à vista quando o dia abre no agora
-            header
-                .padding(.horizontal, 16)
+                VStack(spacing: 10) {
+                // fora da rolagem: a data e o resumo ficam à vista quando o dia abre no agora
+                header
+                    .padding(.horizontal, 16)
                 .padding(.top, 8)
                 ScreenScroll {
                     VStack(alignment: .leading, spacing: 10) {
