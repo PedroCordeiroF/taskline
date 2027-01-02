@@ -27,33 +27,37 @@ private struct TodayScreen: View {
 
     var body: some View {
         ScrollViewReader { proxy in
-            ScreenScroll {
-                VStack(alignment: .leading, spacing: 10) {
-                    header
-                    if !model.status.isEmpty {
-                        Text(model.status).font(.caption).foregroundStyle(TLColor.muted)
-                    }
-                    if model.calendarDenied {
-                        EmptyNote(text: "Reuniões ocultas: o Kuroe não tem acesso ao Calendário. Libere em Ajustes do iPhone.")
-                    }
-                    timeline
-                    Button("Ver amanhã →") {
-                        model.weekDay = today.adding(days: 1)
-                        model.go(.agenda, agenda: .week)
-                    }
-                    .buttonStyle(AeliraButtonStyle(.quiet))
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, 8)
-                }
+            VStack(spacing: 10) {
+            // fora da rolagem: a data e o resumo ficam à vista quando o dia abre no agora
+            header
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
+                ScreenScroll {
+                    VStack(alignment: .leading, spacing: 10) {
+                        if !model.status.isEmpty {
+                            Text(model.status).font(.caption).foregroundStyle(TLColor.muted)
+                        }
+                        if model.calendarDenied {
+                            EmptyNote(text: "Reuniões ocultas: o Kuroe não tem acesso ao Calendário. Libere em Ajustes do iPhone.")
+                        }
+                        timeline
+                        Button("Ver amanhã →") {
+                            model.weekDay = today.adding(days: 1)
+                            model.go(.agenda, agenda: .week)
+                        }
+                        .buttonStyle(AeliraButtonStyle(.quiet))
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 8)
+                    }
+                    .padding(.horizontal, 16)
+                }
+                .task {
+                    // espera o primeiro layout antes de rolar
+                    try? await Task.sleep(nanoseconds: 50_000_000)
+                    jumpToNow(proxy)
+                }
+                .onChange(of: nowRequest) { _, _ in jumpToNow(proxy) }
             }
-            .task {
-                // espera o primeiro layout antes de rolar
-                try? await Task.sleep(nanoseconds: 50_000_000)
-                jumpToNow(proxy)
-            }
-            .onChange(of: nowRequest) { _, _ in jumpToNow(proxy) }
         }
         .sheet(isPresented: $closing) { CloseDaySheet() }
         .sheet(isPresented: $habitsOpen) { habitsSheet }

@@ -53,7 +53,11 @@ struct WeekView: View {
                 }
             }
             .foregroundStyle(TLColor.text)
-            .onAppear { proxy.scrollTo(model.weekDay, anchor: .top) }
+            .task {
+                // a lista é preguiçosa: rolar antes do primeiro layout não surte efeito
+                try? await Task.sleep(nanoseconds: 50_000_000)
+                proxy.scrollTo(model.weekDay, anchor: .top)
+            }
         }
     }
 

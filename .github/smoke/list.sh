@@ -47,7 +47,7 @@ cat <<L
 33-tabela-coluna|-smokeDoc projects/kuroe/smoke-tabela.md -smokeTableMenu column
 34-tabela-linha|-smokeDoc projects/kuroe/smoke-tabela.md -smokeTableMenu row
 35-tabela-opcoes|-smokeDoc projects/kuroe/smoke-tabela.md -smokeTableMenu table
-42-tabela-pagina|-smokeDoc projects/kuroe/smoke-tabela.md -smokeTablePage YES -smokeTableMenu hover
+42-tabela-pagina|-smokeDoc projects/kuroe/smoke-tabela.md -smokeTablePage YES -smokeTableMenu hover -note.rail NO
 L
 }
 iphone_shots() {
