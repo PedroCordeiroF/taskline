@@ -26,7 +26,7 @@ struct TodayView: View {
     private var closeSheet: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Fechar o dia").font(.title2.bold())
-            Text("\(doneToday) concluídas. Nada é movido sozinho.").foregroundStyle(TLColor.muted)
+            Text("\(doneToday) \(doneToday == 1 ? "concluída" : "concluídas"). Nada é movido sozinho.").foregroundStyle(TLColor.muted)
             ScrollView { HabitCloseList(host: model) }
                 .frame(maxHeight: 260)
                 .fixedSize(horizontal: false, vertical: true)
@@ -35,13 +35,14 @@ struct TodayView: View {
                 .onAppear { note = model.snapshot.reviews.first { $0.date == today }?.note ?? "" }
             HStack {
                 Spacer()
-                Button("Cancelar") { closing = false }.keyboardShortcut(.cancelAction)
+                Button("Cancelar") { closing = false }.buttonStyle(AeliraButtonStyle(.quiet)).keyboardShortcut(.cancelAction)
                 Button("Fechar o dia") {
                     model.perform([.closeDay(date: today, note: String(note.prefix(2000)))])
                     model.toast = Toast(text: HabitCloseList.closedText(model))
                     closing = false
                     note = ""
                 }
+                .buttonStyle(AeliraButtonStyle(filled: true))
                 .keyboardShortcut(.defaultAction)
             }
         }

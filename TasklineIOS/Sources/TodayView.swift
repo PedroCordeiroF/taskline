@@ -205,7 +205,7 @@ private struct CloseDaySheet: View {
     private var form: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Fechar o dia").font(.title2.bold())
-            Text("\(doneToday) concluídas. Nada é movido sozinho.").foregroundStyle(TLColor.muted)
+            Text("\(doneToday) \(doneToday == 1 ? "concluída" : "concluídas"). Nada é movido sozinho.").foregroundStyle(TLColor.muted)
             HabitCloseList(host: model)
             TextField("Uma nota para amanhã (opcional)", text: $note, axis: .vertical)
                 .lineLimit(3...6)

@@ -560,14 +560,14 @@ private struct SyncActions: View {
     let setUp: () -> Void
 
     var body: some View {
-        TLChipFlow(spacing: 10) {
+        TLChipFlow(spacing: 6) {
             // vale para os dois repositórios
             if !demo, (sync.repo != nil && !sync.needsToken) || (sync.mine != nil && !sync.mineNeedsToken) {
-                Button("Sincronizar agora") { Task { await sync.syncNow() } }.buttonStyle(AeliraButtonStyle())
+                Button("Sincronizar agora") { Task { await sync.syncNow() } }.buttonStyle(AeliraButtonStyle(compact: true))
             }
-            Button("Abrir Alterações", action: openChanges).buttonStyle(AeliraButtonStyle())
-            if !demo { Button("Ver o modo Demo", action: useDemo).buttonStyle(AeliraButtonStyle()) }
-            Button("Configurar em 3 passos", action: setUp).buttonStyle(AeliraButtonStyle())
+            Button("Abrir Alterações", action: openChanges).buttonStyle(AeliraButtonStyle(compact: true))
+            if !demo { Button("Ver o modo Demo", action: useDemo).buttonStyle(AeliraButtonStyle(compact: true)) }
+            Button("Configurar em 3 passos", action: setUp).buttonStyle(AeliraButtonStyle(compact: true))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

@@ -71,10 +71,18 @@ struct CodeCard: View {
 
     private var formatted: String { CofreKey(code: code)?.formatted ?? code }
 
+    /// Três grupos por linha, para nunca quebrar no meio de um grupo.
+    private var shown: String {
+        let groups = formatted.split(separator: "-")
+        guard groups.count == 6 else { return formatted }
+        return groups.prefix(3).joined(separator: "-") + "-\n" + groups.suffix(3).joined(separator: "-")
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Código de recuperação").font(.caption).foregroundStyle(TLColor.muted)
-            Text(formatted)
+            Text(shown)
+                .multilineTextAlignment(.center)
                 .font(.title3.monospaced().weight(.bold))
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity)
@@ -298,6 +306,7 @@ struct MineConnectView: View {
             EmptyView()
         case .newKey(let code):
             HStack(spacing: 10) {
+                if onboarding { Spacer(minLength: 0) }
                 notNow
                 Button(busy ? "Trancando…" : "Continuar") {
                     busy = true

@@ -6,11 +6,16 @@ public enum KButtonKind: Sendable { case primary, secondary, quiet, destructive 
 
 public struct AeliraButtonStyle: ButtonStyle {
     private let kind: KButtonKind
-    public init(filled: Bool = false) { kind = filled ? .primary : .secondary }
+    /// Margem menor nas laterais, para quatro botões caberem numa linha só.
+    private var compact = false
+    public init(filled: Bool = false, compact: Bool = false) {
+        kind = filled ? .primary : .secondary
+        self.compact = compact
+    }
     public init(_ kind: KButtonKind) { self.kind = kind }
 
     public func makeBody(configuration: Configuration) -> some View {
-        KButtonBody(configuration: configuration, kind: kind)
+        KButtonBody(configuration: configuration, kind: kind, compact: compact)
     }
 }
 
@@ -18,6 +23,7 @@ private struct KButtonBody: View {
     var themed = Themed()
     let configuration: ButtonStyleConfiguration
     let kind: KButtonKind
+    var compact = false
     @Environment(\.isEnabled) private var enabled
     @State private var hover = false
 
@@ -25,7 +31,7 @@ private struct KButtonBody: View {
         configuration.label
             .font(.callout.weight(.semibold))
             .lineLimit(1)
-            .padding(.horizontal, 14)
+            .padding(.horizontal, compact ? 10 : 14)
             .frame(minHeight: KMetrics.control)
             .foregroundStyle(enabled || kind != .primary ? text : TLColor.muted)
             .background(enabled || kind != .primary ? fill : TLColor.card2, in: Capsule())
