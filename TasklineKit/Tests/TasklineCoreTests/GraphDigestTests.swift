@@ -100,14 +100,12 @@ final class GraphDigestTests: XCTestCase {
         assertNoOverlap(big, GraphOrbit.rings(big, states: states))
     }
 
-    func testUnlinkedItemsGetTheirOwnArea() {
+    func testUnlinkedItemsAreLooseWithoutOverlap() {
         let graph = project(5, extra: [item("solto1", nil), item("solto2", nil)])
         let arranged = GraphOrbit.arrange(graph)
-        let area = arranged.looseArea!
-        for (id, p) in arranged.positions {
-            let inside = p.x > area.minX && p.x < area.maxX && p.y > area.minY && p.y < area.maxY
-            XCTAssertEqual(inside, id.hasPrefix("solto"), id)
-        }
+        XCTAssertNotNil(arranged.positions["solto1"])
+        XCTAssertNotNil(arranged.positions["solto2"])
+        assertNoOverlap(graph, arranged)
     }
 
     func testIPadKeepsTheMapAndIPhoneDoesNot() {

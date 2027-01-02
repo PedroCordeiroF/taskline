@@ -50,8 +50,6 @@ public enum GraphOrbit {
         public var positions: [String: Point] = [:]
         public var labels: [String: LabelSide] = [:]
         public var parents: [String: String] = [:]
-        /// Onde ficam os itens sem ligação, separados dos projetos.
-        public var looseArea: Box? = nil
     }
 
     /// Retângulo que um disco ou um nome ocupa.
@@ -343,36 +341,10 @@ public enum GraphOrbit {
             for item in items { local[item.id] = item.at }
             return items.map(\.id)
         }
-        var positions = pack(groups, loose: groups.isEmpty ? loose : [], local: local, shape: shape,
-                             parents: parents, aspect: aspect)
-        var area: Box?
-        if !groups.isEmpty, !loose.isEmpty {
-            for id in loose { labels[id] = .below; shape[id] = boxes(byID[id]!, side: .below) }
-            area = shelf(loose, positions: &positions, shape: shape, aspect: aspect)
-        }
+        // quem não tem ligação fica solto no mapa, como um ponto qualquer (sem caixa à parte)
+        let positions = pack(groups, loose: loose, local: local, shape: shape, parents: parents, aspect: aspect)
         clearNames(graph, positions: positions, parents: parents, labels: &labels)
-        return Arrangement(positions: positions, labels: labels, parents: parents, looseArea: area)
-    }
-
-    /// Os itens sem ligação numa área própria, ao lado ou embaixo dos projetos (o que couber melhor).
-    private static func shelf(_ loose: [String], positions: inout [String: Point], shape: [String: [Box]],
-                              aspect: Double) -> Box {
-        let all = positions.flatMap { id, at in (shape[id] ?? []).map { $0.moved(at) } }
-        let minX = all.map(\.minX).min()!, maxX = all.map(\.maxX).max()!
-        let minY = all.map(\.minY).min()!, maxY = all.map(\.maxY).max()!
-        let beside = (maxX - minX) / max(maxY - minY, 1) < aspect
-        let cell = (w: 140.0, h: 86.0), pad = 12.0, head = 22.0
-        let columns = beside ? max(1, (loose.count * Int(cell.h) + Int(maxY - minY) - 1) / max(Int(maxY - minY), 1))
-            : min(loose.count, max(1, Int((maxX - minX) / cell.w)))
-        let rows = (loose.count + columns - 1) / columns
-        let width = Double(columns) * cell.w + pad * 2, height = Double(rows) * cell.h + pad * 2 + head
-        let left = beside ? maxX + 32 : (minX + maxX) / 2 - width / 2
-        let top = beside ? (minY + maxY) / 2 - height / 2 : maxY + 32
-        for (i, id) in loose.enumerated() {
-            positions[id] = Point(left + pad + (Double(i % columns) + 0.5) * cell.w,
-                                  top + pad + head + Double(i / columns) * cell.h + 23)
-        }
-        return Box(minX: left, minY: top, maxX: left + width, maxY: top + height)
+        return Arrangement(positions: positions, labels: labels, parents: parents)
     }
 
     /// Dentro de um projeto: a pasta no meio e dois anéis. Dentro, o que pede atenção e quem cita;
@@ -748,7 +720,6 @@ public struct GraphScene: Sendable {
     public var bounds: GraphOrbit.Box
     /// Ligações entre projetos diferentes: tracejadas.
     public var crossing: Set<GraphEdge>
-    public var looseArea: GraphOrbit.Box?
 
     /// `collapsing`: a tela cheia do Mapa, que resume projeto grande. `project`: o filtro dela.
     public init(graph full: StudioGraph, docs: [StudioDoc], tasks: [TaskItem], proposals: Set<String>,
@@ -777,7 +748,6 @@ public struct GraphScene: Sendable {
         var owners: [String: String] = [:]
         for node in graph.nodes where node.kind != .project { if let p = node.project { owners[node.id] = p } }
         crossing = Set(graph.edges.filter { GraphDigest.crosses($0, projects: owners) })
-        looseArea = nil
         if layered {
             positions = GraphLayout.layers(graph.nodes)
             labels = GraphOrbit.labelSides(graph, positions: positions)
@@ -785,7 +755,6 @@ public struct GraphScene: Sendable {
         } else {
             let arranged = collapsing && project != nil ? GraphOrbit.rings(graph, states: states, aspect: aspect)
                 : GraphOrbit.arrange(graph, aspect: aspect)
-            looseArea = arranged.looseArea
             positions = arranged.positions
             labels = arranged.labels
             lines = graph.edges.filter { edge in
@@ -793,11 +762,6 @@ public struct GraphScene: Sendable {
                 return arranged.parents[edge.from] == edge.to || arranged.parents[edge.to] == edge.from
             }
         }
-        var box = GraphOrbit.bounds(graph, positions: positions, labels: labels)
-        if let area = looseArea {
-            box = GraphOrbit.Box(minX: min(box.minX, area.minX), minY: min(box.minY, area.minY),
-                                 maxX: max(box.maxX, area.maxX), maxY: max(box.maxY, area.maxY))
-        }
-        bounds = box
+        bounds = GraphOrbit.bounds(graph, positions: positions, labels: labels)
     }
 }

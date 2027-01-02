@@ -27,8 +27,10 @@ struct GraphCanvas<Host: StudioHost>: View {
     @State private var shownScope: String?
     /// Depois que a pessoa arrasta ou aproxima, a vista é dela: nada mais reenquadra sozinho.
     @State private var touched = false
-    @State private var dragging: String?
     @State private var start: GraphLayout.Point?
+    /// A elasticidade em andamento (arraste ou o assentamento depois de soltar).
+    @State private var spring: GraphSpring?
+    @State private var springScope = ""
     @State private var pan = CGSize.zero
     @State private var panStart: CGSize?
     @State private var zoom: CGFloat = 1
@@ -72,6 +74,9 @@ struct GraphCanvas<Host: StudioHost>: View {
                 pan.height += delta.height
             })
             .task(id: key) { await prepare(full, key: key, scope: scope, aspect: aspect, size: geo.size) }
+            .task(id: spring != nil) { await simulate() }
+            .onChange(of: key) { _, _ in keepSpring() }
+            .onDisappear(perform: keepSpring)
             .onChange(of: geo.size) { _, size in
                 if !touched, let scene { frame(scene, in: size) }
             }
@@ -120,21 +125,15 @@ struct GraphCanvas<Host: StudioHost>: View {
         // afastado, discos e nomes encolhem junto, e nada passa a cair em cima de nada
         let shrink = min(1, zoom)
         let place: (String) -> CGPoint = { id in
-            let p = moved[id] ?? scene.positions[id] ?? GraphLayout.Point(0, 0)
+            let p = spring?.positions[id] ?? moved[id] ?? scene.positions[id] ?? GraphLayout.Point(0, 0)
             return CGPoint(x: center.x + p.x * zoom, y: center.y + p.y * zoom)
         }
         let selected = focus == nil ? studio.graphSelection.flatMap { scene.positions[$0] == nil ? nil : $0 } : nil
         let marked = highlights(scene.graph, selected)
         // só vira tela o que está à vista: em cofre grande, mover o mapa não redesenha tudo
         let window = CGRect(origin: .zero, size: size).insetBy(dx: -140, dy: -100)
+        let names = targetNames(scene, from: selected)
         Canvas { context, _ in
-            if let area = scene.looseArea {
-                let rect = CGRect(x: center.x + area.minX * zoom, y: center.y + area.minY * zoom,
-                                  width: (area.maxX - area.minX) * zoom, height: (area.maxY - area.minY) * zoom)
-                context.fill(Path(roundedRect: rect, cornerRadius: 14), with: .color(TLColor.muted.opacity(0.07)))
-                context.draw(Text("Sem ligação").font(.caption.weight(.semibold)).foregroundColor(TLColor.muted),
-                             at: CGPoint(x: rect.minX + 12, y: rect.minY + 8), anchor: .topLeading)
-            }
             var plain = Path(), faded = Path(), chosen = Path(), heads = Path()
             var farPlain = Path(), farFaded = Path(), farChosen = Path()
             for edge in scene.lines {
@@ -146,8 +145,17 @@ struct GraphCanvas<Host: StudioHost>: View {
                 let from = (radius(scene, edge.from) + 3) * shrink, to = (radius(scene, edge.to) + 3) * shrink
                 guard length > from + to else { continue }
                 let head = CGPoint(x: a.x + dx / length * from, y: a.y + dy / length * from)
-                let tail = CGPoint(x: b.x - dx / length * to, y: b.y - dy / length * to)
+                var tail = CGPoint(x: b.x - dx / length * to, y: b.y - dy / length * to)
                 let hot = selected == edge.from || selected == edge.to
+                // a ponta da seta para antes do nome, para não ficar escondida atrás dele
+                if hot, edge.kind != .belongs, let box = names[edge.to] {
+                    var room = length - from - to - 12
+                    while room > 0, box.contains(CGPoint(x: (tail.x - b.x) / shrink, y: (tail.y - b.y) / shrink)) {
+                        tail.x -= dx / length * 3
+                        tail.y -= dy / length * 3
+                        room -= 3
+                    }
+                }
                 let lit = marked.map { $0.contains(edge.from) && $0.contains(edge.to) } ?? true
                 let far = scene.crossing.contains(edge)
                 if hot {
@@ -204,6 +212,18 @@ struct GraphCanvas<Host: StudioHost>: View {
         }
     }
 
+    /// O lugar do nome de cada item apontado pelo escolhido, em volta do próprio item.
+    private func targetNames(_ scene: GraphScene, from selected: String?) -> [String: CGRect] {
+        guard let selected else { return [:] }
+        let targets = Set(scene.lines.filter { $0.from == selected || $0.to == selected }.map(\.to))
+        var names: [String: CGRect] = [:]
+        for node in scene.graph.nodes where targets.contains(node.id) {
+            let box = GraphOrbit.boxes(node, side: scene.labels[node.id] ?? .below)[1]
+            names[node.id] = CGRect(x: box.minX, y: box.minY, width: box.maxX - box.minX, height: box.maxY - box.minY)
+        }
+        return names
+    }
+
     private func radius(_ scene: GraphScene, _ id: String) -> CGFloat {
         id.hasPrefix("project:") ? GraphDisc.folder / 2 : GraphDisc.item / 2
     }
@@ -255,23 +275,48 @@ struct GraphCanvas<Host: StudioHost>: View {
         onSelect?(id)
     }
 
-    /// Arrastar um item o deixa onde foi solto (até "Reorganizar").
+    /// Arrastar um item o deixa onde foi solto (até "Reorganizar"); os ligados acompanham como molas.
     private func drag(_ id: String, scene: GraphScene, scope: String) -> some Gesture {
         DragGesture(minimumDistance: 4)
             .onChanged { value in
                 touched = true
-                if dragging != id {
-                    dragging = id
-                    start = studio.graphMoved[scope]?[id] ?? scene.positions[id]
+                if spring?.held != id {
+                    keepSpring()
+                    var positions = scene.positions
+                    for (other, at) in studio.graphMoved[scope] ?? [:] where positions[other] != nil { positions[other] = at }
+                    start = positions[id]
+                    springScope = scope
+                    spring = GraphSpring(positions: positions, edges: scene.lines, held: id)
                 }
                 guard let start else { return }
-                studio.graphMoved[scope, default: [:]][id] = GraphLayout.Point(start.x + value.translation.width / zoom,
-                                                                           start.y + value.translation.height / zoom)
+                spring?.drag(to: GraphLayout.Point(start.x + value.translation.width / zoom,
+                                                   start.y + value.translation.height / zoom))
             }
             .onEnded { _ in
-                dragging = nil
+                spring?.release()
                 start = nil
             }
+    }
+
+    /// Roda só enquanto há o que mexer; parado, guarda as posições e encerra.
+    private func simulate() async {
+        while !Task.isCancelled, var next = spring {
+            next.step()
+            spring = next
+            if next.held == nil && next.settled {
+                keepSpring()
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(16))
+        }
+    }
+
+    private func keepSpring() {
+        guard let current = spring else { return }
+        var moved = studio.graphMoved[springScope] ?? [:]
+        for id in current.moving { moved[id] = current.positions[id] }
+        studio.graphMoved[springScope] = moved
+        spring = nil
     }
 }
 
@@ -453,9 +498,11 @@ public struct MapView<Host: StudioHost>: View {
             GeometryReader { geo in
                 HStack(spacing: 0) {
                     canvas(shape: project == nil ? nil : Double(max(geo.size.width, 1) / max(geo.size.height - 40, 1)))
-                    if showsPanel {
-                        ScrollView { panel.padding(14) }.frame(width: 280).glass().padding([.vertical, .trailing], 12)
-                    }
+                        // por cima do mapa: escolher um item não muda o tamanho nem tira nada do lugar
+                        .overlay(alignment: .trailing) {
+                            if studio.graphMode == .xray && showsPanel { sidePanel }
+                        }
+                    if studio.graphMode != .xray { sidePanel }
                 }
             }
             #else
@@ -467,7 +514,9 @@ public struct MapView<Host: StudioHost>: View {
             .padding(.horizontal, 16).padding(.vertical, 10)
             Hairline()
             canvas(shape: nil)
-            ScrollView { panel.padding(.horizontal, 16) }.frame(maxHeight: studio.graphSelection == nil ? 72 : 200)
+            if showsPanel {
+                ScrollView { panel.padding(.horizontal, 16) }.frame(maxHeight: 200)
+            }
             #endif
         }
         .foregroundStyle(TLColor.text)
@@ -487,9 +536,13 @@ public struct MapView<Host: StudioHost>: View {
         studio.mapProject = nil
     }
 
-    /// Dentro de um projeto e sem nada escolhido, o painel sai e o mapa fica com a largura.
+    private var sidePanel: some View {
+        ScrollView { panel.padding(14) }.frame(width: 280).glass().padding([.vertical, .trailing], 12)
+    }
+
+    /// No Raio-X, sem nada escolhido não há painel: o mapa fica com a largura toda.
     private var showsPanel: Bool {
-        guard studio.graphMode == .xray, project != nil else { return true }
+        guard studio.graphMode == .xray else { return true }
         return studio.graphSelection.flatMap(subject) != nil
     }
 
@@ -601,12 +654,6 @@ public struct MapView<Host: StudioHost>: View {
                         Button("Enviar ao agente") { sending = true }.buttonStyle(AeliraButtonStyle(filled: true))
                     }
                 }
-            } else {
-                #if os(macOS)
-                Text("Clique num item do mapa para ver o que o agente receberia.").foregroundStyle(TLColor.muted)
-                #else
-                Text("Toque num item do mapa para ver o que o agente receberia.").foregroundStyle(TLColor.muted)
-                #endif
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
