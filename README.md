@@ -96,7 +96,6 @@ Cada tarefa é um arquivo `tasks/<id>.md` com as propriedades no cabeçalho.
 swift test --package-path TasklineKit     # núcleo (também roda no Linux)
 swift run --package-path TasklineMac      # app, sem notificações fora do .app
 ./scripts/make_app.sh                     # gera dist/taskline-macos.zip e .dmg
-(cd supabase/tests && npm ci && npm test) # SQL antigo, mantido no repositório; o app não usa mais
 ```
 
 ## Limites desta versão

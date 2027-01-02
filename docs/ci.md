@@ -7,11 +7,10 @@ Guia operacional dos workflows do GitHub Actions em `PedroCordeiroF/taskline`.
 | Workflow | Arquivo | Runner padrão | Gatilho | O que faz |
 | --- | --- | --- | --- | --- |
 | **TasklineKit (Linux)** | `.github/workflows/kit-tests.yml` | `ubuntu-latest` (`swift:6.1-jammy`) | push/PR em `TasklineKit/**` | Roda **todos** os testes (`TasklineCoreTests`) com cache de `TasklineKit/.build`. |
-| **macOS** | `.github/workflows/macos.yml` | `macos-15-intel` *(input `runner` p/ ARM)* | push/PR (ignora `tmp/**`, `ci-metrics`, `*.md`, `supabase/**`) | Compila `Kuroe.app` (`arm64`) + DMG com cache de `TasklineMac/.build` e sobe os artifacts `taskline-macos` e `taskline-macos-dmg`. |
-| **iOS** | `.github/workflows/ios.yml` | `macos-15` *(input `runner` p/ Intel)* | push/PR (ignora `tmp/**`, `ci-metrics`, `*.md`, `supabase/**`) | Baixa binário do `XcodeGen 2.49.1` via `curl` (~1 s), gera `TasklineIOS.xcodeproj`, compila para simulador e sobe `taskline-ios-simulator`. |
+| **macOS** | `.github/workflows/macos.yml` | `macos-15-intel` *(input `runner` p/ ARM)* | push/PR (ignora `tmp/**`, `ci-metrics`, `*.md`) | Compila `Kuroe.app` (`arm64`) + DMG com cache de `TasklineMac/.build` e sobe os artifacts `taskline-macos` e `taskline-macos-dmg`. |
+| **iOS** | `.github/workflows/ios.yml` | `macos-15` *(input `runner` p/ Intel)* | push/PR (ignora `tmp/**`, `ci-metrics`, `*.md`) | Baixa binário do `XcodeGen 2.49.1` via `curl` (~1 s), gera `TasklineIOS.xcodeproj`, compila para simulador e sobe `taskline-ios-simulator`. |
 | **Fumaca** | `.github/workflows/smoke.yml` | `macos-15` *(inputs `mac_runner`/`ios_runner`)* | `workflow_dispatch` | Tira capturas Demo (Mac e iPhone). Reaproveita os artifacts `taskline-macos` e `taskline-ios-simulator` em ARM (zero recompilação; fallback de build se faltar). Usa `-smokeMode YES` e sinal `-smokeReady` em vez de `sleep 12`/`sleep 30`. |
 | **Release** | `.github/workflows/release.yml` | `macos-15` *(fallback: `macos-15-intel`)* | tag `v*.*.*` / manual | Roda `swift test --package-path TasklineKit`, compila `Kuroe.app` + DMG, gera `SHA256SUMS.txt` e publica a Release no GitHub. |
-| **Banco e scripts** | `.github/workflows/sql-test.yml` | `ubuntu-latest` | push/PR em `supabase/**` ou `scripts/migrate_notion.mjs` | Testes legados do Supabase + script de migração do Notion. |
 | **Registrar tempos do CI** | `.github/workflows/ci-metrics.yml` | `ubuntu-latest` | `workflow_run` (`completed`) de qualquer workflow acima | Calcula **fila**, **execução**, **total** e **3 etapas mais lentas**; publica no Summary do run e grava na branch órfã **`ci-metrics`**. |
 
 ## Onde ver o histórico de tempos
