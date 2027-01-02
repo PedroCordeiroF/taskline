@@ -31,6 +31,7 @@ struct GraphCanvas<Host: StudioHost>: View {
     /// A elasticidade em andamento (arraste ou o assentamento depois de soltar).
     @State private var spring: GraphSpring?
     @State private var springScope = ""
+    @State private var springRound = 0
     @State private var pan = CGSize.zero
     @State private var panStart: CGSize?
     @State private var zoom: CGFloat = 1
@@ -286,6 +287,7 @@ struct GraphCanvas<Host: StudioHost>: View {
                     for (other, at) in studio.graphMoved[scope] ?? [:] where positions[other] != nil { positions[other] = at }
                     start = positions[id]
                     springScope = scope
+                    springRound = reorganize
                     spring = GraphSpring(positions: positions, edges: scene.lines, held: id)
                 }
                 guard let start else { return }
@@ -301,8 +303,11 @@ struct GraphCanvas<Host: StudioHost>: View {
     /// Roda só enquanto há o que mexer; parado, guarda as posições e encerra.
     private func simulate() async {
         while !Task.isCancelled, var next = spring {
-            next.step()
-            spring = next
+            // preso e parado não muda nada: só espera, sem redesenhar
+            if !next.settled {
+                next.step()
+                spring = next
+            }
             if next.held == nil && next.settled {
                 keepSpring()
                 return
@@ -313,10 +318,12 @@ struct GraphCanvas<Host: StudioHost>: View {
 
     private func keepSpring() {
         guard let current = spring else { return }
+        spring = nil
+        // "Reorganizar" no meio do balanço: as posições antigas não voltam
+        guard springRound == reorganize else { return }
         var moved = studio.graphMoved[springScope] ?? [:]
         for id in current.moving { moved[id] = current.positions[id] }
         studio.graphMoved[springScope] = moved
-        spring = nil
     }
 }
 

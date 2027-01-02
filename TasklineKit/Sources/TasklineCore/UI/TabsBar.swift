@@ -134,6 +134,7 @@ public struct NoteTabsBar: View {
     @State private var renaming: String?
     /// O que saiu desta faixa no arraste, e onde cairia se fosse solto agora.
     @State private var dragged: String?
+    @State private var watching: Task<Void, Never>?
     @State private var mark: NoteTabs.DropMark?
     /// Aba arrastada por cima do nome de um grupo.
     @State private var overGroup: String?
@@ -252,7 +253,7 @@ public struct NoteTabsBar: View {
                     guard let dragged, let first = ids.first else { return }
                     if NoteTabs.draggedGroup(dragged) != nil {
                         mark = studio.tabs.dropMark(of: dragged, over: first, x: 0, width: 1)
-                    } else {
+                    } else if !ids.contains(dragged) {
                         overGroup = group.id
                     }
                 },
@@ -263,7 +264,7 @@ public struct NoteTabsBar: View {
                         if let spot = studio.tabs.dropMark(of: item, over: first, x: 0, width: 1) {
                             studio.editTabs { $0.drop(item, at: spot) }
                         }
-                    } else {
+                    } else if !ids.contains(item) {
                         studio.editTabs { $0.add(item, to: group.id) }
                     }
                 }))
@@ -343,6 +344,17 @@ public struct NoteTabsBar: View {
 
     private func begin(_ payload: String) -> NSItemProvider {
         dragged = payload
+        // o `onDrag` não avisa quando o arraste acaba: sem isto, um texto arrastado
+        // de fora depois acenderia o marcador do arraste antigo
+        watching?.cancel()
+        watching = Task { @MainActor in
+            while NSEvent.pressedMouseButtons & 1 != 0, !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+            guard !Task.isCancelled else { return }
+            dragged = nil
+            clearMarks()
+        }
         return NSItemProvider(object: payload as NSString)
     }
 
