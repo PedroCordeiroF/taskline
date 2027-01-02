@@ -571,10 +571,15 @@ private struct GitHubSection: View {
                     if sync.mine != nil || sync.needsCode {
                         Divider()
                         if sync.needsCode {
-                            CodeEntryView(open: { await sync.enterCode($0) })
+                            CodeEntryView(open: { await sync.enterCode($0) }, keyOnlyHere: sync.keyOnlyHere)
                         } else {
                             ShowCodeRow(sync: sync)
                         }
+                    }
+                    if (sync.repo != nil && !sync.needsToken) || (sync.mine != nil && !sync.mineNeedsToken) {
+                        Divider()
+                        // vale para os dois repositórios
+                        Button("Sincronizar agora") { Task { await sync.syncNow() } }.buttonStyle(AeliraButtonStyle())
                     }
                     problems
                 }
@@ -610,10 +615,7 @@ private struct GitHubSection: View {
             Toggle("Revisar antes de enviar (envio só por Alterações)",
                    isOn: Binding(get: { sync.reviewBeforeSending }, set: { sync.reviewBeforeSending = $0 }))
                 .toggleStyle(.kuroe)
-            HStack(spacing: 10) {
-                Button("Sincronizar agora") { Task { await sync.syncNow() } }.buttonStyle(AeliraButtonStyle())
-                Button("Desconectar") { sync.disconnect() }.buttonStyle(AeliraButtonStyle())
-            }
+            Button("Desconectar agentes") { sync.disconnect() }.buttonStyle(AeliraButtonStyle())
         } else {
             Text("Agentes").font(.callout.weight(.semibold))
             GitHubConnectView(sync: sync) { changing = nil }
@@ -641,7 +643,8 @@ private struct GitHubSection: View {
             Text(message).font(.callout).foregroundStyle(TLColor.warn)
         }
         if !sync.exposed.isEmpty {
-            WarnLabel("\(sync.exposed.count) arquivos privados antigos no repositório. Atualize Mac e iPhone antes de remover.")
+            WarnLabel((sync.exposed.count == 1 ? "1 arquivo privado antigo" : "\(sync.exposed.count) arquivos privados antigos")
+                      + " no repositório. Atualize Mac e iPhone antes de remover.")
             Button("Ver em Alterações", action: openChanges).buttonStyle(AeliraButtonStyle())
         }
         if let old = sync.leftBehind {

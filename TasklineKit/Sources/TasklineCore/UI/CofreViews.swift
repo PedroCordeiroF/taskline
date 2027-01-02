@@ -43,6 +43,22 @@ struct WarnLabel: View {
     }
 }
 
+/// Conteúdo que rola, com os botões sempre à vista embaixo.
+struct PinnedFooter<Content: View, Footer: View>: View {
+    @ViewBuilder var content: Content
+    @ViewBuilder var footer: Footer
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) { content }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            footer
+        }
+    }
+}
+
 /// O código em duas linhas, com copiar e salvar.
 struct CodeCard: View {
     let code: String
@@ -92,6 +108,7 @@ struct CodeEntryView: View {
     /// Devolve a mensagem de erro, ou nil.
     let open: (String) async -> String?
     var later: (() -> Void)?
+    var keyOnlyHere = false
     @State private var code = ""
     @State private var error: String?
     @State private var busy = false
@@ -104,8 +121,10 @@ struct CodeEntryView: View {
                 TextField("XXXX-XXXX-XXXX-XXXX-XXXX-XXXX", text: $code).font(.body.monospaced())
             }
             if let error { WarnLabel(error) }
-            Text("Se a chave chegar sozinha pelo Chaveiro do iCloud, esta tela não aparece.")
-                .font(.caption).foregroundStyle(TLColor.muted)
+            if !keyOnlyHere {
+                Text("Se a chave chegar sozinha pelo Chaveiro do iCloud, esta tela não aparece.")
+                    .font(.caption).foregroundStyle(TLColor.muted)
+            }
             HStack(spacing: 10) {
                 if let later { Button("Agora não", action: later).buttonStyle(AeliraButtonStyle()) }
                 Button(busy ? "Abrindo…" : "Abrir notas") {
@@ -147,6 +166,8 @@ struct MineConnectView: View {
     @State private var changingAgents = false
     /// Já veio preenchido de outra tela: confere sozinho.
     private let automatic: Bool
+    /// No primeiro acesso: título próprio e botões fixos embaixo.
+    private let onboarding: Bool
     private let done: () -> Void
     private let later: (() -> Void)?
     @Environment(\.openURL) private var openURL
@@ -154,31 +175,112 @@ struct MineConnectView: View {
     private static let newToken = URL(string: "https://github.com/settings/personal-access-tokens/new?name=Kuroe%20notas")!
     private static let newRepository = URL(string: "https://github.com/new?name=kuroe-meu&visibility=private")!
 
-    init(sync: GitHubSync, draft: Draft? = nil, done: @escaping () -> Void = {}, later: (() -> Void)? = nil) {
+    init(sync: GitHubSync, draft: Draft? = nil, onboarding: Bool = false, done: @escaping () -> Void = {}, later: (() -> Void)? = nil) {
         self.sync = sync
         _draft = State(initialValue: draft ?? Draft(repo: sync.mine ?? ""))
         automatic = draft != nil
+        self.onboarding = onboarding
         self.done = done
         self.later = later
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            switch step {
-            case .form: form
-            case .shared: sharedWarning
-            case .unverified:
-                WarnLabel("Não consegui conferir o acesso dos agentes.")
-                HStack(spacing: 10) {
-                    Button("Voltar") { step = .form }.buttonStyle(AeliraButtonStyle())
-                    Button("Tentar de novo") { check() }.buttonStyle(AeliraButtonStyle(filled: true)).disabled(busy)
+        Group {
+            if onboarding {
+                PinnedFooter {
+                    Text("Gaveta 2 de 2 · Seu").font(.caption).foregroundStyle(TLColor.muted)
+                    // a tela do código e a de digitar já têm o título delas
+                    if ownTitle { Text("Agora, a sua gaveta").font(.title2.weight(.bold)) }
+                    screen
+                } footer: {
+                    actions
                 }
-            case .needsKey:
-                CodeEntryView(open: { await link(code: $0) }, later: later)
-            case .newKey(let code): newKey(code)
+            } else {
+                VStack(alignment: .leading, spacing: 10) {
+                    screen
+                    actions
+                }
             }
         }
         .onAppear { if automatic, step == .form, !busy { check() } }
+    }
+
+    private var ownTitle: Bool {
+        switch step {
+        case .form, .shared, .unverified: return true
+        case .needsKey, .newKey: return false
+        }
+    }
+
+    @ViewBuilder private var screen: some View {
+        switch step {
+        case .form: form
+        case .shared: sharedWarning
+        case .unverified: WarnLabel("Não consegui conferir o acesso dos agentes.")
+        case .needsKey:
+            CodeEntryView(open: { await link(code: $0) }, later: later, keyOnlyHere: sync.keyOnlyHere)
+        case .newKey(let code): newKey(code)
+        }
+    }
+
+    @ViewBuilder private var actions: some View {
+        switch step {
+        case .form:
+            HStack(spacing: 10) {
+                notNow
+                Button(busy ? "Conferindo…" : "Conectar") { shared = false; check() }
+                    .buttonStyle(AeliraButtonStyle(filled: true))
+                    .disabled(busy)
+            }
+        case .shared:
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 10) {
+                    Button("Continuar assim") { shared = true; check() }.buttonStyle(AeliraButtonStyle())
+                    Button("Trocar token dos agentes", action: changeAgentsToken)
+                        .buttonStyle(AeliraButtonStyle(filled: true))
+                }
+                .disabled(busy)
+                notNow
+            }
+        case .unverified:
+            HStack(spacing: 10) {
+                Button("Voltar") { step = .form }.buttonStyle(AeliraButtonStyle())
+                Button("Tentar de novo") { check() }.buttonStyle(AeliraButtonStyle(filled: true)).disabled(busy)
+            }
+        case .needsKey:
+            EmptyView()
+        case .newKey(let code):
+            HStack(spacing: 10) {
+                notNow
+                Button(busy ? "Trancando…" : "Continuar") {
+                    busy = true
+                    Task {
+                        error = await link(code: code)
+                        busy = false
+                    }
+                }
+                .buttonStyle(AeliraButtonStyle(filled: true))
+                .disabled(!kept || busy)
+            }
+        }
+    }
+
+    /// A saída: se a ligação falhar, ninguém fica preso.
+    @ViewBuilder private var notNow: some View {
+        if let later { Button("Agora não", action: later).buttonStyle(AeliraButtonStyle()).disabled(busy) }
+    }
+
+    private func changeAgentsToken() {
+        guard changingAgents, !newAgentsToken.isEmpty, let repo = sync.repo else {
+            changingAgents = true
+            return
+        }
+        busy = true
+        Task {
+            error = await sync.connect(repo: repo, token: newAgentsToken, remember: true)
+            busy = false
+            if error == nil { check() }
+        }
     }
 
     @ViewBuilder private var form: some View {
@@ -195,12 +297,6 @@ struct MineConnectView: View {
             .font(.caption).foregroundStyle(TLColor.muted)
         WarnLabel("Até ligar, suas notas privadas ficam só neste \(deviceName).")
         if let error { WarnLabel(error) }
-        HStack(spacing: 10) {
-            if let later { Button("Agora não", action: later).buttonStyle(AeliraButtonStyle()) }
-            Button(busy ? "Conferindo…" : "Conectar") { shared = false; check() }
-                .buttonStyle(AeliraButtonStyle(filled: true))
-                .disabled(busy)
-        }
     }
 
     @ViewBuilder private var sharedWarning: some View {
@@ -211,23 +307,6 @@ struct MineConnectView: View {
             }
         }
         if let error { WarnLabel(error) }
-        HStack(spacing: 10) {
-            Button("Continuar assim") { shared = true; check() }.buttonStyle(AeliraButtonStyle())
-            Button("Trocar token dos agentes") {
-                guard changingAgents, !newAgentsToken.isEmpty, let repo = sync.repo else {
-                    changingAgents = true
-                    return
-                }
-                busy = true
-                Task {
-                    error = await sync.connect(repo: repo, token: newAgentsToken, remember: true)
-                    busy = false
-                    if error == nil { check() }
-                }
-            }
-            .buttonStyle(AeliraButtonStyle(filled: true))
-        }
-        .disabled(busy)
     }
 
     @ViewBuilder private func newKey(_ code: String) -> some View {
@@ -238,15 +317,6 @@ struct MineConnectView: View {
         Toggle("Guardei o código fora do Kuroe", isOn: $kept).toggleStyle(.kuroe)
         WarnLabel("Sem a chave e sem este código, não há como recuperar as notas.")
         if let error { WarnLabel(error) }
-        Button(busy ? "Trancando…" : "Continuar") {
-            busy = true
-            Task {
-                error = await link(code: code)
-                busy = false
-            }
-        }
-        .buttonStyle(AeliraButtonStyle(filled: true))
-        .disabled(!kept || busy)
     }
 
     private func check() {
@@ -338,6 +408,7 @@ struct LinkWarningView: View {
             Text("“\(title)” é uma nota sua. Esta nota é dos agentes: eles leem o nome, não o conteúdo.").font(.callout)
             Text("Para não mostrar o nome, faça a ligação a partir da sua nota.").font(.callout).foregroundStyle(TLColor.muted)
             Toggle("Não mostrar este aviso de novo", isOn: $silence).toggleStyle(.kuroe)
+            Text("Dá para reativar em Configurações > Sync / GitHub.").font(.caption).foregroundStyle(TLColor.muted)
             HStack(spacing: 10) {
                 Spacer()
                 Button("Ligar mesmo assim") {
@@ -351,9 +422,15 @@ struct LinkWarningView: View {
             }
         }
         .padding(20)
-        .frame(maxWidth: 440)
         .foregroundStyle(TLColor.text)
+        #if os(iOS)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .presentationDetents([.medium, .large])
+        .presentationBackground(TLColor.bg)
+        #else
+        .frame(width: 420)
         .background(TLColor.bg)
+        #endif
     }
 }
 #endif

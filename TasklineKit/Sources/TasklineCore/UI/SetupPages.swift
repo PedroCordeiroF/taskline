@@ -30,30 +30,32 @@ struct SetupPages: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            switch page {
-            case .ask: ask
-            case .existing: existing
-            case .drawers: drawers
-            case .agents: agents
-            case .mine:
-                over("Gaveta 2 de 2 · Seu")
-                title("Agora, a sua gaveta")
-                MineConnectView(sync: sync, draft: draft, done: done,
-                                later: { page = .skipped })
-            case .skipped: skipped
+        if page == .mine {
+            MineConnectView(sync: sync, draft: draft, onboarding: true, done: done, later: { page = .skipped })
+        } else {
+            PinnedFooter {
+                switch page {
+                case .ask: ask
+                case .existing: existing
+                case .drawers: drawers
+                case .agents: agents
+                case .skipped: skipped
+                case .mine: EmptyView()
+                }
+            } footer: {
+                buttons
             }
+            .id(page)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func title(_ text: String) -> some View { Text(text).font(.title2.weight(.bold)) }
     private func over(_ text: String) -> some View { Text(text).font(.caption).foregroundStyle(TLColor.muted) }
     private func sub(_ text: String) -> some View { Text(text).font(.callout).foregroundStyle(TLColor.muted) }
 
-    private func footer(back: Page?, next: String, action: @escaping () -> Void) -> some View {
+    private func footer(back: Page?, next: String, skip: Bool = true, action: @escaping () -> Void) -> some View {
         HStack(spacing: 10) {
-            Button("Usar sem GitHub", action: done).buttonStyle(.plain).foregroundStyle(TLColor.muted)
+            if skip { withoutGitHub }
             Spacer()
             if let back { Button("Voltar") { error = nil; page = back }.buttonStyle(AeliraButtonStyle()) }
             Button(next, action: action)
@@ -63,15 +65,76 @@ struct SetupPages: View {
         }
     }
 
+    private var withoutGitHub: some View {
+        Button("Usar sem GitHub", action: done).buttonStyle(.plain).foregroundStyle(TLColor.muted)
+    }
+
+    /// Três botões não cabem nesta tela do iPhone.
+    private var skipOnDrawers: Bool {
+        #if os(iOS)
+        return false
+        #else
+        return true
+        #endif
+    }
+
+    private var agentsRepoLinked: String? { sync.needsToken ? nil : sync.repo }
+
+    @ViewBuilder private var buttons: some View {
+        switch page {
+        case .ask:
+            footer(back: nil, next: "Continuar") {
+                useMyFiles()
+                page = hasVault ? .existing : .drawers
+            }
+        case .existing:
+            footer(back: .ask, next: busy ? "Conectando…" : "Conectar") { connectExisting() }
+        case .drawers:
+            footer(back: .ask, next: "Ligar repositórios", skip: skipOnDrawers) { page = .agents }
+        case .agents:
+            if agentsRepoLinked != nil {
+                footer(back: .drawers, next: "Continuar") { draft = nil; page = .mine }
+            } else {
+                HStack {
+                    withoutGitHub
+                    Spacer()
+                    Button("Voltar") { page = .drawers }.buttonStyle(AeliraButtonStyle())
+                }
+            }
+        case .skipped:
+            HStack(spacing: 10) {
+                Button("Continuar sem ligar", action: done).buttonStyle(.plain).foregroundStyle(TLColor.muted)
+                Spacer()
+                Button("Ligar agora") { draft = nil; page = .mine }
+                    .buttonStyle(AeliraButtonStyle(filled: true))
+                    .keyboardShortcut(.defaultAction)
+            }
+        case .mine:
+            EmptyView()
+        }
+    }
+
+    private func connectExisting() {
+        busy = true
+        error = nil
+        Task {
+            error = await sync.connect(repo: agentsRepo, token: agentsToken, remember: mine.remember)
+            busy = false
+            guard error == nil else { return }
+            if mine.repo.isEmpty {
+                page = .skipped
+            } else {
+                draft = mine
+                page = .mine
+            }
+        }
+    }
+
     @ViewBuilder private var ask: some View {
         title("Conectar a um cofre que você já tem?")
         sub("Vale para quem já usa o Kuroe em outro aparelho ou já tem os repositórios no GitHub.")
         choice("Sim, já tenho", "Ligo meus repositórios e as notas descem para este \(device).", on: hasVault) { hasVault = true }
         choice("Não, estou começando", "Crio meu cofre agora.", on: !hasVault) { hasVault = false }
-        footer(back: nil, next: "Continuar") {
-            useMyFiles()
-            page = hasVault ? .existing : .drawers
-        }
     }
 
     @ViewBuilder private var existing: some View {
@@ -86,21 +149,6 @@ struct SetupPages: View {
         }
         Toggle("Lembrar neste aparelho (Chaveiro)", isOn: $mine.remember).toggleStyle(.kuroe)
         if let error { WarnLabel(error) }
-        footer(back: .ask, next: busy ? "Conectando…" : "Conectar") {
-            busy = true
-            error = nil
-            Task {
-                error = await sync.connect(repo: agentsRepo, token: agentsToken, remember: mine.remember)
-                busy = false
-                guard error == nil else { return }
-                if mine.repo.isEmpty {
-                    page = .skipped
-                } else {
-                    draft = mine
-                    page = .mine
-                }
-            }
-        }
     }
 
     @ViewBuilder private var drawers: some View {
@@ -115,23 +163,16 @@ struct SetupPages: View {
             }
         }
         sub("Dá para ligar notas entre as duas. Se uma nota dos agentes apontar para uma sua, eles veem o nome dela.")
-        footer(back: .ask, next: "Ligar repositórios") { page = .agents }
     }
 
     @ViewBuilder private var agents: some View {
         over("Gaveta 1 de 2 · Agentes")
         title("Onde os agentes trabalham")
         sub("Eles leem tudo o que estiver neste repositório.")
-        if let repo = sync.repo, !sync.needsToken {
+        if let repo = agentsRepoLinked {
             Label("Ligado a \(repo)", systemImage: "checkmark.circle").font(.callout)
-            footer(back: .drawers, next: "Continuar") { draft = nil; page = .mine }
         } else {
             GitHubConnectView(sync: sync) { draft = nil; page = .mine }
-            HStack {
-                Button("Usar sem GitHub", action: done).buttonStyle(.plain).foregroundStyle(TLColor.muted)
-                Spacer()
-                Button("Voltar") { page = .drawers }.buttonStyle(AeliraButtonStyle())
-            }
         }
     }
 
@@ -142,11 +183,6 @@ struct SetupPages: View {
             SettingRow("Não aparecem no outro aparelho", detail: "O que você escrever aqui fica aqui.") { EmptyView() }
             SettingRow("Não há cópia no GitHub", detail: "Se você perder este \(device), elas vão junto.") { EmptyView() }
             SettingRow("O resto sincroniza", detail: "Projetos, tarefas e hábitos seguem normais.", divider: false) { EmptyView() }
-        }
-        HStack(spacing: 10) {
-            Spacer()
-            Button("Ligar agora") { draft = nil; page = .mine }.buttonStyle(AeliraButtonStyle())
-            Button("Continuar sem ligar", action: done).buttonStyle(AeliraButtonStyle(filled: true))
         }
     }
 

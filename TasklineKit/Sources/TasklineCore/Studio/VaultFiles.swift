@@ -48,8 +48,10 @@ extension Vault {
         if parts.first == "projects", parts.count > 2, path != ProjectFile.path("projects/" + parts[1]) {
             return privateProject("projects/" + parts[1])
         }
-        if parts.first == "tasks", let meta, let slug = ProjectFile.value(meta, "project") {
-            return privateProject("projects/" + slug)
+        if parts.first == "tasks", let meta {
+            if let slug = ProjectFile.value(meta, "project"), privateProject("projects/" + slug) { return true }
+            if let id = ProjectFile.value(meta, "project_id").flatMap(UUID.init(uuidString:)),
+               projects().contains(where: { $0.project.id == id && privateProject($0.folder) }) { return true }
         }
         // anexo já trancado continua trancado
         return !markdown && Cofre.store(root)?.contains(path) == true

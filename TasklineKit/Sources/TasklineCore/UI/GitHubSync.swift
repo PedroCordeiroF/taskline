@@ -283,10 +283,10 @@ public final class GitHubSync: ObservableObject {
         } catch {
             return error.localizedDescription
         }
-        if let repo, repo.lowercased() != ref.description.lowercased() { leave(repo) }
         if let mine, mine.lowercased() == ref.description.lowercased() {
             return "Este é o seu repositório cifrado. Os agentes precisam de outro."
         }
+        if let repo, repo.lowercased() != ref.description.lowercased() { leave(repo) }
         token = secret
         repo = ref.description
         UserDefaults.standard.set(ref.description, forKey: Self.repoKey)

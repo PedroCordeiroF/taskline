@@ -103,6 +103,27 @@ final class CofreTests: XCTestCase {
         assertNoPlaintext(vault, ["canario", "planta"])
     }
 
+    /// Q-090-01: a tarefa ligada só pelo `project_id` também fica trancada na hora de gravar.
+    func testTaskOfPrivateProjectIsSealedByProjectID() throws {
+        let vault = vault()
+        try vault.write("projects/obra/_project.md", "---\nvisibility: private\n---\nficha\n")
+        let id = try XCTUnwrap(vault.projects().first { $0.folder == "projects/obra" }).project.id
+        try vault.write("tasks/t1.md", "---\nproject_id: \"\(id.uuidString)\"\n---\ncanario-id\n")
+        try vault.write("tasks/t2.md", "---\nproject: \"outro\"\nproject_id: \"\(id.uuidString)\"\n---\ncanario-slug\n")
+        XCTAssertEqual(vault.source("tasks/t1.md")?.contains("canario-id"), true)
+        assertNoPlaintext(vault, ["canario"])
+    }
+
+    /// Q-090-02: o índice das cópias de conflito entra na migração.
+    func testMigrationSealsConflictIndex() throws {
+        let vault = vault(unlocked: false)
+        try vault.put(Data("[{\"canario\":1}]".utf8), RepoSync.conflictsIndex)
+        Cofre.unlock(vault.root, key: key)
+        XCTAssertEqual(try vault.reseal(), 1)
+        XCTAssertNotNil(vault.data(RepoSync.conflictsIndex))
+        assertNoPlaintext(vault, ["canario"])
+    }
+
     func testOldVersionsFollowANoteThatBecamePrivate() throws {
         let vault = vault()
         try vault.write("notes/c.md", "canario-um\n")

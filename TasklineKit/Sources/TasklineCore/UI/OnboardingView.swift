@@ -42,11 +42,12 @@ public struct OnboardingView<Host: StudioHost>: View {
                     }
                 }
             }
+            // o passo 0 rola por dentro, com os botões fixos embaixo
             #if os(macOS)
             // no Mac a janela tem a altura do conteúdo
-            if step == 0 { ScrollView { page }.frame(height: 480) } else { page.id(studio.stamp + String(step)) }
+            if step == 0 { storage.frame(height: 480) } else { page.id(studio.stamp + String(step)) }
             #else
-            ScrollView { page }.id(step == 0 ? "cofre" : studio.stamp + String(step))
+            if step == 0 { storage } else { ScrollView { page }.id(studio.stamp + String(step)) }
             #endif
             if step > 0 {
                 HStack {
@@ -69,7 +70,6 @@ public struct OnboardingView<Host: StudioHost>: View {
     private var page: some View {
         VStack(alignment: .leading, spacing: 12) {
             switch step {
-            case 0: storage
             case 1: look
             default: calendar
             }
@@ -115,7 +115,8 @@ public struct OnboardingView<Host: StudioHost>: View {
     }
 
     private var storage: some View {
-        SetupPages(sync: host.github, useMyFiles: { host.useMyFiles() }, done: { step = 1 })
+        // "Usar sem GitHub" também sai do Demo
+        SetupPages(sync: host.github, useMyFiles: { host.useMyFiles() }, done: { host.useMyFiles(); step = 1 })
     }
 
     @ViewBuilder private var look: some View {
