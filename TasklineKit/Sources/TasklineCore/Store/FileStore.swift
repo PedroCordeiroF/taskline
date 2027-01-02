@@ -27,9 +27,7 @@ public struct FileStore: Sendable {
     }
 
     private func names(_ folder: String) -> [String] {
-        let dir = vault.root.appendingPathComponent(folder)
-        return ((try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? [])
-            .filter { $0.hasSuffix(".md") }.sorted().map { folder + "/" + $0 }
+        vault.files(in: folder, deep: false).filter { $0.hasSuffix(".md") }
     }
 
     private func json<T: Decodable>(_ type: T.Type, _ path: String) -> T? {

@@ -297,7 +297,7 @@ public struct ChangesView: View {
 
     @ViewBuilder private func detail(_ change: FileChange) -> some View {
         if change.isImage {
-            if let file = studio.vault.location(change.path), let data = try? Data(contentsOf: file) {
+            if let data = studio.vault.data(change.path) {
                 preview(data)
             } else {
                 hint("Imagem removida.")

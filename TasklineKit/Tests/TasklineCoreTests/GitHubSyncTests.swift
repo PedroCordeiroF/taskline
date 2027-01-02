@@ -16,6 +16,10 @@ final class FakeGitHub: @unchecked Sendable {
     private(set) var historyCalls = 0
     private var head: String?
     private var counter = 0
+    /// O endereço que este repositório de mentira atende.
+    let name: String
+    var isPrivate = true
+    init(_ name: String = "dona/notas") { self.name = name }
     /// Derruba a rede depois de tantos downloads, para simular o app suspenso no meio.
     var downloadsLeft: Int?
     var offline = false
@@ -36,14 +40,25 @@ final class FakeGitHub: @unchecked Sendable {
         return trees[tree]!.mapValues { String(decoding: blobs[$0]!, as: UTF8.self) }
     }
 
+    /// Os bytes de cada arquivo, como o GitHub guardaria.
+    var contents: [String: Data] {
+        lock.lock(); defer { lock.unlock() }
+        guard let head, let tree = commits[head]?.tree else { return [:] }
+        return trees[tree]!.mapValues { blobs[$0]! }
+    }
+
     /// Outro aparelho grava direto no repositório.
     func commit(_ changes: [String: String?], at date: Date = Date()) {
+        commit(data: changes.mapValues { $0.map { Data($0.utf8) } }, at: date)
+    }
+
+    func commit(data changes: [String: Data?], at date: Date = Date()) {
         lock.lock(); defer { lock.unlock() }
         var tree = head.map { trees[commits[$0]!.tree]! } ?? [:]
-        for (path, text) in changes {
-            guard let text else { tree[path] = nil; continue }
-            let sha = GitBlob.sha(Data(text.utf8))
-            blobs[sha] = Data(text.utf8)
+        for (path, data) in changes {
+            guard let data else { tree[path] = nil; continue }
+            let sha = GitBlob.sha(data)
+            blobs[sha] = data
             tree[path] = sha
         }
         let treeID = next(), commitID = next()
@@ -96,12 +111,11 @@ final class FakeGitHub: @unchecked Sendable {
         if url == "https://api.github.com/graphql" {
             return history(try! JSONSerialization.jsonObject(with: request.httpBody!) as! [String: Any])
         }
-        let path = String(url.split(separator: "?")[0].dropFirst("https://api.github.com/repos/dona/notas".count))
+        let path = String(url.split(separator: "?")[0].dropFirst("https://api.github.com/repos/\(name)".count))
         let body = request.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
         let method = request.httpMethod!
         if method == "PUT" {
-            commit([String(path.dropFirst("/contents/".count)):
-                String(decoding: Data(base64Encoded: body["content"] as! String)!, as: UTF8.self)])
+            commit(data: [String(path.dropFirst("/contents/".count)): Data(base64Encoded: body["content"] as! String)!])
             return json(201, [:])
         }
         lock.lock(); defer { lock.unlock() }
@@ -110,7 +124,7 @@ final class FakeGitHub: @unchecked Sendable {
         let last = String(path.split(separator: "/").last ?? "")
         switch (method, path) {
         case ("GET", ""):
-            return json(200, ["default_branch": "main", "private": true, "permissions": ["push": push]])
+            return json(200, ["default_branch": "main", "private": isPrivate, "permissions": ["push": push]])
         case ("GET", "/git/ref/heads/main"):
             return head.map { json(200, ["object": ["sha": $0]]) } ?? json(409, [:])
         case ("POST", "/git/blobs"):

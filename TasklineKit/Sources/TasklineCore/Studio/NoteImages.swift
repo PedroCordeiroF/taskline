@@ -76,22 +76,14 @@ extension Vault {
         var candidates = [folder + "/" + clean, clean, "assets/" + clean]
         if note.hasPrefix("human/") { candidates.append("human/assets/" + clean) }
         for candidate in candidates.compactMap(normalized) {
-            var isDirectory: ObjCBool = false
-            if let file = location(candidate), FileManager.default.fileExists(atPath: file.path, isDirectory: &isDirectory),
-               !isDirectory.boolValue { return candidate }
+                if location(candidate) != nil, exists(candidate) { return candidate }
         }
         return nil
     }
 
     /// Todo `.md` do vault (notas, fichas de projeto, tarefas), fora das pastas ocultas.
     private func markdownFiles() -> [String] {
-        guard let walk = FileManager.default.enumerator(atPath: root.path) else { return [] }
-        var out: [String] = []
-        for case let name as String in walk
-            where name.hasSuffix(".md") && !name.split(separator: "/").contains(where: { $0.hasPrefix(".") }) {
-            out.append(name)
-        }
-        return out
+        files(in: "").filter { $0.hasSuffix(".md") }
     }
 
     func isUsed(_ file: String, besides note: String) -> Bool {
@@ -103,13 +95,12 @@ extension Vault {
 
     /// Primeiro nome livre em `folder`; se já houver um arquivo igual, usa o que existe.
     private func destination(for file: String, in folder: String) throws -> (path: String, exists: Bool) {
-        guard let origin = location(file) else { throw VaultError.badPath }
-        let data = try Data(contentsOf: origin)
+        guard let data = data(file) else { throw VaultError.badPath }
         let name = (file as NSString).lastPathComponent
         let stem = (name as NSString).deletingPathExtension, ext = (name as NSString).pathExtension
         var path = "\(folder)/\(name)", n = 2
-        while let target = location(path), FileManager.default.fileExists(atPath: target.path) {
-            if (try? Data(contentsOf: target)) == data { return (path, true) }
+        while exists(path) {
+            if self.data(path) == data { return (path, true) }
             path = "\(folder)/\(stem)-\(n).\(ext)"
             n += 1
         }
@@ -119,9 +110,8 @@ extension Vault {
     private func copy(_ file: String, into folder: String) throws -> String {
         let target = try destination(for: file, in: folder)
         if !target.exists {
-            guard let from = location(file), let to = location(target.path) else { throw VaultError.badPath }
-            try FileManager.default.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try FileManager.default.copyItem(at: from, to: to)
+            guard let content = data(file) else { throw VaultError.badPath }
+            try put(content, target.path, secret: target.path.hasPrefix("human/"))
         }
         return target.path
     }
@@ -153,7 +143,7 @@ extension Vault {
             } else {
                 let clean = reference.path.removingPercentEncoding ?? reference.path
                 let file = "human/assets/" + (clean as NSString).lastPathComponent
-                found = location(file).map { FileManager.default.fileExists(atPath: $0.path) } == true
+                found = exists(file)
                     ? PrivateImage(file: file, linked: false) : nil
             }
             if let found, !out.contains(where: { $0.file == found.file }) { out.append(found) }
@@ -198,7 +188,7 @@ extension Vault {
                 } else if found == nil, exposing {
                     let clean = reference.path.removingPercentEncoding ?? reference.path
                     let file = "human/assets/" + (clean as NSString).lastPathComponent
-                    if location(file).map({ FileManager.default.fileExists(atPath: $0.path) }) == true {
+                    if exists(file) {
                         new = try transfer(file, to: "assets", keep: true)
                     }
                 } else if let file = found, moved, imagePath(reference.path, from: path) != file {
@@ -218,7 +208,7 @@ extension Vault {
             try write(path, doc.source, now: now, keepEvery: 0)
         }
         // só depois da nota gravada
-        for file in leaving { if let url = location(file) { try? FileManager.default.removeItem(at: url) } }
+        for file in leaving { try? erase(file) }
     }
 
     /// O clique em "Copiar para assets/": traz as imagens que a nota compartilhada usa ou perdeu.

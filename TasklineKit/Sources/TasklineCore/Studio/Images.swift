@@ -88,13 +88,11 @@ extension Vault {
         let name = NoteAssets.fileName(now: now, ext: ext)
         let stem = (name as NSString).deletingPathExtension
         var path = "\(folder)/\(name)", n = 2
-        while let file = location(path), FileManager.default.fileExists(atPath: file.path) {
+        while exists(path) {
             path = "\(folder)/\(stem)-\(n).\(ext)"
             n += 1
         }
-        guard let target = location(path) else { throw VaultError.badPath }
-        try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try data.write(to: target, options: .atomic)
+        try put(data, path, secret: isPrivate)
         return NoteAssets.link(to: path, from: note, isPrivate: isPrivate)
     }
 }

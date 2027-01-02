@@ -27,10 +27,8 @@ extension Vault {
                 let from = base.appendingPathComponent(name)
                 guard walk.fileAttributes?[.type] as? FileAttributeType == .typeRegular else { continue }
                 let path = folder + "/" + name
-                let to = root.appendingPathComponent(path)
-                if fm.fileExists(atPath: to.path) { continue }
-                try fm.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try fm.copyItem(at: from, to: to)
+                if exists(path) { continue }
+                try put(try Data(contentsOf: from), path)
                 copied.append(path)
             }
         }

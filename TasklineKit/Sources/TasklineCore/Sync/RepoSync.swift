@@ -83,6 +83,7 @@ public actor RepoSync {
     /// O que mudou aqui desde o último envio. A área humana nunca aparece.
     public func changes() -> [FileChange] {
         var state = loadState()
+        guard !Vault(root: root).isLocked else { return [] }
         let found = scan()
         retire(&state, found)
         return Set(found.shared.keys).union(state.base.keys).sorted().compactMap { path in
@@ -134,6 +135,8 @@ public actor RepoSync {
     }
 
     private func run(push: Bool, note: String?, approved: Set<String>) async throws -> Outcome {
+        // sem a chave não dá para saber o que está trancado
+        if Vault(root: root).isLocked { throw Vault.VaultError.locked }
         let info = try await api.info()
         if info.permissions?.push == false { throw GitHubError.forbidden }
         var state = loadState()
@@ -256,10 +259,13 @@ public actor RepoSync {
         }
         if let data = read(FileStore.dataPath) { files[FileStore.dataPath] = data }
         let vault = Vault(root: root)
+        // o que está no cofre também conta: é privado, e não pode virar "apagado aqui"
+        let sealed = Set((Cofre.store(root)?.paths() ?? []).filter(Self.managed))
+        for path in sealed where files[path] == nil { files[path] = read(path) }
         var out = Scan(areas: AreaMap(vault: vault))
         for (path, data) in files { out.areas.claim(from: path, data: data, vault: vault) }
         for (path, data) in files {
-            if out.areas.of(path, data: data) == .humana { out.human.insert(path) }
+            if sealed.contains(path) || out.areas.of(path, data: data) == .humana { out.human.insert(path) }
             else { out.shared[path] = GitBlob.sha(data) }
         }
         return out
@@ -434,85 +440,34 @@ public actor RepoSync {
     }
 
     private func modified(_ path: String) -> Date? {
-        (try? FileManager.default.attributesOfItem(atPath: url(path).path))?[.modificationDate] as? Date
+        Vault(root: root).modified(path)
     }
 
     // MARK: versões substituídas
 
-    private func index() -> [Replaced] {
-        read(Self.conflictsIndex).flatMap { try? JSONDecoder().decode([Replaced].self, from: $0) } ?? []
-    }
+    private var aside: SetAside { SetAside(vault: Vault(root: root)) }
 
-    private func saveIndex(_ list: [Replaced]) {
-        guard let data = try? JSONEncoder().encode(list) else { return }
-        PrivateFile.write(data, to: url(Self.conflictsIndex))
-    }
-
-    /// Copia para `conflictsPath`. O nome leva o sha: o mesmo conteúdo nunca vira duas cópias.
     @discardableResult
     private func setAside(_ data: Data, from path: String, shown: Bool = true) -> Bool {
-        var original = path
-        if let range = original.range(of: Self.leftover, options: .regularExpression) {
-            original.removeSubrange(range)
-            let ext = (path as NSString).pathExtension
-            original += ext.isEmpty ? "" : "." + ext
-        }
-        let flat = original.replacingOccurrences(of: ".aelira/", with: "") as NSString
-        let ext = flat.pathExtension
-        let copy = "\(Self.conflictsPath)/\(flat.deletingPathExtension) (\(GitBlob.sha(data).prefix(8)))"
-            + (ext.isEmpty ? "" : "." + ext)
-        PrivateFile.write(data, to: url(copy))
-        guard read(copy) == data else { return false }
-        var list = index()
-        let visible = shown || list.contains { $0.id == copy && $0.shown }
-        list.removeAll { $0.id == copy }
-        list.append(Replaced(id: copy, path: original, date: Date(), shown: visible))
-        saveIndex(list)
-        return true
+        aside.keep(data, from: path, shown: shown)
     }
 
     /// O que dá para restaurar, do mais recente para o mais antigo.
-    public func replaced() -> [Replaced] {
-        purge()
-        return index().filter(\.shown).sorted { $0.date > $1.date }.map { item in
-            var item = item
-            item.isPrivate = read(item.id).map { AreaMap(vault: Vault(root: root)).of(item.path, data: $0) == .humana } == true
-            return item
-        }
-    }
+    public func replaced() -> [Replaced] { aside.list() }
 
     /// Volta uma versão guardada. A que está no lugar é guardada antes, para dar para desfazer.
-    public func restore(_ id: String) throws -> Bool {
-        guard let item = index().first(where: { $0.id == id }), Self.managed(item.path),
-              let data = read(item.id) else { return false }
-        let current = read(item.path)
-        if let current, current != data {
-            guard setAside(current, from: item.path) else { return false }
-        }
-        if current != data { try write(item.path, data, expecting: current.map(GitBlob.sha)) }
-        saveIndex(index().filter { $0.id != id })
-        try? FileManager.default.removeItem(at: url(id))
-        return true
-    }
+    public func restore(_ id: String) throws -> Bool { try aside.restore(id) }
 
-    /// Apaga cópias com mais de `keepDays` dias.
-    func purge(now: Date = Date()) {
-        let list = index()
-        let limit = now.addingTimeInterval(-Double(Self.keepDays) * 86_400)
-        let old = list.filter { $0.date < limit }
-        guard !old.isEmpty else { return }
-        for item in old { try? FileManager.default.removeItem(at: url(item.id)) }
-        saveIndex(list.filter { $0.date >= limit })
-    }
+    func purge(now: Date = Date()) { aside.purge(now: now) }
 
     /// Nome das cópias que as versões anteriores criavam ao lado da original.
-    private static let leftover = #" \(conflito (Mac|iPhone)( \d+)?\)(\.[^./]+)?$"#
+    static let leftover = #" \(conflito (Mac|iPhone)( \d+)?\)(\.[^./]+)?$"#
 
     /// Cópias antigas que nunca subiram saem das pastas em vez de ir para o repositório.
     private func setAsideLeftovers(_ state: State, _ found: Scan) {
         for path in found.shared.keys where state.base[path] == nil
             && path.range(of: Self.leftover, options: .regularExpression) != nil {
-            if let data = read(path), setAside(data, from: path) { try? FileManager.default.removeItem(at: url(path)) }
+            if let data = read(path), setAside(data, from: path) { try? Vault(root: root).erase(path) }
         }
     }
 
@@ -548,7 +503,7 @@ public actor RepoSync {
 
     private func url(_ path: String) -> URL { root.appendingPathComponent(path) }
 
-    private func read(_ path: String) -> Data? { try? Data(contentsOf: url(path)) }
+    private func read(_ path: String) -> Data? { Vault(root: root).data(path) }
 
     /// Se o arquivo mudou enquanto baixávamos, para: a próxima rodada trata como conflito.
     private func unchanged(_ path: String, _ expected: String?) throws {
@@ -557,22 +512,14 @@ public actor RepoSync {
 
     private func write(_ path: String, _ data: Data, expecting: String?) throws {
         try unchanged(path, expecting)
-        let vault = Vault(root: root)
-        if path.hasSuffix(".md"), let text = String(data: data, encoding: .utf8), Data(text.utf8) == data {
-            // passa pelo cofre para guardar a versão anterior no histórico
-            try vault.write(path, text, keepEvery: 0)
-        } else {
-            try FileManager.default.createDirectory(at: url(path).deletingLastPathComponent(),
-                                                    withIntermediateDirectories: true)
-            try data.write(to: url(path), options: .atomic)
-        }
+        try Vault(root: root).receive(data, path)
     }
 
     private func remove(_ path: String, expecting: String?) throws {
         guard expecting != nil else { return }
         try unchanged(path, expecting)
         if path.hasSuffix(".md") { try Vault(root: root).remove(path) }
-        else { try FileManager.default.removeItem(at: url(path)) }
+        else { try Vault(root: root).erase(path) }
     }
 
     private func loadState() -> State {

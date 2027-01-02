@@ -82,13 +82,11 @@ public struct ExternalActions {
         let name = NoteAssets.fileName(now: now, ext: ext)
         let stem = (name as NSString).deletingPathExtension
         var file = "\(folder)/\(name)", n = 2
-        while let url = vault.location(file), FileManager.default.fileExists(atPath: url.path) {
+        while vault.exists(file) {
             file = "\(folder)/\(stem)-\(n).\(ext)"
             n += 1
         }
-        guard let target = vault.location(file) else { throw Vault.VaultError.badPath }
-        try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try data.write(to: target, options: .atomic)
+        try vault.put(data, file, secret: doc.isPrivate)
         if !doc.body.isEmpty, !doc.body.hasSuffix("\n") { doc.body += "\n" }
         doc.body += "\n![](\(NoteAssets.link(to: file, from: path, isPrivate: doc.isPrivate)))\n"
         if let text = text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty {

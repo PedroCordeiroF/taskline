@@ -8,7 +8,7 @@ public struct Vault: Sendable {
     private var fm: FileManager { .default }
     private var internalDir: URL { root.appendingPathComponent(".aelira") }
 
-    public enum VaultError: Error { case badPath, conflict, privateNote }
+    public enum VaultError: Error { case badPath, conflict, privateNote, locked }
 
     private func url(_ path: String) throws -> URL {
         let parts = path.split(separator: "/", omittingEmptySubsequences: false)
@@ -21,7 +21,7 @@ public struct Vault: Sendable {
     }
 
     public func source(_ path: String) -> String? {
-        (try? url(path)).flatMap { try? String(contentsOf: $0, encoding: .utf8) }
+        (try? url(path)) == nil ? nil : data(path).flatMap { String(data: $0, encoding: .utf8) }
     }
 
     public func read(_ path: String) -> StudioDoc? {
@@ -69,20 +69,19 @@ public struct Vault: Sendable {
 
     /// Igual, mas só abre os arquivos que mudaram desde a última vez.
     public func taskReferences(cache: inout [String: TaskRefEntry]) -> [UUID: [String]] {
-        let base = root.appendingPathComponent("tasks")
         var out: [UUID: [String]] = [:]
         var next: [String: TaskRefEntry] = [:]
-        for name in (try? fm.contentsOfDirectory(atPath: base.path)) ?? [] where name.hasSuffix(".md") {
-            let path = base.appendingPathComponent(name).path
+        for file in files(in: "tasks", deep: false) where file.hasSuffix(".md") {
+            let path = root.appendingPathComponent(file).path
             let attributes = try? fm.attributesOfItem(atPath: path)
-            let modified = attributes?[.modificationDate] as? Date ?? .distantPast
+            let modified = attributes?[.modificationDate] as? Date ?? self.modified(file) ?? .distantPast
             let size = (attributes?[.size] as? NSNumber)?.intValue ?? -1
             let entry: TaskRefEntry
             if let old = cache[path], old.modified == modified, old.size == size {
                 entry = old
             } else {
                 var id: UUID?, names: [String] = []
-                if let source = source("tasks/" + name), source.contains("[[") {
+                if let source = source(file), source.contains("[[") {
                     id = Frontmatter.parse(source).0.text("id").flatMap(UUID.init(uuidString:))
                     names = Wikilink.targets(source)
                 }
@@ -102,11 +101,9 @@ public struct Vault: Sendable {
         var out: [StudioDoc] = []
         let hidden = AreaMap(vault: self).folders
         for folder in StudioFolder.allCases {
-            let base = root.appendingPathComponent(folder.rawValue)
-            guard let walk = fm.enumerator(atPath: base.path) else { continue }
-            for case let name as String in walk where name.hasSuffix(".md") {
-                if (name as NSString).lastPathComponent == ProjectFile.name { continue }
-                if var doc = parsed(folder.rawValue + "/" + name) {
+            for path in files(in: folder.rawValue) where path.hasSuffix(".md") {
+                if (path as NSString).lastPathComponent == ProjectFile.name { continue }
+                if var doc = parsed(path) {
                     doc.inPrivateProject = hidden.contains { doc.id.hasPrefix($0) }
                     if folder == .projects { doc.projectName = doc.group.flatMap { names[$0] } }
                     out.append(doc)
@@ -118,22 +115,21 @@ public struct Vault: Sendable {
 
     /// Grava, guardando antes a versão anterior. `keepEvery` evita uma cópia a cada tecla.
     public func write(_ path: String, _ text: String, now: Date = Date(), keepEvery: TimeInterval = 120) throws {
-        let target = try url(path)
+        _ = try url(path)
         if let old = source(path), old != text {
             let last = history(path).first?.date
             if last == nil || now.timeIntervalSince(last!) >= keepEvery { try snapshot(path, old, now: now) }
         }
-        try makeParent(target)
-        try Data(text.utf8).write(to: target, options: .atomic)
+        try put(Data(text.utf8), path)
     }
 
     public func write(_ doc: StudioDoc, now: Date = Date()) throws { try write(doc.id, doc.source, now: now) }
 
     /// Tira o documento das pastas; a última versão fica no histórico.
     public func remove(_ path: String, now: Date = Date()) throws {
-        let file = try url(path)
+        _ = try url(path)
         if let old = source(path) { try snapshot(path, old, now: now) }
-        try fm.removeItem(at: file)
+        try erase(path)
     }
 
     /// Primeiro nome livre para um título numa pasta.
@@ -163,7 +159,7 @@ public struct Vault: Sendable {
                 }
             }
         }
-        return out.sorted()
+        return Set(out).union(StudioFolder.allCases.flatMap { sealedFolders(in: $0.rawValue) }).sorted()
     }
 
     /// Caminho no disco, para "Abrir no Finder".
@@ -180,18 +176,44 @@ public struct Vault: Sendable {
         guard let clean = Self.folderName(name) else { throw VaultError.badPath }
         let path = parent + "/" + clean
         let target = try url(path)
-        guard !fm.fileExists(atPath: target.path) else { throw VaultError.conflict }
-        try fm.createDirectory(at: target, withIntermediateDirectories: true)
+        guard !fm.fileExists(atPath: target.path), !directories().contains(path) else { throw VaultError.conflict }
+        if Area.of(path: path) == .humana, let store = Cofre.store(root) {
+            try store.write(Data(), to: path + "/")
+        } else {
+            try fm.createDirectory(at: target, withIntermediateDirectories: true)
+        }
         return path
     }
 
     /// Muda o arquivo de lugar levando o histórico junto. Devolve o caminho novo.
     private func relocate(_ path: String, to newPath: String) throws {
-        let from = try url(path), to = try url(newPath)
-        try makeParent(to)
-        try fm.moveItem(at: from, to: to)
-        let old = historyDir(path), new = historyDir(newPath)
-        if fm.fileExists(atPath: old.path), !fm.fileExists(atPath: new.path) { try fm.moveItem(at: old, to: new) }
+        _ = try url(path)
+        _ = try url(newPath)
+        try moveFile(path, to: newPath)
+        try moveHistory(path, to: newPath)
+    }
+
+    private func moveHistory(_ path: String, to newPath: String) throws {
+        let old = historyFolder(path), new = historyFolder(newPath)
+        guard files(in: new).isEmpty else { return }
+        for version in files(in: old) { try moveFile(version, to: new + version.dropFirst(old.count)) }
+        try? fm.removeItem(at: root.appendingPathComponent(old))
+    }
+
+    /// Leva tudo o que está numa pasta, do disco e do cofre.
+    private func moveFolder(_ path: String, to target: String) throws {
+        let sealed = Cofre.store(root)?.paths().filter { $0.hasPrefix(path + "/") } ?? []
+        var isFolder: ObjCBool = false
+        if fm.fileExists(atPath: try url(path).path, isDirectory: &isFolder), isFolder.boolValue {
+            try fm.moveItem(at: try url(path), to: try url(target))
+        }
+        guard let store = Cofre.store(root) else { return }
+        for old in sealed {
+            guard let content = store.read(old) else { continue }
+            let new = target + old.dropFirst(path.count)
+            if new.hasSuffix("/") { try store.write(content, to: new) } else { try put(content, new) }
+            try store.remove(old)
+        }
     }
 
     /// Troca o título (e o nome do arquivo) e atualiza os `[[links]]` que apontavam para ele.
@@ -255,13 +277,10 @@ public struct Vault: Sendable {
         let target = parts.joined(separator: "/")
         guard target != path else { return path }
         let destination = try url(target)
-        guard !fm.fileExists(atPath: destination.path) else { throw VaultError.conflict }
+        guard !fm.fileExists(atPath: destination.path), !directories().contains(target) else { throw VaultError.conflict }
         let inside = docs().filter { $0.id.hasPrefix(path + "/") }.map(\.id)
-        try fm.moveItem(at: try url(path), to: destination)
-        for id in inside {
-            let old = historyDir(id), new = historyDir(target + id.dropFirst(path.count))
-            if fm.fileExists(atPath: old.path), !fm.fileExists(atPath: new.path) { try? fm.moveItem(at: old, to: new) }
-        }
+        try moveFolder(path, to: target)
+        for id in inside { try? moveHistory(id, to: target + id.dropFirst(path.count)) }
         return target
     }
 
@@ -270,7 +289,11 @@ public struct Vault: Sendable {
         guard path.split(separator: "/").count > 1 else { throw VaultError.badPath }
         for doc in docs() where doc.id.hasPrefix(path + "/") { try remove(doc.id, now: now) }
         if source(ProjectFile.path(path)) != nil { try remove(ProjectFile.path(path), now: now) }
-        try fm.removeItem(at: try url(path))
+        for sealed in Cofre.store(root)?.paths() ?? [] where sealed.hasPrefix(path + "/") {
+            try Cofre.store(root)?.remove(sealed)
+        }
+        let folder = try url(path)
+        if fm.fileExists(atPath: folder.path) { try fm.removeItem(at: folder) }
     }
 
     // MARK: Versões
@@ -280,25 +303,28 @@ public struct Vault: Sendable {
         public var date: Date
     }
 
-    private func historyDir(_ path: String) -> URL {
-        internalDir.appendingPathComponent("history").appendingPathComponent(path.replacingOccurrences(of: "/", with: "__"))
+    private func historyFolder(_ path: String) -> String {
+        ".aelira/history/" + path.replacingOccurrences(of: "/", with: "__")
     }
 
     private func snapshot(_ path: String, _ text: String, now: Date) throws {
-        let file = historyDir(path).appendingPathComponent(String(format: "%015.3f.md", now.timeIntervalSince1970))
-        try makeParent(file)
-        try Data(text.utf8).write(to: file, options: .atomic)
+        try snapshot(path, Data(text.utf8), now: now)
+    }
+
+    func snapshot(_ path: String, _ data: Data, now: Date) throws {
+        let file = historyFolder(path) + "/" + String(format: "%015.3f.md", now.timeIntervalSince1970)
+        try put(data, file)
     }
 
     public func history(_ path: String) -> [Version] {
-        let names = (try? fm.contentsOfDirectory(atPath: historyDir(path).path)) ?? []
+        let names = files(in: historyFolder(path), deep: false).map { ($0 as NSString).lastPathComponent }
         return names.compactMap { name in
             Double(name.dropLast(3)).map { Version(id: name, date: Date(timeIntervalSince1970: $0)) }
         }.sorted { $0.date > $1.date }
     }
 
     public func versionText(_ path: String, _ version: Version) -> String? {
-        try? String(contentsOf: historyDir(path).appendingPathComponent(version.id), encoding: .utf8)
+        source(historyFolder(path) + "/" + version.id)
     }
 
     public func restore(_ path: String, _ version: Version, now: Date = Date()) throws {
@@ -308,24 +334,21 @@ public struct Vault: Sendable {
 
     // MARK: Propostas das IAs
 
-    private var proposalsDir: URL { internalDir.appendingPathComponent("proposals") }
+    private static let proposalsFolder = ".aelira/proposals"
 
     public func proposals() -> [Proposal] {
-        let names = (try? fm.contentsOfDirectory(atPath: proposalsDir.path)) ?? []
-        return names.compactMap { name in
-            (try? Data(contentsOf: proposalsDir.appendingPathComponent(name)))
-                .flatMap { try? JSONDecoder().decode(Proposal.self, from: $0) }
+        return files(in: Self.proposalsFolder, deep: false).compactMap { path in
+            data(path).flatMap { try? JSONDecoder().decode(Proposal.self, from: $0) }
         }.sorted { $0.created < $1.created }
     }
 
     public func save(_ proposal: Proposal) throws {
-        let file = proposalsDir.appendingPathComponent(proposal.id.uuidString + ".json")
-        try makeParent(file)
-        try JSONEncoder().encode(proposal).write(to: file, options: .atomic)
+        let secret = isSecret(proposal.target, Data(proposal.proposed.utf8)) || read(proposal.target)?.isPrivate == true
+        try put(JSONEncoder().encode(proposal), Self.proposalsFolder + "/" + proposal.id.uuidString + ".json", secret: secret)
     }
 
     public func discard(_ proposal: Proposal) {
-        try? fm.removeItem(at: proposalsDir.appendingPathComponent(proposal.id.uuidString + ".json"))
+        try? erase(Self.proposalsFolder + "/" + proposal.id.uuidString + ".json")
     }
 
     /// Aceita. Se a pessoa mexeu no arquivo depois, só grava com `force` (a versão dela fica no histórico).
@@ -352,7 +375,7 @@ public struct Vault: Sendable {
 
     /// Bytes de uma imagem da nota: ao lado dela, na raiz do vault ou em `assets/`.
     public func image(_ path: String, from note: String) -> Data? {
-        imagePath(path, from: note).flatMap(location).flatMap { try? Data(contentsOf: $0) }
+        imagePath(path, from: note).flatMap { data($0) }
     }
 
     /// Desenho ou anexo dentro de `assets/`.
