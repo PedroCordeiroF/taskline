@@ -15,7 +15,6 @@ public struct OnboardingView<Host: StudioHost>: View {
     private let allowCalendar: () -> Void
     private let close: () -> Void
     @State private var step = 0
-    @State private var github = false
     @Environment(\.colorScheme) private var scheme
     @Environment(\.openURL) private var openURL
 
@@ -45,20 +44,21 @@ public struct OnboardingView<Host: StudioHost>: View {
             }
             #if os(macOS)
             // no Mac a janela tem a altura do conteúdo
-            if step == 0, github { ScrollView { page }.frame(height: 460) } else { page.id(studio.stamp + String(step)) }
+            if step == 0 { ScrollView { page }.frame(height: 480) } else { page.id(studio.stamp + String(step)) }
             #else
-            ScrollView { page }.id(studio.stamp + String(step))
+            ScrollView { page }.id(step == 0 ? "cofre" : studio.stamp + String(step))
             #endif
-            HStack {
-                Button("Pular") { finish() }.buttonStyle(.plain).foregroundStyle(TLColor.muted)
-                Spacer()
-                if step > 0 { Button("Voltar") { step -= 1 }.buttonStyle(AeliraButtonStyle()) }
-                Button(step == 2 ? "Começar" : "Continuar") {
-                    if step == 0 { host.useMyFiles() }
-                    if step == 2 { finish() } else { step += 1 }
+            if step > 0 {
+                HStack {
+                    Button("Pular") { finish() }.buttonStyle(.plain).foregroundStyle(TLColor.muted)
+                    Spacer()
+                    Button("Voltar") { step -= 1 }.buttonStyle(AeliraButtonStyle())
+                    Button(step == 2 ? "Começar" : "Continuar") {
+                        if step == 2 { finish() } else { step += 1 }
+                    }
+                    .buttonStyle(AeliraButtonStyle(filled: true))
+                    .keyboardShortcut(.defaultAction)
                 }
-                .buttonStyle(AeliraButtonStyle(filled: true))
-                .keyboardShortcut(.defaultAction)
             }
         }
         .padding(22)
@@ -114,43 +114,8 @@ public struct OnboardingView<Host: StudioHost>: View {
         close()
     }
 
-    private func choice(_ title: String, _ detail: String, symbol: String, on: Bool, pick: @escaping () -> Void) -> some View {
-        Button(action: pick) {
-            HStack(spacing: 12) {
-                Image(systemName: symbol).font(.title2).foregroundStyle(TLColor.accentText).frame(width: 34)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.headline)
-                    Text(detail).font(.caption).foregroundStyle(TLColor.muted).multilineTextAlignment(.leading)
-                }
-                Spacer(minLength: 0)
-                Image(systemName: on ? "largecircle.fill.circle" : "circle").foregroundStyle(on ? TLColor.accentText : TLColor.faint)
-            }
-            .padding(14)
-            .background(on ? TLColor.accentSoft : TLColor.card, in: RoundedRectangle(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(on ? TLColor.accent : TLColor.line))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(on ? .isSelected : [])
-    }
-
-    @ViewBuilder private var storage: some View {
-        Text("Onde ficam as suas notas?").font(.title2.weight(.bold))
-        choice("Só neste aparelho", "Arquivos .md no seu aparelho. Nada sai dele.", symbol: "internaldrive", on: !github) {
-            github = false
-        }
-        choice("Repositório privado no GitHub", "Criar ou ligar um repositório seu para Mac e iPhone verem o mesmo.",
-               symbol: "arrow.triangle.2.circlepath", on: github) { github = true }
-        if github {
-            if let repo = host.github.repo, !host.github.needsToken {
-                Label("Ligado a \(repo)", systemImage: "checkmark.circle").font(.callout)
-            } else {
-                GitHubConnectView(sync: host.github) {
-                    host.useMyFiles()
-                    step = 1
-                }
-            }
-        }
+    private var storage: some View {
+        SetupPages(sync: host.github, useMyFiles: { host.useMyFiles() }, done: { step = 1 })
     }
 
     @ViewBuilder private var look: some View {

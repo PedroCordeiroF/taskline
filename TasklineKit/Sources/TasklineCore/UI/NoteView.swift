@@ -130,6 +130,15 @@ public struct NoteView<Host: StudioHost>: View {
             SendSheet(studio: studio, subject: doc.id, title: doc.title, project: doc.project, linked: Markdown.links(doc.body))
         }
         .sheet(isPresented: $history) { HistorySheet(studio: studio, path: doc.id) }
+        .sheet(item: Binding(get: { studio.linkWarning.flatMap { $0.note == doc.id ? $0 : nil } },
+                             set: { studio.linkWarning = $0 })) { pending in
+            LinkWarningView(title: pending.title,
+                            proceed: {
+                                studio.linkWarning = nil
+                                pending.insert()
+                            },
+                            cancel: { studio.linkWarning = nil })
+        }
         .alert("Criar tarefa a partir de nota privada?",
                isPresented: Binding(get: { privateLines != nil }, set: { if !$0 { privateLines = nil } })) {
             Button("Criar tarefa") { if let lines = privateLines { promote(lines) } }
@@ -466,6 +475,12 @@ public struct NoteView<Host: StudioHost>: View {
                 studio.message = "Nota salva."
             })
         actions.suggest = { query, limit in studio.linkSuggestions(query, from: id, host: host, limit: limit) }
+        actions.intercept = { item, insert in
+            guard item.kind == .note, LinkWarning.enabled, host.github.repo != nil, !host.isDemo,
+                  studio.exposesName(item.title, from: id) else { return false }
+            studio.linkWarning = StudioModel.PendingLink(note: id, title: item.title, insert: insert)
+            return true
+        }
         actions.create = { title in studio.createNote(title, near: id, today: host.today) }
         actions.tasks = { lines in ask(lines.map { first + $0 }) }
         actions.undo = { studio.undoLastPromotion(host: host) }

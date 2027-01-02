@@ -232,4 +232,54 @@ final class CofreTests: XCTestCase {
         XCTAssertEqual(agents.files, ["tasks/aberta.md": "publico\n"])
         XCTAssertFalse(agents.bodies.contains { $0.contains("canario") })
     }
+
+    // MARK: ligar o segundo repositório
+
+    func testSetupRefusesSameRepoAndWarnsSharedToken() async throws {
+        let mac = vault(unlocked: false)
+        func check(_ repo: String, agentsToken: String? = "token-dos-agentes", allow: Bool = false,
+                   saved: String? = nil, sees: Bool) async -> MineCheck {
+            let server = mineServer.transport
+            return await CofreSetup.check(repo: repo, token: "token-meu", agents: "dona/notas", agentsToken: agentsToken,
+                                          allowShared: allow, savedCode: saved, root: mac.root) { request in
+                if !sees, request.value(forHTTPHeaderField: "Authorization")?.contains("token-dos-agentes") == true {
+                    return HTTPReply(status: 404)
+                }
+                return try await server(request)
+            }
+        }
+        for same in ["dona/notas", "https://github.com/Dona/Notas.git", " dona/notas/ "] {
+            let result = await check(same, sees: false)
+            XCTAssertEqual(result, .failed("Este é o repositório dos agentes. Use outro só para as suas notas."))
+        }
+        let shared = await check("dona/meu", sees: true)
+        XCTAssertEqual(shared, .shared)
+        let unverified = await check("dona/meu", agentsToken: nil, sees: false)
+        XCTAssertEqual(unverified, .unverified)
+        guard case .newKey(let code) = await check("dona/meu", sees: false) else { return XCTFail("esperava chave nova") }
+        XCTAssertNotNil(CofreKey(code: code))
+
+        // depois de criado o cofre, outro aparelho pede o código ou usa o que chegou pelo Chaveiro
+        Cofre.unlock(mac.root, key: key)
+        try mac.write("human/a.md", "canario\n")
+        _ = try await sync(mac, "Mac").sync()
+        let phone = vault(unlocked: false)
+        let api = RepoRef("dona/meu")!
+        let asked = await CofreSetup.check(repo: "dona/meu", token: "token-meu", agents: nil, agentsToken: nil,
+                                           allowShared: false, savedCode: nil, root: phone.root,
+                                           transport: mineServer.transport)
+        XCTAssertEqual(asked, .needsKey)
+        let ready = await CofreSetup.check(repo: "dona/meu", token: "token-meu", agents: nil, agentsToken: nil,
+                                           allowShared: false, savedCode: key.code, root: phone.root,
+                                           transport: mineServer.transport)
+        XCTAssertEqual(ready, .ready(key.code))
+        let typo = await CofreSetup.verify(code: "ABC", repo: api, token: "t", root: phone.root, transport: mineServer.transport)
+        XCTAssertEqual(typo, "Confira o código: algum caractere está errado.")
+        let other = await CofreSetup.verify(code: CofreKey.generate().code, repo: api, token: "t", root: phone.root,
+                                            transport: mineServer.transport)
+        XCTAssertEqual(other?.hasPrefix("Este código não abre dona/meu"), true)
+        let right = await CofreSetup.verify(code: key.formatted, repo: api, token: "t", root: phone.root,
+                                            transport: mineServer.transport)
+        XCTAssertNil(right)
+    }
 }

@@ -246,6 +246,26 @@ public final class StudioModel: ObservableObject {
     @Published public var graphSelection: String?
     @Published public var expanded: Set<String> = Set(StudioFolder.allCases.map(\.rawValue))
     @Published public var message = ""
+    /// Ligação esperando a pessoa decidir se os agentes podem ver o nome.
+    struct PendingLink: Identifiable {
+        let id = UUID()
+        /// A nota onde se escreve: só a tela dela pergunta.
+        let note: String
+        let title: String
+        let insert: () -> Void
+    }
+    @Published var linkWarning: PendingLink?
+
+    /// Ligar `title` a partir de `note` mostra aos agentes o nome de uma nota privada.
+    func exposesName(_ title: String, from note: String) -> Bool {
+        var areas = AreaMap(vault: vault)
+        func secret(_ path: String) -> Bool {
+            guard let data = vault.data(path) else { return Area.of(path: path) == .humana }
+            areas.claim(from: path, data: data, vault: vault)
+            return areas.of(path, data: data) == .humana
+        }
+        return !secret(note) && docs.first { $0.title == title }.map { secret($0.id) } == true
+    }
     /// Muda quando tema ou vidro mudam; a raiz usa como identidade.
     @Published public private(set) var stamp = Appearance.stamp
     /// Abertas há pouco (para o ⌘K), mais recente primeiro.

@@ -517,7 +517,7 @@ public struct SyncSettings<Host: StudioHost>: View {
                 SettingRow("Arquivos do Estúdio", detail: "Arquivos .md neste aparelho. Cada mudança guarda a versão anterior.") {
                     Button("Copiar caminho") { Clipboard.copy(studio.vault.root.path) }.buttonStyle(AeliraButtonStyle())
                 }
-                SettingRow("GitHub", detail: host.isDemo ? "O modo Demo nunca envia nada." : "Repositório privado seu.",
+                SettingRow("GitHub", detail: host.isDemo ? "O modo Demo nunca envia nada." : "Repositórios privados seus.",
                            divider: false) {
                     SyncBadge(sync: host.github) { Task { await host.github.syncNow() } }
                 }
@@ -525,7 +525,10 @@ public struct SyncSettings<Host: StudioHost>: View {
             if host.isDemo {
                 Button("Usar meus arquivos") { host.useMyFiles() }.buttonStyle(AeliraButtonStyle(filled: true))
             } else {
-                GitHubSection(sync: host.github)
+                GitHubSection(sync: host.github) {
+                    studio.settingsOpen = false
+                    studio.section = .changes
+                }
                 Button("Ver o modo Demo") { host.useDemo() }.buttonStyle(AeliraButtonStyle())
             }
             Button {
@@ -546,43 +549,113 @@ public struct SyncSettings<Host: StudioHost>: View {
     }
 }
 
-/// Conectar, ver conflitos e desconectar.
+/// Os dois repositórios, o código, os avisos e os conflitos.
 private struct GitHubSection: View {
     @ObservedObject var sync: GitHubSync
+    let openChanges: () -> Void
+    @State private var changing: Drawer?
+    @AppStorage(LinkWarning.key) private var warnLinks = true
+
+    private enum Drawer { case agents, mine }
 
     var body: some View {
-        SettingGroup("GitHub") {
-            VStack(alignment: .leading, spacing: 10) {
-                if let warning = sync.keyWarning {
-                    Text(warning).font(.callout).foregroundStyle(TLColor.warn).textSelection(.enabled)
+        VStack(alignment: .leading, spacing: 14) {
+            SettingGroup("Repositórios") {
+                VStack(alignment: .leading, spacing: 10) {
+                    if let warning = sync.keyWarning {
+                        Text(warning).font(.callout).foregroundStyle(TLColor.warn).textSelection(.enabled)
+                    }
+                    agents
+                    Divider()
+                    mine
+                    if sync.mine != nil || sync.needsCode {
+                        Divider()
+                        if sync.needsCode {
+                            CodeEntryView(open: { await sync.enterCode($0) })
+                        } else {
+                            ShowCodeRow(sync: sync)
+                        }
+                    }
+                    problems
                 }
-                if let repo = sync.repo, !sync.needsToken {
-                    Text(repo).font(.headline)
-                    if case .failed(let message) = sync.status {
-                        Text(message).font(.callout).foregroundStyle(TLColor.warn)
-                    }
-                    if !sync.held.isEmpty {
-                        Text("Não enviados, porque parecem ter uma chave ou senha. Revise em Alterações:\n" + sync.held.joined(separator: "\n"))
-                            .font(.callout).foregroundStyle(TLColor.warn).textSelection(.enabled)
-                    }
-                    if !sync.conflicts.isEmpty {
-                        Text("Mudaram aqui e no GitHub. Ficou a versão mais recente; a outra está em Alterações › Substituídas recentemente:\n" + sync.conflicts.joined(separator: "\n"))
-                            .font(.callout).foregroundStyle(TLColor.warn).textSelection(.enabled)
-                        Button("Entendi") { sync.clearConflicts() }.buttonStyle(AeliraButtonStyle())
-                    }
-                    Toggle("Revisar antes de enviar (envio só por Alterações)",
-                           isOn: Binding(get: { sync.reviewBeforeSending }, set: { sync.reviewBeforeSending = $0 }))
-                        .toggleStyle(.kuroe)
-                    HStack(spacing: 10) {
-                        Button("Sincronizar agora") { Task { await sync.syncNow() } }.buttonStyle(AeliraButtonStyle())
-                        Button("Desconectar") { sync.disconnect() }.buttonStyle(AeliraButtonStyle())
-                    }
-                } else {
-                    GitHubConnectView(sync: sync)
-                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(14)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(14)
+            SettingGroup("Avisos") {
+                VStack(alignment: .leading, spacing: 4) {
+                    Toggle("Avisar antes de expor um nome", isOn: $warnLinks).toggleStyle(.kuroe)
+                    Text("Ao ligar uma nota dos agentes a uma nota sua." + (warnLinks ? "" : " Desligado por você."))
+                        .font(.caption).foregroundStyle(TLColor.muted)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(14)
+            }
+        }
+    }
+
+    private func row(_ title: String, _ detail: String, button: String?, action: @escaping () -> Void) -> some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.callout.weight(.semibold))
+                Text(detail).font(.caption).foregroundStyle(TLColor.muted).textSelection(.enabled)
+            }
+            Spacer(minLength: 8)
+            if let button { Button(button, action: action).buttonStyle(AeliraButtonStyle()) }
+        }
+    }
+
+    @ViewBuilder private var agents: some View {
+        if let repo = sync.repo, !sync.needsToken, changing != .agents {
+            row("Agentes", repo + " · " + sync.status.title.lowercased(), button: "Trocar") { changing = .agents }
+            Toggle("Revisar antes de enviar (envio só por Alterações)",
+                   isOn: Binding(get: { sync.reviewBeforeSending }, set: { sync.reviewBeforeSending = $0 }))
+                .toggleStyle(.kuroe)
+            HStack(spacing: 10) {
+                Button("Sincronizar agora") { Task { await sync.syncNow() } }.buttonStyle(AeliraButtonStyle())
+                Button("Desconectar") { sync.disconnect() }.buttonStyle(AeliraButtonStyle())
+            }
+        } else {
+            Text("Agentes").font(.callout.weight(.semibold))
+            GitHubConnectView(sync: sync) { changing = nil }
+            if changing == .agents { Button("Cancelar") { changing = nil }.buttonStyle(AeliraButtonStyle()) }
+        }
+    }
+
+    @ViewBuilder private var mine: some View {
+        if let repo = sync.mine, !sync.mineNeedsToken, changing != .mine {
+            row("Seu", repo + " · trancado", button: "Trocar") { changing = .mine }
+            if sync.mineShared {
+                WarnLabel("O token dos agentes também abre este repositório. Eles não leem o que está trancado, mas podem apagar ou trocar arquivos.")
+            }
+            Button("Desconectar o seu") { sync.disconnectMine() }.buttonStyle(AeliraButtonStyle())
+        } else if changing == .mine || sync.mineNeedsToken {
+            Text("Seu").font(.callout.weight(.semibold))
+            MineConnectView(sync: sync, done: { changing = nil }, later: { changing = nil })
+        } else {
+            row("Seu", "Suas notas privadas ficam só neste aparelho.", button: "Ligar") { changing = .mine }
+        }
+    }
+
+    @ViewBuilder private var problems: some View {
+        if case .failed(let message) = sync.status {
+            Text(message).font(.callout).foregroundStyle(TLColor.warn)
+        }
+        if !sync.exposed.isEmpty {
+            WarnLabel("\(sync.exposed.count) arquivos privados antigos no repositório. Atualize Mac e iPhone antes de remover.")
+            Button("Ver em Alterações", action: openChanges).buttonStyle(AeliraButtonStyle())
+        }
+        if let old = sync.leftBehind {
+            WarnLabel("O repositório \(old) ainda guarda arquivos privados antigos. Atualize Mac e iPhone e apague-os no GitHub.")
+            Button("Já apaguei") { sync.forgetLeftBehind() }.buttonStyle(AeliraButtonStyle())
+        }
+        if !sync.held.isEmpty {
+            Text("Não enviados, porque parecem ter uma chave ou senha. Revise em Alterações:\n" + sync.held.joined(separator: "\n"))
+                .font(.callout).foregroundStyle(TLColor.warn).textSelection(.enabled)
+        }
+        if !sync.conflicts.isEmpty {
+            Text("Mudaram aqui e no GitHub. Ficou a versão mais recente; a outra está em Alterações › Substituídas recentemente:\n" + sync.conflicts.joined(separator: "\n"))
+                .font(.callout).foregroundStyle(TLColor.warn).textSelection(.enabled)
+            Button("Entendi") { sync.clearConflicts() }.buttonStyle(AeliraButtonStyle())
         }
     }
 }
@@ -596,7 +669,7 @@ public struct AgentSettings: View {
                 SettingRow("Tudo chega como rascunho", detail: "O que um agente produz espera o seu OK.") {
                     Image(systemName: "hand.raised").foregroundStyle(TLColor.muted)
                 }
-                SettingRow("Minha área é privada", detail: "Nunca é enviada sem você escolher.", divider: false) {
+                SettingRow("Minha área é privada", detail: "Os agentes não recebem. Vai só trancada, para o seu repositório.", divider: false) {
                     Image(systemName: "lock").foregroundStyle(TLColor.muted)
                 }
             }

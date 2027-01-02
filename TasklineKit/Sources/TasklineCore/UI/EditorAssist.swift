@@ -50,6 +50,8 @@ final class AssistController: ObservableObject {
     /// Preenchidos pela tela da nota.
     var search: ((String, Int) -> [LinkSuggest.Item])?
     var create: ((String) -> Void)?
+    /// `true` quando a tela vai perguntar antes; ela chama `insert` se a pessoa confirmar.
+    var intercept: ((LinkSuggest.Item, _ insert: @escaping () -> Void) -> Bool)?
     var promote: (([Int]) -> Void)?
     var undo: (() -> Bool)?
     /// Preenchidos pelo editor.
@@ -127,6 +129,14 @@ final class AssistController: ObservableObject {
         let i = index ?? selected
         guard let link, items.indices.contains(i) else { return }
         let item = items[i]
+        if intercept?(item, { [weak self] in self?.insert(item, at: link) }) == true {
+            set(link: nil)
+            return
+        }
+        insert(item, at: link)
+    }
+
+    private func insert(_ item: LinkSuggest.Item, at link: Link) {
         if item.kind == .create { create?(item.title) }
         let ns = text() as NSString
         var length = link.length

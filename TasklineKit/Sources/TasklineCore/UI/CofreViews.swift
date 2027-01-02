@@ -1,0 +1,359 @@
+#if canImport(SwiftUI)
+import SwiftUI
+import UniformTypeIdentifiers
+
+private var deviceName: String {
+    #if os(iOS)
+    return "iPhone"
+    #else
+    return "Mac"
+    #endif
+}
+
+/// Campo com rótulo, como no formulário do GitHub.
+struct LabeledField<Content: View>: View {
+    let title: String
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.caption).foregroundStyle(TLColor.muted)
+            content
+                .textFieldStyle(.plain)
+                .autocorrectionDisabled()
+                #if os(iOS)
+                .textInputAutocapitalization(.never)
+                #endif
+                .accessibilityLabel(title)
+                .padding(10)
+                .background(TLColor.card, in: RoundedRectangle(cornerRadius: 10))
+                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(TLColor.line))
+        }
+    }
+}
+
+struct WarnLabel: View {
+    let text: String
+
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Label(text, systemImage: "exclamationmark.triangle")
+            .font(.callout).foregroundStyle(TLColor.warn).textSelection(.enabled)
+    }
+}
+
+/// O código em duas linhas, com copiar e salvar.
+struct CodeCard: View {
+    let code: String
+    @State private var saving = false
+    @State private var copied = false
+
+    private var formatted: String { CofreKey(code: code)?.formatted ?? code }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Código de recuperação").font(.caption).foregroundStyle(TLColor.muted)
+            Text(formatted)
+                .font(.title3.monospaced().weight(.bold))
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity)
+                .padding(12)
+                .background(TLColor.card, in: RoundedRectangle(cornerRadius: 10))
+                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(TLColor.line))
+            HStack(spacing: 10) {
+                Button(copied ? "Copiado" : "Copiar") { Clipboard.copy(formatted); copied = true }
+                    .buttonStyle(AeliraButtonStyle())
+                Button("Salvar arquivo") { saving = true }.buttonStyle(AeliraButtonStyle())
+            }
+        }
+        .fileExporter(isPresented: $saving, document: CodeFile(text: "Kuroe — código de recuperação\n\n\(formatted)\n"),
+                      contentType: .plainText, defaultFilename: "codigo-de-recuperacao-kuroe") { _ in }
+    }
+}
+
+private struct CodeFile: FileDocument {
+    static var readableContentTypes: [UTType] { [.plainText] }
+    var text: String
+
+    init(text: String) { self.text = text }
+
+    init(configuration: ReadConfiguration) throws {
+        text = String(decoding: configuration.file.regularFileContents ?? Data(), as: UTF8.self)
+    }
+
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: Data(text.utf8))
+    }
+}
+
+/// "Abra suas notas neste aparelho": a chave não chegou e o código precisa ser digitado.
+struct CodeEntryView: View {
+    /// Devolve a mensagem de erro, ou nil.
+    let open: (String) async -> String?
+    var later: (() -> Void)?
+    @State private var code = ""
+    @State private var error: String?
+    @State private var busy = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Abra suas notas neste \(deviceName)").font(.title3.weight(.bold))
+            Text("Falta a chave: digite o código que você guardou.").font(.callout).foregroundStyle(TLColor.muted)
+            LabeledField(title: "Código de recuperação") {
+                TextField("XXXX-XXXX-XXXX-XXXX-XXXX-XXXX", text: $code).font(.body.monospaced())
+            }
+            if let error { WarnLabel(error) }
+            Text("Se a chave chegar sozinha pelo Chaveiro do iCloud, esta tela não aparece.")
+                .font(.caption).foregroundStyle(TLColor.muted)
+            HStack(spacing: 10) {
+                if let later { Button("Agora não", action: later).buttonStyle(AeliraButtonStyle()) }
+                Button(busy ? "Abrindo…" : "Abrir notas") {
+                    busy = true
+                    error = nil
+                    Task {
+                        error = await open(code)
+                        busy = false
+                    }
+                }
+                .buttonStyle(AeliraButtonStyle(filled: true))
+                .disabled(busy || code.isEmpty)
+            }
+        }
+    }
+}
+
+/// Liga o repositório "Seu": formulário, avisos e o código (novo ou digitado).
+struct MineConnectView: View {
+    struct Draft: Equatable {
+        var repo = ""
+        var token = ""
+        var remember = true
+    }
+
+    private enum Step: Equatable {
+        case form, shared, unverified, needsKey
+        case newKey(String)
+    }
+
+    @ObservedObject var sync: GitHubSync
+    @State private var draft: Draft
+    @State private var step = Step.form
+    @State private var error: String?
+    @State private var busy = false
+    @State private var shared = false
+    @State private var kept = false
+    @State private var newAgentsToken = ""
+    @State private var changingAgents = false
+    /// Já veio preenchido de outra tela: confere sozinho.
+    private let automatic: Bool
+    private let done: () -> Void
+    private let later: (() -> Void)?
+    @Environment(\.openURL) private var openURL
+
+    private static let newToken = URL(string: "https://github.com/settings/personal-access-tokens/new?name=Kuroe%20notas")!
+    private static let newRepository = URL(string: "https://github.com/new?name=kuroe-meu&visibility=private")!
+
+    init(sync: GitHubSync, draft: Draft? = nil, done: @escaping () -> Void = {}, later: (() -> Void)? = nil) {
+        self.sync = sync
+        _draft = State(initialValue: draft ?? Draft(repo: sync.mine ?? ""))
+        automatic = draft != nil
+        self.done = done
+        self.later = later
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            switch step {
+            case .form: form
+            case .shared: sharedWarning
+            case .unverified:
+                WarnLabel("Não consegui conferir o acesso dos agentes.")
+                HStack(spacing: 10) {
+                    Button("Voltar") { step = .form }.buttonStyle(AeliraButtonStyle())
+                    Button("Tentar de novo") { check() }.buttonStyle(AeliraButtonStyle(filled: true)).disabled(busy)
+                }
+            case .needsKey:
+                CodeEntryView(open: { await link(code: $0) }, later: later)
+            case .newKey(let code): newKey(code)
+            }
+        }
+        .onAppear { if automatic, step == .form, !busy { check() } }
+    }
+
+    @ViewBuilder private var form: some View {
+        Text("Use outro repositório e outro token. Assim o acesso dos agentes não chega aqui.")
+            .font(.callout).foregroundStyle(TLColor.muted)
+        LabeledField(title: "Seu repositório (dono/nome)") { TextField("dono/kuroe-meu", text: $draft.repo) }
+        Button("Criar repositório") { openURL(Self.newRepository) }.buttonStyle(.plain).foregroundStyle(TLColor.accentText)
+        LabeledField(title: "Token do GitHub (só deste repositório)") {
+            SecureField("github_pat_…", text: $draft.token).textContentType(.password)
+        }
+        Button("Criar no GitHub") { openURL(Self.newToken) }.buttonStyle(.plain).foregroundStyle(TLColor.accentText)
+        Toggle("Lembrar neste aparelho (Chaveiro)", isOn: $draft.remember).toggleStyle(.kuroe)
+        Text("O token você cria no GitHub e cola aqui. Depois o Kuroe cria a sua chave, que tranca as notas.")
+            .font(.caption).foregroundStyle(TLColor.muted)
+        WarnLabel("Até ligar, suas notas privadas ficam só neste \(deviceName).")
+        if let error { WarnLabel(error) }
+        HStack(spacing: 10) {
+            if let later { Button("Agora não", action: later).buttonStyle(AeliraButtonStyle()) }
+            Button(busy ? "Conferindo…" : "Conectar") { shared = false; check() }
+                .buttonStyle(AeliraButtonStyle(filled: true))
+                .disabled(busy)
+        }
+    }
+
+    @ViewBuilder private var sharedWarning: some View {
+        WarnLabel("O token dos agentes também abre este repositório. Eles não leem o que está trancado, mas podem apagar ou trocar arquivos.")
+        if changingAgents {
+            LabeledField(title: "Novo token dos agentes (só do repositório deles)") {
+                SecureField("github_pat_…", text: $newAgentsToken).textContentType(.password)
+            }
+        }
+        if let error { WarnLabel(error) }
+        HStack(spacing: 10) {
+            Button("Continuar assim") { shared = true; check() }.buttonStyle(AeliraButtonStyle())
+            Button("Trocar token dos agentes") {
+                guard changingAgents, !newAgentsToken.isEmpty, let repo = sync.repo else {
+                    changingAgents = true
+                    return
+                }
+                busy = true
+                Task {
+                    error = await sync.connect(repo: repo, token: newAgentsToken, remember: true)
+                    busy = false
+                    if error == nil { check() }
+                }
+            }
+            .buttonStyle(AeliraButtonStyle(filled: true))
+        }
+        .disabled(busy)
+    }
+
+    @ViewBuilder private func newKey(_ code: String) -> some View {
+        Text("Guarde o seu código").font(.title3.weight(.bold))
+        Text("O Kuroe criou uma chave que tranca suas notas antes do envio. Este código abre as notas se você perder o aparelho.")
+            .font(.callout).foregroundStyle(TLColor.muted)
+        CodeCard(code: code)
+        Toggle("Guardei o código fora do Kuroe", isOn: $kept).toggleStyle(.kuroe)
+        WarnLabel("Sem a chave e sem este código, não há como recuperar as notas.")
+        if let error { WarnLabel(error) }
+        Button(busy ? "Trancando…" : "Continuar") {
+            busy = true
+            Task {
+                error = await link(code: code)
+                busy = false
+            }
+        }
+        .buttonStyle(AeliraButtonStyle(filled: true))
+        .disabled(!kept || busy)
+    }
+
+    private func check() {
+        busy = true
+        error = nil
+        Task {
+            let result = await sync.checkMine(repo: draft.repo, token: draft.token, allowShared: shared)
+            busy = false
+            switch result {
+            case .failed(let message):
+                error = message
+                step = .form
+            case .shared: step = .shared
+            case .unverified: step = .unverified
+            case .needsKey: step = .needsKey
+            case .newKey(let code): step = .newKey(code)
+            case .ready(let code): error = await link(code: code)
+            }
+        }
+    }
+
+    private func link(code: String) async -> String? {
+        let failure = await sync.linkMine(repo: draft.repo, token: draft.token, remember: draft.remember,
+                                          code: code, shared: shared)
+        if failure == nil {
+            draft.token = ""
+            done()
+        }
+        return failure
+    }
+}
+
+/// "Ver código", só depois da biometria ou da senha do aparelho.
+struct ShowCodeRow: View {
+    @ObservedObject var sync: GitHubSync
+    @State private var code: String?
+    @State private var error: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Código de recuperação").font(.callout.weight(.semibold))
+                    Text(sync.keyOnlyHere ? "Chave só neste aparelho. No outro, você digita este código."
+                                          : "Abre suas notas em outro aparelho.")
+                        .font(.caption).foregroundStyle(TLColor.muted)
+                }
+                Spacer(minLength: 8)
+                Button(code == nil ? "Ver código" : "Ocultar") { toggle() }.buttonStyle(AeliraButtonStyle())
+            }
+            if let code { CodeCard(code: code) }
+            if let error { WarnLabel(error) }
+        }
+        .onDisappear { code = nil }
+    }
+
+    private func toggle() {
+        error = nil
+        if code != nil {
+            code = nil
+            return
+        }
+        Task {
+            switch await KeyStore.authenticate("ver o código de recuperação") {
+            case .ok: code = KeyStore.load().code
+            case .unavailable: error = "Ative uma senha neste aparelho para ver o código."
+            case .cancelled: break
+            }
+        }
+    }
+}
+
+/// Preferência do aviso de ligação.
+public enum LinkWarning {
+    static let key = "cofre.avisarLigacao"
+    static var enabled: Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
+}
+
+/// "Os agentes vão ver este nome".
+struct LinkWarningView: View {
+    let title: String
+    let proceed: () -> Void
+    let cancel: () -> Void
+    @State private var silence = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Os agentes vão ver este nome").font(.title3.weight(.bold))
+            Text("“\(title)” é uma nota sua. Esta nota é dos agentes: eles leem o nome, não o conteúdo.").font(.callout)
+            Text("Para não mostrar o nome, faça a ligação a partir da sua nota.").font(.callout).foregroundStyle(TLColor.muted)
+            Toggle("Não mostrar este aviso de novo", isOn: $silence).toggleStyle(.kuroe)
+            HStack(spacing: 10) {
+                Spacer()
+                Button("Ligar mesmo assim") {
+                    if silence { UserDefaults.standard.set(false, forKey: LinkWarning.key) }
+                    proceed()
+                }
+                .buttonStyle(AeliraButtonStyle())
+                Button("Não ligar", action: cancel)
+                    .buttonStyle(AeliraButtonStyle(filled: true))
+                    .keyboardShortcut(.cancelAction)
+            }
+        }
+        .padding(20)
+        .frame(maxWidth: 440)
+        .foregroundStyle(TLColor.text)
+        .background(TLColor.bg)
+    }
+}
+#endif

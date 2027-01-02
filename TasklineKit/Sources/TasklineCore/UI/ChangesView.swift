@@ -131,8 +131,11 @@ public struct ChangesView: View {
                 .font(.headline).foregroundStyle(TLColor.warn)
             Text("Eles não são mais enviados, mas quem acessa o repositório ainda consegue ler, inclusive no histórico. Se algum tiver senha ou chave, troque.")
                 .font(.callout).foregroundStyle(TLColor.muted)
-            Text(sync.exposed.joined(separator: "\n")).font(.caption).foregroundStyle(TLColor.faint).textSelection(.enabled)
+            Text("Antes de remover, atualize o Kuroe no Mac e no iPhone.").font(.callout).foregroundStyle(TLColor.text)
+            Text(sync.exposed.prefix(3).joined(separator: "\n") + (count > 3 ? "\ne mais \(count - 3)" : ""))
+                .font(.caption).foregroundStyle(TLColor.faint).textSelection(.enabled)
             Button("Remover do repositório") { confirmRemoval = true }.buttonStyle(AeliraButtonStyle())
+                .disabled(sync.status == .offline)
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)

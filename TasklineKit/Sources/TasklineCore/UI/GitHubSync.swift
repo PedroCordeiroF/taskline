@@ -40,6 +40,8 @@ public final class GitHubSync: ObservableObject {
     }
 
     private static let reviewKey = "github.review"
+    private static let mineKey = "github.cofre.repo", mineRememberKey = "github.cofre.remember"
+    private static let sharedKey = "github.cofre.compartilhado", leftBehindKey = "github.antigo"
     private static let repoKey = "github.repo", rememberKey = "github.remember", referenceKey = "github.opReference"
 
     @Published public private(set) var status: Status = .off
@@ -101,6 +103,128 @@ public final class GitHubSync: ObservableObject {
 
     public init() {}
 
+    // MARK: o segundo repositório, cifrado
+
+    @Published public private(set) var mine: String? = UserDefaults.standard.string(forKey: GitHubSync.mineKey)
+    /// O token dos agentes também abre o seu repositório e a pessoa preferiu continuar.
+    @Published public private(set) var mineShared = UserDefaults.standard.bool(forKey: GitHubSync.sharedKey)
+    @Published public private(set) var mineNeedsToken = false
+    /// Há notas trancadas (ou um repositório ligado) e falta o código neste aparelho.
+    @Published public private(set) var needsCode = false
+    /// A chave não foi pelo Chaveiro do iCloud.
+    @Published public private(set) var keyOnlyHere = false
+    /// Repositório que deixou de ser usado e ainda guarda arquivos privados.
+    @Published public private(set) var leftBehind = UserDefaults.standard.string(forKey: GitHubSync.leftBehindKey)
+
+    private var mineToken: String?
+    private var cofre: CofreSync?
+    private var minePending = 0
+
+    private func attachMine() {
+        cofre = nil
+        needsCode = false
+        mineNeedsToken = false
+        minePending = 0
+        guard let root else { return }
+        let saved = KeyStore.load()
+        keyOnlyHere = saved.code != nil && !saved.synced
+        if let code = saved.code, let key = CofreKey(code: code), Cofre.fits(key, root: root),
+           mine != nil || Cofre.exists(root) {
+            Cofre.unlock(root, key: key)
+        }
+        let open = Cofre.store(root) != nil
+        needsCode = !open && (mine != nil || Cofre.exists(root))
+        guard let mine, let ref = RepoRef(mine) else { return }
+        if mineToken == nil, UserDefaults.standard.bool(forKey: Self.mineRememberKey) {
+            mineToken = TokenStore.load(.mine).token
+        }
+        guard let mineToken else {
+            mineNeedsToken = true
+            return
+        }
+        if open { cofre = CofreSync(root: root, api: GitHubAPI(repo: ref, token: mineToken), device: device) }
+    }
+
+    /// Primeiro passo de ligar: confere o repositório e diz o que falta.
+    public func checkMine(repo text: String, token value: String, allowShared: Bool) async -> MineCheck {
+        guard let root else { return .failed("Saia do modo Demo para ligar um repositório.") }
+        let secret = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        return await CofreSetup.check(repo: text, token: secret, agents: repo, agentsToken: token,
+                                      allowShared: allowShared, savedCode: KeyStore.load().code, root: root)
+    }
+
+    /// Último passo: guarda a chave, tranca as notas e envia. Devolve a mensagem de erro, ou nil.
+    public func linkMine(repo text: String, token value: String, remember: Bool, code: String, shared: Bool) async -> String? {
+        guard let root, let ref = RepoRef(text) else { return "Escreva o repositório como dono/nome." }
+        let secret = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let error = await CofreSetup.verify(code: code, repo: ref, token: secret, root: root) { return error }
+        guard let key = CofreKey(code: code) else { return "Confira o código: algum caractere está errado." }
+        if case .failed = KeyStore.save(key.code) {
+            return "Não consegui guardar a chave neste aparelho. Suas notas continuam só aqui."
+        }
+        Cofre.unlock(root, key: key)
+        do {
+            try Vault(root: root).reseal()
+        } catch {
+            return "Não consegui trancar as notas neste aparelho. Nada foi enviado."
+        }
+        mine = ref.description
+        mineToken = secret
+        mineShared = shared
+        UserDefaults.standard.set(ref.description, forKey: Self.mineKey)
+        UserDefaults.standard.set(remember, forKey: Self.mineRememberKey)
+        UserDefaults.standard.set(shared, forKey: Self.sharedKey)
+        if remember {
+            let status = TokenStore.save(secret, .mine)
+            if status != 0 {
+                keyWarning = Self.keyFailure("Conectado, mas o Chaveiro não guardou o token: ele vale só até fechar o app", status)
+            }
+        } else {
+            TokenStore.clear(.mine)
+        }
+        attachMine()
+        onPulled?()
+        await syncNow()
+        return nil
+    }
+
+    /// Digitar o código num aparelho onde a chave não chegou.
+    public func enterCode(_ code: String) async -> String? {
+        guard let root, let key = CofreKey(code: code) else { return "Confira o código: algum caractere está errado." }
+        if let mine, let ref = RepoRef(mine), let mineToken {
+            if let error = await CofreSetup.verify(code: code, repo: ref, token: mineToken, root: root) { return error }
+        } else if !Cofre.fits(key, root: root) {
+            return "Este código não abre as notas deste aparelho."
+        }
+        if case .failed = KeyStore.save(key.code) { return "Não consegui guardar a chave neste aparelho." }
+        Cofre.unlock(root, key: key)
+        attachMine()
+        onPulled?()
+        await syncNow()
+        return nil
+    }
+
+    /// Para de enviar. As notas continuam trancadas neste aparelho, com a mesma chave.
+    public func disconnectMine() {
+        TokenStore.clear(.mine)
+        for key in [Self.mineKey, Self.mineRememberKey, Self.sharedKey] { UserDefaults.standard.removeObject(forKey: key) }
+        mine = nil
+        mineToken = nil
+        mineShared = false
+        attachMine()
+    }
+
+    private func leave(_ old: String?) {
+        guard let old, !exposed.isEmpty else { return }
+        leftBehind = old
+        UserDefaults.standard.set(old, forKey: Self.leftBehindKey)
+    }
+
+    public func forgetLeftBehind() {
+        leftBehind = nil
+        UserDefaults.standard.removeObject(forKey: Self.leftBehindKey)
+    }
+
     private var device: String {
         #if os(iOS)
         return "iPhone"
@@ -122,6 +246,7 @@ public final class GitHubSync: ObservableObject {
             keyWarning = saved.token == nil ? Self.keyFailure("Não consegui ler o token no Chaveiro", saved.status) : nil
         }
         rebuild()
+        attachMine()
         Task { await syncNow() }
     }
 
@@ -157,6 +282,10 @@ public final class GitHubSync: ObservableObject {
             if !info.isPrivate { return "Este repositório é público. Use um privado para as suas notas." }
         } catch {
             return error.localizedDescription
+        }
+        if let repo, repo.lowercased() != ref.description.lowercased() { leave(repo) }
+        if let mine, mine.lowercased() == ref.description.lowercased() {
+            return "Este é o seu repositório cifrado. Os agentes precisam de outro."
         }
         token = secret
         repo = ref.description
@@ -225,6 +354,7 @@ public final class GitHubSync: ObservableObject {
 
     public func disconnect() {
         waiting?.cancel()
+        leave(repo)
         TokenStore.clear()
         for key in [Self.repoKey, Self.rememberKey, Self.referenceKey] { UserDefaults.standard.removeObject(forKey: key) }
         token = nil
@@ -236,7 +366,7 @@ public final class GitHubSync: ObservableObject {
 
     /// Algo mudou aqui: envia 5 s depois da última mudança, no máximo 30 s depois da primeira.
     public func changed() {
-        guard engine != nil else { return }
+        guard engine != nil || cofre != nil else { return }
         let started = firstChange ?? Date()
         firstChange = started
         let delay = max(0, min(5, 30 - Date().timeIntervalSince(started)))
@@ -245,13 +375,17 @@ public final class GitHubSync: ObservableObject {
             try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
             guard !Task.isCancelled else { return }
             await refreshPending()
-            guard !pending.isEmpty else { return }
+            guard !pending.isEmpty || minePending > 0 else { return }
             await syncNow()
         }
     }
 
     public func refreshPending() async {
-        guard let engine else { return }
+        minePending = await cofre?.pending() ?? 0
+        guard let engine else {
+            if let root { replaced = SetAside(vault: Vault(root: root)).list() }
+            return
+        }
         let found = await engine.changes()
         let saved = await engine.replaced()
         let left = await engine.exposed()
@@ -279,7 +413,11 @@ public final class GitHubSync: ObservableObject {
 
     /// Volta uma versão substituída; ela sobe como uma edição daqui.
     public func restore(_ item: RepoSync.Replaced) async -> Bool {
-        guard let engine, (try? await engine.restore(item.id)) == true else { return false }
+        if let engine {
+            guard (try? await engine.restore(item.id)) == true else { return false }
+        } else {
+            guard let root, (try? SetAside(vault: Vault(root: root)).restore(item.id)) == true else { return false }
+        }
         onPulled?()
         await refreshPending()
         changed()
@@ -300,8 +438,33 @@ public final class GitHubSync: ObservableObject {
         await engine?.suspects() ?? []
     }
 
+    /// O repositório cifrado não passa por revisão: só há blocos ilegíveis nele.
+    private func runMine() async {
+        guard let cofre else { return }
+        if await cofre.pending() > 0 { status = .sending }
+        do {
+            let outcome = try await cofre.sync()
+            guard cofre === self.cofre else { return }
+            conflicts += outcome.conflicts.filter { !conflicts.contains($0) }
+            if !outcome.conflicts.isEmpty { status = .conflict }
+            else if status == .off || status == .sending { status = .saved }
+            if outcome.pulled > 0 || !outcome.conflicts.isEmpty { onPulled?() }
+        } catch GitHubError.offline {
+            status = .offline
+        } catch GitHubError.moved {
+            changed()
+        } catch {
+            status = .failed((error as? LocalizedError)?.errorDescription ?? "Não consegui gravar os arquivos.")
+        }
+    }
+
     private func run(message: String?, approved: Set<String> = []) async -> Bool {
-        guard let engine, Date() >= notBefore else { return false }
+        guard Date() >= notBefore else { return false }
+        guard let engine else {
+            await runMine()
+            await refreshPending()
+            return cofre != nil
+        }
         firstChange = nil
         let push = message != nil || !reviewBeforeSending
         if push, await engine.pending() > 0 { status = .sending }
@@ -328,8 +491,10 @@ public final class GitHubSync: ObservableObject {
             notBefore = Date().addingTimeInterval(TimeInterval(seconds))
             status = .failed(GitHubError.rateLimited(seconds: seconds).localizedDescription)
         } catch {
-            status = .failed((error as? GitHubError)?.localizedDescription ?? "Não consegui gravar os arquivos.")
+            status = .failed((error as? GitHubError)?.localizedDescription
+                ?? (error is Vault.VaultError ? "Falta o código de recuperação neste aparelho." : "Não consegui gravar os arquivos."))
         }
+        if status != .offline { await runMine() }
         await refreshPending()
         return done
     }
@@ -399,7 +564,7 @@ public struct GitHubConnectView: View {
         self.connected = connected
     }
 
-    private static let newRepository = URL(string: "https://github.com/new?name=kuroe-vault&visibility=private")!
+    private static let newRepository = URL(string: "https://github.com/new?name=kuroe-agentes&visibility=private")!
     private static let newToken = URL(string: "https://github.com/settings/personal-access-tokens/new?name=Kuroe")!
 
     public var body: some View {
@@ -409,7 +574,7 @@ public struct GitHubConnectView: View {
             Text("2. Crie um token só para ele, com a permissão Contents: Read and write.").font(.callout)
             Button("Criar token") { openURL(Self.newToken) }.buttonStyle(AeliraButtonStyle())
             field("Repositório (dono/nome)") {
-                TextField("dono/kuroe-vault", text: $repo)
+                TextField("dono/kuroe-agentes", text: $repo)
                     .autocorrectionDisabled()
                     #if os(iOS)
                     .textInputAutocapitalization(.never)

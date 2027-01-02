@@ -291,6 +291,8 @@ public struct LiveEditorActions {
     /// Sugestões do `[[` (texto digitado, máximo de linhas).
     var suggest: (String, Int) -> [LinkSuggest.Item] = { _, _ in [] }
     var create: (String) -> Void = { _ in }
+    /// Pode segurar uma ligação para perguntar antes.
+    var intercept: (LinkSuggest.Item, @escaping () -> Void) -> Bool = { _, _ in false }
     /// Linhas do editor que viram tarefa.
     var tasks: ([Int]) -> Void = { _ in }
     var undo: () -> Bool = { false }
@@ -583,6 +585,7 @@ public struct LiveEditor {
     fileprivate func connect() {
         assist.search = actions.suggest
         assist.create = actions.create
+        assist.intercept = actions.intercept
         assist.promote = actions.tasks
         assist.undo = actions.undo
     }
