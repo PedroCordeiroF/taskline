@@ -32,6 +32,9 @@ public struct NoteView<Host: StudioHost>: View {
     @State private var connections = false
     /// No Mac a trilha abre sozinha em janela larga; o botão manda (M13).
     @State private var wide = false
+    /// Largura da área da nota, sem o painel de Conexões: a tabela pode usá-la toda.
+    @State private var pane: CGFloat = 0
+    @State private var noteScroll: ScrollViewProxy?
     @AppStorage("note.rail") private var rail = true
     /// Padrão de todas as notas; cada nota pode ter o seu em `width:`.
     @AppStorage("note.fullWidth") private var fullByDefault = false
@@ -64,6 +67,7 @@ public struct NoteView<Host: StudioHost>: View {
 
     private func content(_ doc: StudioDoc) -> some View {
         HStack(alignment: .top, spacing: 0) {
+            ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     header(doc)
@@ -93,6 +97,13 @@ public struct NoteView<Host: StudioHost>: View {
             #if os(iOS)
             .scrollDismissesKeyboard(.interactively)
             #endif
+            .onAppear { noteScroll = proxy }
+            }
+            .background(GeometryReader { geo in
+                Color.clear
+                    .onAppear { pane = geo.size.width }
+                    .onChange(of: geo.size.width) { _, width in pane = width }
+            })
             #if os(macOS)
             if connections || (wide && rail) {
                 ScrollView {
@@ -525,7 +536,11 @@ public struct NoteView<Host: StudioHost>: View {
         } else {
             TableEditor(source: partText(index), key: tableKey(doc, part),
                         editSource: { editingTable = part.line },
-                        delete: { partText(index).wrappedValue = "" })
+                        delete: { partText(index).wrappedValue = "" },
+                        pageExtra: full(doc) ? nil : max(0, Double(pane - trailing - 48 - 760) / 2),
+                        reveal: { id in
+                            withAnimation { noteScroll?.scrollTo(id, anchor: UnitPoint(x: 0, y: 0.15)) }
+                        })
                 .id(part.line)
         }
     }

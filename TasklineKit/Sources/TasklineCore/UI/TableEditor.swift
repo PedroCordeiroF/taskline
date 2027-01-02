@@ -15,6 +15,10 @@ struct TableEditor: View {
     let key: String
     let editSource: () -> Void
     let delete: () -> Void
+    /// Quanto a tabela pode sair de cada lado da coluna de texto (Mac). `nil`: a nota já usa a largura toda.
+    var pageExtra: Double? = nil
+    /// iPhone: rola a nota até uma linha, para ela ficar acima da folha.
+    var reveal: ((String) -> Void)? = nil
 
     @State private var table: MarkdownTable?
     @State private var written = ""
@@ -35,6 +39,9 @@ struct TableEditor: View {
     @State private var fit = false
     @State private var headerRow = true
     @State private var headerColumn = false
+    /// "Usar largura da página": preferência só deste aparelho; o .md não muda.
+    @State private var page = false
+    @State private var sheetHeight: CGFloat = 0
     @State private var available: Double = 0
     @State private var contentEnd: CGFloat = 0
     @State private var visibleWidth: CGFloat = 0
@@ -53,12 +60,13 @@ struct TableEditor: View {
     #if os(macOS)
     private let target: CGFloat = 28
     private let bar: CGFloat = 22
+    /// Folga para os puxadores não serem cortados pela rolagem.
+    private let gutter: CGFloat = 20
     #else
     private let target: CGFloat = 44
     private let bar: CGFloat = 44
-    #endif
-    /// Folga para os puxadores não serem cortados pela rolagem.
     private let gutter: CGFloat = 12
+    #endif
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -76,6 +84,7 @@ struct TableEditor: View {
                 .onAppear { available = geo.size.width }
                 .onChange(of: geo.size.width) { _, width in available = width }
         })
+        .padding(.horizontal, -CGFloat(page ? pageExtra ?? 0 : 0))
         .onHover { inside in
             hovering = inside
             if !inside { hovered = nil }
@@ -93,6 +102,13 @@ struct TableEditor: View {
         #if os(iOS)
         .sheet(isPresented: Binding(get: { sheet != nil }, set: { if !$0 { sheet = nil } })) {
             if let table { tableSheet(table, sheet ?? .column) }
+        }
+        // sobra para a nota rolar mesmo com a tabela no fim
+        .padding(.bottom, sheet == nil ? 0 : sheetHeight)
+        .onChange(of: sheet != nil) { _, open in
+            guard open, let row = selected?.row else { return }
+            // espera a folha medir e o espaço de baixo aparecer
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { reveal?(rowID(row)) }
         }
         #endif
     }
@@ -139,8 +155,14 @@ struct TableEditor: View {
     private func widths(_ table: MarkdownTable) -> [Double] {
         // sobra a barra de nova coluna
         let out = table.widths(available: room(), custom: custom, wrap: !scroll, floors: floors(table))
-        return fit ? MarkdownTable.fitted(out, to: room()) : out
+        if fit { return MarkdownTable.fitted(out, to: room()) }
+        // na largura da página, as colunas crescem na mesma proporção; se não couberem, rola
+        let total = out.reduce(0, +)
+        guard page, pageExtra != nil, total > 0, total < room() else { return out }
+        return out.map { $0 * room() / total }
     }
+
+    private func rowID(_ row: Int) -> String { "\(key)#linha\(row)" }
 
     private func isHeader(_ position: MarkdownTable.Cell) -> Bool {
         (headerRow && position.row == 0) || (headerColumn && position.column == 0)
@@ -229,6 +251,7 @@ struct TableEditor: View {
                     }
                 }
                 .fixedSize(horizontal: false, vertical: true)
+                .id(rowID(r))
                 .background(GeometryReader { geo in
                     Color.clear.preference(key: TableRowFrames.self, value: [r: geo.frame(in: .named("grade"))])
                 })
@@ -268,12 +291,12 @@ struct TableEditor: View {
             #if os(macOS)
             ForEach(shownColumns(table), id: \.self) { c in
                 handle(table, .column(c), widths)
-                    .offset(x: left(c, widths) + CGFloat(widths[c]) / 2 - 18, y: -11)
+                    .offset(x: left(c, widths) + CGFloat(widths[c]) / 2 - 18, y: -gutter)
             }
             ForEach(shownRows(table), id: \.self) { r in
                 if let frame = rowFrames[r] {
                     handle(table, .row(r), widths)
-                        .offset(x: -11, y: frame.midY - 18)
+                        .offset(x: -gutter, y: frame.midY - 18)
                 }
             }
             #endif
@@ -541,7 +564,9 @@ struct TableEditor: View {
                 close()
                 // a folha precisa sair antes da pergunta
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { confirmDelete = true }
-            })
+            },
+            pageWidth: pref({ page }, { page = $0 }),
+            pageLocked: pageExtra == nil)
     }
 
     #if os(iOS)
@@ -557,6 +582,7 @@ struct TableEditor: View {
                 perform(choice.edit)
             },
             close: { sheet = nil },
+            measured: { sheetHeight = $0 },
             options: { tableOptions(table) { sheet = nil } })
     }
     #endif
@@ -681,11 +707,12 @@ struct TableEditor: View {
         fit = stored?["fit"] as? Bool ?? false
         headerRow = stored?["headerRow"] as? Bool ?? true
         headerColumn = stored?["headerColumn"] as? Bool ?? false
+        page = SmokeHarness.string("smokeTablePage") != nil || stored?["page"] as? Bool ?? false
     }
 
     private func savePrefs() {
         let prefs: [String: Any] = ["widths": custom, "scroll": scroll, "fit": fit,
-                                    "headerRow": headerRow, "headerColumn": headerColumn]
+                                    "headerRow": headerRow, "headerColumn": headerColumn, "page": page]
         UserDefaults.standard.set(prefs, forKey: key)
     }
 

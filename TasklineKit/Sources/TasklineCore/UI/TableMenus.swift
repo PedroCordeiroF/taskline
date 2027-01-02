@@ -135,6 +135,9 @@ struct TableOptionsList: View {
     let copyCSV: () -> Void
     let editSource: () -> Void
     let delete: () -> Void
+    let pageWidth: Binding<Bool>
+    /// A nota já está em largura total: marcado e sem clique.
+    let pageLocked: Bool
 
     #if os(macOS)
     private let row: CGFloat = 30
@@ -148,6 +151,11 @@ struct TableOptionsList: View {
             toggle("Coluna de cabeçalho", "rectangle.leftthird.inset.filled", $headerColumn)
             toggle("Quebrar linhas", "text.append", $wrap)
             toggle("Ajustar à largura da página", "arrow.left.and.right", $fit)
+            #if os(macOS)
+            toggle("Usar largura da página", "arrow.left.and.line.vertical.and.arrow.right",
+                   pageLocked ? .constant(true) : pageWidth)
+                .disabled(pageLocked)
+            #endif
             line
             if let undo { action("Desfazer", "arrow.uturn.backward", undo) }
             if let resetWidths { action("Larguras automáticas", "arrow.left.and.right.square", resetWidths) }
@@ -209,10 +217,17 @@ struct TableSheet<Options: View>: View {
     let choices: [TableChoice]
     let pick: (TableChoice) -> Void
     let close: () -> Void
+    let measured: (CGFloat) -> Void
     @ViewBuilder let options: () -> Options
+
+    @State private var headHeight: CGFloat = 0
+    @State private var bodyHeight: CGFloat = 0
+
+    private var height: CGFloat { headHeight > 0 && bodyHeight > 0 ? headHeight + bodyHeight + 10 : 0 }
 
     var body: some View {
         VStack(spacing: 10) {
+            VStack(spacing: 10) {
             KSheetHeader(title: title, close: close)
             HStack(spacing: 2) {
                 ForEach(TableSection.allCases) { item in
@@ -229,9 +244,12 @@ struct TableSheet<Options: View>: View {
             .padding(3)
             .background(TLColor.card2, in: Capsule())
             .padding(.horizontal, 16)
+            }
+            .background(reader($headHeight))
             ScrollView {
+                VStack(spacing: 0) {
                 if section == .table {
-                    options().padding(.horizontal, 8).padding(.bottom, 24)
+                    options().padding(.horizontal, 8).padding(.bottom, 16)
                 } else {
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible())], spacing: 8) {
                         ForEach(choices) { choice in
@@ -254,15 +272,26 @@ struct TableSheet<Options: View>: View {
                     }
                     .padding(.horizontal, 16)
                     // folga para a última opção não colar na barra de início
-                    .padding(.bottom, 24)
+                    .padding(.bottom, 16)
                 }
+                }
+                .background(reader($bodyHeight))
             }
         }
         .foregroundStyle(TLColor.text)
-        .presentationDetents([.medium, .large])
+        .onChange(of: height) { _, value in measured(value) }
+        .presentationDetents(height > 0 ? [.height(height), .large] : [.medium, .large])
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(34)
         .modifier(KMenuSurface())
+    }
+
+    private func reader(_ value: Binding<CGFloat>) -> some View {
+        GeometryReader { geo in
+            Color.clear
+                .onAppear { value.wrappedValue = geo.size.height }
+                .onChange(of: geo.size.height) { _, new in value.wrappedValue = new }
+        }
     }
 }
 #endif
