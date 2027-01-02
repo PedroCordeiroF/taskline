@@ -50,7 +50,7 @@ nos dois campos e avisa quando o token dos agentes também abre o seu.
 1. Token fine-grained (ou deploy key) **só** do repositório dos agentes, permissão `Contents`.
 2. Nenhuma credencial do repositório "Seu" nem o código de recuperação nessa máquina.
 3. Nunca copiar para ela a pasta do Kuroe de um Mac ou iPhone: clonar só o repositório dos agentes.
-4. Combinado: escrever apenas em `rascunhos/agents-outputs/`. O GitHub **não** restringe pastas por
+4. Combinado: escrever apenas em `agents-outputs/`. O GitHub **não** restringe pastas por
    token; isso é regra de trabalho, conferida na revisão.
 
 ## Siri, Atalhos e Spotlight
