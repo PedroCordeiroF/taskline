@@ -103,6 +103,24 @@ final class ExternalTests: XCTestCase {
         }
     }
 
+    func testCheckInPastDayOnly() throws {
+        try MainActor.assumeIsolated {
+            let example = Demo.snapshot(today: Day(date: Date()))
+            _ = try vault.mirror(example.projects)
+            try FileStore(vault).addMissing(example)
+            let actions = ExternalActions(vault: vault)
+            let data = try XCTUnwrap(FileStore(vault).load().habitData)
+            let past = (1...60).map { actions.today.adding(days: -$0) }
+            let open = actions.habits().lazy.flatMap { habit in past.map { (habit, $0) } }
+                .first { data.isDue($0.0, $0.1) && !data.isDone($0.0, $0.1) }
+            let (habit, day) = try XCTUnwrap(open)
+            _ = try actions.checkIn(habit.id, on: day)
+            XCTAssertTrue(FileStore(vault).load().habitData!.isDone(habit, day))
+            XCTAssertTrue(try actions.checkIn(habit.id, on: day).contains("já estava feito em "))
+            XCTAssertThrowsError(try actions.checkIn(habit.id, on: actions.today.adding(days: 1)))
+        }
+    }
+
     func testHabitMatchByVoice() {
         let omega = Habit(name: "Ômega 3"), water = Habit(name: "Beber água"), read = Habit(name: "Ler")
         let all = [omega, water, read]

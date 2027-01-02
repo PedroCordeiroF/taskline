@@ -63,15 +63,19 @@ struct HabitQuery: EntityStringQuery {
 }
 
 struct CheckHabitIntent: AppIntent {
-    static var title: LocalizedStringResource = "Marcar hábito de hoje"
+    static var title: LocalizedStringResource = "Marcar hábito"
     static var authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     @Parameter(title: "Hábito")
     var habit: HabitEntity
 
+    /// Vazio = hoje.
+    @Parameter(title: "Dia", kind: .date)
+    var date: Date?
+
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        let message = try actions().checkIn(habit.id)
+        let message = try actions().checkIn(habit.id, on: date.map { Day(date: $0) })
         ExternalRequests.changedFiles()
         return .result(dialog: IntentDialog(stringLiteral: message))
     }

@@ -808,9 +808,8 @@ private struct ListHeading: View {
     let count: Int
 
     var body: some View {
-        Text("\(text) · \(count)")
+        (Text(text + "  ").foregroundStyle(TLColor.text) + Text("\(count)").foregroundStyle(TLColor.muted))
             .font(.subheadline.weight(.bold))
-            .foregroundStyle(TLColor.muted)
             .accessibilityAddTraits(.isHeader)
     }
 }
@@ -822,13 +821,16 @@ public struct TaskColumn<Host: StudioHost, Card: View>: View {
     private let trailing: CGFloat
     private let unschedule: ([String]) -> Bool
     private let card: (TaskItem) -> Card
+    private let action: (title: String, run: () -> Void)?
     @AppStorage(TaskListPrefs.filterKey) private var savedFilter = Data()
     @AppStorage(TaskListPrefs.hideAgentsKey) private var hideAgents = false
 
-    public init(host: Host, trailing: CGFloat = 0, unschedule: @escaping ([String]) -> Bool,
+    public init(host: Host, trailing: CGFloat = 0, action: (title: String, run: () -> Void)? = nil,
+                unschedule: @escaping ([String]) -> Bool,
                 @ViewBuilder card: @escaping (TaskItem) -> Card) {
         self.host = host
         self.trailing = trailing
+        self.action = action
         self.unschedule = unschedule
         self.card = card
     }
@@ -845,14 +847,24 @@ public struct TaskColumn<Host: StudioHost, Card: View>: View {
         let setup = FilterSetup(filter: criteria, facts: all.map { TaskListPrefs.facts($0, host) },
                                 hideAgents: $hideAgents, shown: shown.count)
         return VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                ListHeading(text: "Sem hora", count: shown.count).fixedSize()
+            HStack(spacing: 6) {
+                (Text("Sem hora ").fontWeight(.bold) + Text("\(shown.count)").foregroundStyle(TLColor.muted))
+                    .font(.system(size: 13))
+                    .accessibilityAddTraits(.isHeader)
+                    .fixedSize()
                 Spacer(minLength: 0)
                 FilterButton(setup: setup)
             }
+            .frame(minHeight: 32)
+            .foregroundStyle(TLColor.text)
+            if let action {
+                Button(action: action.run) { Text(action.title).frame(maxWidth: .infinity) }
+                    .buttonStyle(AeliraButtonStyle(.secondary))
+            }
             FilterChips(setup: setup)
+            Hairline()
             ScrollView {
-                LazyVStack(spacing: 8) {
+                LazyVStack(spacing: 0) {
                     if shown.isEmpty {
                         if setup.isOn, !all.isEmpty {
                             FilterEmpty { setup.clear() }
@@ -949,82 +961,56 @@ public struct TasksView<Host: StudioHost>: View {
                         Text("Nenhuma tarefa aqui.").foregroundStyle(TLColor.muted).padding(.vertical, 20)
                     }
                 } else if filter == .archive {
-                    card(shown)
+                    rows(shown)
                 } else {
                     ForEach(TaskList.groups(shown, today: host.today)) { group in
                         ListHeading(text: group.bucket.rawValue, count: group.tasks.count)
-                            .padding(.top, 4)
-                        card(group.tasks)
+                            .padding(.top, 8)
+                        rows(group.tasks)
                     }
                 }
             }
-            .frame(maxWidth: 860)
-            .padding(.horizontal, 20)
-            .padding(.top, 10)
+            .frame(maxWidth: 860, alignment: .leading)
+            .padding(.horizontal, Self.margin)
             .padding(.bottom, 20)
             .padding(.trailing, trailing)
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .onAppear { migrateAssignee() }
     }
 
-    @ViewBuilder private var controls: some View {
-        #if os(iOS)
-        HStack(spacing: 6) {
-            ForEach([Filter.open, .blocked, .agent]) { mode in modeChip(mode) }
-            if filter == .archive { modeChip(.archive) }
-            Spacer(minLength: 0)
-            FilterButton(setup: setup, compact: true)
-            KMenu("Mais opções") {
-                [KItem("Arquivo", symbol: "archivebox", checked: filter == .archive) {
-                    filter = filter == .archive ? .open : .archive
-                }]
-            } label: {
-                Image(systemName: "ellipsis")
-                    .font(.callout.weight(.bold))
-                    .foregroundStyle(TLColor.text)
-                    .frame(width: 40, height: 36)
-                    .background(TLColor.card2, in: Capsule())
-                    .overlay(Capsule().strokeBorder(TLColor.line))
-            }
-        }
-        #else
+    /// Um menu para o recorte (Abertas, Bloqueadas, Com agente, Arquivo), ao lado de Filtrar.
+    private var controls: some View {
         HStack(spacing: 8) {
-            PillSegments("Filtro", selection: $filter, options: Filter.allCases, expands: false) { $0.rawValue }
-            Spacer(minLength: 0)
-            FilterButton(setup: setup)
-        }
-        #endif
-    }
-
-    private func modeChip(_ mode: Filter) -> some View {
-        let selected = filter == mode
-        return Button { filter = mode } label: {
-            Text(mode.rawValue)
-                .font(.footnote.weight(.semibold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+            KMenu("Mostrar") {
+                Filter.allCases.map { mode in KItem(mode.rawValue, checked: filter == mode) { filter = mode } }
+            } label: {
+                HStack(spacing: 6) {
+                    Text(filter.rawValue)
+                    Image(systemName: "chevron.down").font(.caption.weight(.semibold))
+                }
+                .font(.callout.weight(.semibold))
                 .foregroundStyle(TLColor.text)
-                .padding(.horizontal, 10)
-                .frame(height: 36)
-                .background(selected ? TLColor.accentSoft : TLColor.card2, in: Capsule())
-                .overlay(Capsule().strokeBorder(selected ? TLColor.edge : TLColor.line))
-                .contentShape(Rectangle().inset(by: -4))
+                .padding(.horizontal, 14)
+                .frame(minHeight: KMetrics.control)
+                .background(TLColor.card2, in: Capsule())
+                .overlay(Capsule().strokeBorder(TLColor.edge))
+            }
+            .fixedSize()
+            FilterButton(setup: setup)
+            Spacer(minLength: 0)
         }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    private func card(_ list: [TaskItem]) -> some View {
+    /// Linhas planas, separadas por um fio (TL-80).
+    private func rows(_ list: [TaskItem]) -> some View {
         LazyVStack(spacing: 0) {
-            ForEach(Array(list.enumerated()), id: \.element.id) { index, task in
-                if index > 0 { Hairline() }
+            Hairline()
+            ForEach(list) { task in
                 row(task)
+                Hairline()
             }
         }
-        // a cor da tarefa não pode vazar dos cantos do cartão
-        .clipShape(RoundedRectangle(cornerRadius: TLShape.card, style: .continuous))
-        .glass()
     }
 
     /// "10:15" quando é hoje; senão o prazo, ou o dia marcado.
@@ -1083,14 +1069,20 @@ public struct TasksView<Host: StudioHost>: View {
             }
         }
         .foregroundStyle(TLColor.text)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
+        .padding(.horizontal, 4)
+        .padding(.vertical, 9)
         .frame(minHeight: TLShape.row)
         .background(task.color.map { TLColor.project($0).opacity(0.24) } ?? .clear)
         .overlay(alignment: .leading) {
             if let color = task.color { Rectangle().fill(TLColor.project(color)).frame(width: 4) }
         }
     }
+
+    #if os(iOS)
+    private static var margin: CGFloat { 16 }
+    #else
+    private static var margin: CGFloat { 24 }
+    #endif
 
     private func restore(_ task: TaskItem) {
         var fields: JSONObject = ["archived_at": .null]

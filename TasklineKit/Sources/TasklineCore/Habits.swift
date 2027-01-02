@@ -283,6 +283,89 @@ public struct HabitData: Codable, Hashable, Sendable {
         return "\(done) de \(expected) dias em \(Self.monthNames[max(0, min(11, month - 1))])"
     }
 
+    // MARK: sequência (TL-86)
+
+    /// Dias (ou semanas, no "vezes na semana") seguidos até hoje, só pelos registros.
+    /// Folga e dia não previsto não somam nem quebram; hoje e a semana atual só contam quando cumpridos.
+    public func streak(_ habit: Habit, today: Day) -> Int {
+        guard let first = logs.filter({ $0.habitID == habit.id }).map(\.date).min() else { return 0 }
+        var count = 0
+        if habit.frequency == .weekly {
+            let created = Day(date: habit.createdAt)
+            let current = Self.monday(today)
+            var start = current
+            while start >= Self.monday(first) {
+                let days = (0..<7).map { start.adding(days: $0) }
+                // na semana da criação a meta vale só para os dias que o hábito já existia
+                let counted = days.filter { !(start == Self.monday(created) && $0 < created) }
+                let times = rule(habit, on: days[6]).times ?? habit.timesPerWeek ?? 1
+                let goal = min(times, counted.filter { !isSkipped(habit, $0) }.count)
+                if goal > 0 {
+                    if days.filter({ isDone(habit, $0) }).count >= goal {
+                        count += 1
+                    } else if start != current {
+                        break
+                    }
+                }
+                start = start.adding(days: -7)
+            }
+        } else {
+            var day = today
+            while day >= first {
+                if isDue(habit, day), !isSkipped(habit, day) {
+                    if isDone(habit, day) {
+                        count += 1
+                    } else if day != today {
+                        break
+                    }
+                }
+                day = day.adding(days: -1)
+            }
+        }
+        return count
+    }
+
+    private func streakUnit(_ habit: Habit, _ count: Int) -> String {
+        if habit.frequency == .weekly { return count == 1 ? "semana seguida" : "semanas seguidas" }
+        return count == 1 ? "dia seguido" : "dias seguidos"
+    }
+
+    /// Só a partir de 2: nunca "0 dias" nem aviso de perda.
+    public func streakText(_ habit: Habit, today: Day) -> String? {
+        let count = streak(habit, today: today)
+        return count < 2 ? nil : "\(count) \(streakUnit(habit, count))"
+    }
+
+    /// O que a sequência vira ao completar o dia ou dar folga nele. Nil quando não muda nada.
+    public func streakPreview(_ habit: Habit, _ day: Day, skip: Bool, today: Day) -> String? {
+        var after = self
+        after.applyLog(habit.id, day, op: UUID(), delta: nil, set: skip ? nil : target(habit, day),
+                       skipped: skip, source: .manual)
+        let old = streak(habit, today: today), new = after.streak(habit, today: today)
+        guard old != new else { return nil }
+        let unit = streakUnit(habit, new)
+        return skip ? "Com folga: \(new) \(unit)" : "Completando: \(old) → \(new) \(unit)"
+    }
+
+    /// "Segunda, 28 dez".
+    public static func longDay(_ day: Day) -> String {
+        let names = ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"]
+        return names[weekday(day) - 1] + ", " + shortDay(day)
+    }
+
+    /// "28 dez".
+    public static func shortDay(_ day: Day) -> String {
+        let month = Int(day.value.dropFirst(5).prefix(2)) ?? 1
+        return "\(Int(day.value.suffix(2)) ?? 0) " + monthNames[max(0, min(11, month - 1))].prefix(3)
+    }
+
+    /// Dia 1 do mês que fica `months` meses antes ou depois do mês de `day`.
+    public static func monthStart(_ day: Day, shifted months: Int) -> Day {
+        let first = Day(String(day.value.prefix(8)) + "01")
+        let date = Calendar.app().date(byAdding: .month, value: months, to: first.date(minute: 720))
+        return date.map { Day(date: $0) } ?? first
+    }
+
     /// Uma linha para o briefing da manhã.
     public func briefingLine(_ day: Day) -> String? {
         let list = todays(day)

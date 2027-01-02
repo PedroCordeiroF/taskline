@@ -81,33 +81,6 @@ private struct PillBody: View {
     }
 }
 
-/// Barra listrada de progresso.
-struct StripedBar: View {
-    var themed = Themed()
-    var fraction: Double
-
-    var body: some View {
-        GeometryReader { geo in
-            ZStack(alignment: .leading) {
-                Capsule().fill(TLColor.card2)
-                Canvas { context, size in
-                    var x = -size.height
-                    while x < size.width {
-                        var path = Path()
-                        path.move(to: CGPoint(x: x, y: size.height))
-                        path.addLine(to: CGPoint(x: x + size.height, y: 0))
-                        context.stroke(path, with: .color(TLColor.muted), lineWidth: 3)
-                        x += 7
-                    }
-                }
-                .frame(width: geo.size.width * min(max(fraction, 0), 1))
-                .clipShape(Capsule())
-            }
-        }
-        .frame(height: 8)
-    }
-}
-
 struct EmptyNote: View {
     var themed = Themed()
     var text: String

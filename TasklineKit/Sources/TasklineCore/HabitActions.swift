@@ -86,7 +86,7 @@ extension HabitHost {
         if data.isDone(habit, day) {
             if day == today { dismissSuggestions(habit) }
             perform([log(habit, day, op: op, set: 0)])
-            habitToast("\(habit.name): desmarcado", undo: [log(habit, day, set: value, skipped: skipped)])
+            habitToast("\(habit.name): desmarcado\(dayNote(day))", undo: [log(habit, day, set: value, skipped: skipped)])
             return
         }
         var next = target
@@ -98,7 +98,7 @@ extension HabitHost {
                        undo: [log(habit, day, delta: -delta, skipped: skipped)])
         } else {
             perform([log(habit, day, op: op, set: max(next, value), skipped: false, source: source)])
-            habitToast("\(habit.name): feito", undo: [log(habit, day, set: value, skipped: skipped)])
+            habitToast("\(habit.name): feito\(dayNote(day))", undo: [log(habit, day, set: value, skipped: skipped)])
         }
     }
 
@@ -112,22 +112,32 @@ extension HabitHost {
         }
     }
 
-    /// Botões − e + da ficha.
-    public func adjustHabit(_ habit: Habit, by direction: Int) {
+    /// Botões − e + da ficha e do editor de um dia passado.
+    public func adjustHabit(_ habit: Habit, by direction: Int, on day: Day? = nil) {
         guard let data = habitData else { return }
-        let value = data.value(habit, today), target = data.target(habit, today)
+        let day = day ?? today
+        guard day <= today else { return }
+        let value = data.value(habit, day), target = data.target(habit, day)
         let next = max(0, min(target, value + direction * habit.step))
         guard next != value else { return }
-        perform([log(habit, today, delta: next - value)])
-        habitToast("\(habit.name): \(next)/\(target) \(habit.unit ?? "")", undo: [log(habit, today, delta: value - next)])
+        let skipped = data.isSkipped(habit, day)
+        perform([log(habit, day, delta: next - value)])
+        habitToast("\(habit.name): \(next)/\(target) \(habit.unit ?? "")\(dayNote(day))",
+                   undo: [log(habit, day, delta: value - next, skipped: skipped)])
     }
 
-    public func toggleSkip(_ habit: Habit) {
+    public func toggleSkip(_ habit: Habit, on day: Day? = nil) {
         guard let data = habitData else { return }
-        let on = !data.isSkipped(habit, today)
-        perform([log(habit, today, skipped: on)])
-        habitToast(habit.name + (on ? ": folga hoje" : ": folga cancelada"), undo: [log(habit, today, skipped: !on)])
+        let day = day ?? today
+        guard day <= today else { return }
+        let on = !data.isSkipped(habit, day)
+        perform([log(habit, day, skipped: on)])
+        let text = on ? (day == today ? ": folga hoje" : ": folga" + dayNote(day)) : ": folga cancelada" + dayNote(day)
+        habitToast(habit.name + text, undo: [log(habit, day, skipped: !on)])
     }
+
+    /// Nos dias passados o aviso diz qual dia mudou.
+    private func dayNote(_ day: Day) -> String { day == today ? "" : " em " + HabitData.shortDay(day) }
 
     /// Blocos reservados de hoje. Não viram tarefa; o que não foi feito some no fim do dia.
     public func habitBlocks(on day: Day) -> [AgendaItem] {

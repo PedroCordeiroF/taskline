@@ -41,6 +41,7 @@ struct WeekView: View {
         let done = Set(model.snapshot.tasks.filter { $0.status == .done }.map { "task:" + $0.id.uuidString })
         return ScrollViewReader { proxy in
             VStack(spacing: 8) {
+                period(proxy, days: days)
                 strip(proxy, days: days, agendas: agendas)
                 ScreenScroll {
                     LazyVStack(alignment: .leading, spacing: 10) {
@@ -54,6 +55,32 @@ struct WeekView: View {
             .foregroundStyle(TLColor.text)
             .onAppear { proxy.scrollTo(model.weekDay, anchor: .top) }
         }
+    }
+
+    /// A semana do dia escolhido, com ‹ › de 7 em 7 dentro das três semanas da tira.
+    private func period(_ proxy: ScrollViewProxy, days: [Day]) -> some View {
+        let monday = Planner.weekStart(model.weekDay)
+        return HStack(spacing: 4) {
+            Text(HabitData.shortDay(monday) + " – " + HabitData.shortDay(monday.adding(days: 6)))
+                .font(.subheadline.weight(.bold))
+            Spacer()
+            arrow("chevron.left", "Semana anterior", monday.adding(days: -7), proxy: proxy, days: days)
+            arrow("chevron.right", "Próxima semana", monday.adding(days: 7), proxy: proxy, days: days)
+        }
+        .padding(.horizontal, 16)
+    }
+
+    private func arrow(_ symbol: String, _ label: String, _ day: Day, proxy: ScrollViewProxy, days: [Day]) -> some View {
+        Button {
+            model.weekDay = day
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) { proxy.scrollTo(day, anchor: .top) }
+        } label: {
+            Image(systemName: symbol).frame(width: 44, height: 36).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!days.contains(day))
+        .opacity(days.contains(day) ? 1 : 0.35)
+        .accessibilityLabel(label)
     }
 
     private func strip(_ proxy: ScrollViewProxy, days: [Day], agendas: [Day: [AgendaItem]]) -> some View {
@@ -75,7 +102,7 @@ struct WeekView: View {
                 Text(Format.number(day)).font(.headline)
                 Circle().fill(busy ? TLColor.text : Color.clear).frame(width: 5, height: 5)
             }
-            .frame(width: 46, height: 60)
+            .frame(width: 46, height: 58)
             .foregroundStyle(TLColor.text)
             .background(selected ? TLColor.card2 : Color.clear, in: RoundedRectangle(cornerRadius: 14))
             .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(selected ? TLColor.text.opacity(0.5) : (day == model.today ? TLColor.edge : TLColor.line)))

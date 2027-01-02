@@ -187,6 +187,7 @@ struct DayColumn: View {
 struct AgendaBlock: View {
     var themed = Themed()
     @EnvironmentObject private var model: AppModel
+    @Environment(\.colorScheme) private var scheme
     let item: AgendaItem
     let conflict: Bool
     var width: CGFloat?
@@ -214,13 +215,20 @@ struct AgendaBlock: View {
     private var range: String { Format.time(item.start) + " – " + Format.time(item.end) }
 
     /// O tamanho é fixo e o conteúdo vai por cima, recortado: texto ou botão nunca aumentam o card.
+    /// Filete de 3 pt na cor do projeto e a mesma cor bem leve no fundo (TL-80).
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: min(12, height / 3), style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: min(8, height / 3), style: .continuous)
+        let own = task?.color.map { TLColor.project($0) }
         return Color.clear
             .overlay(alignment: .topLeading) { content.padding(.leading, 3) }
             .frame(width: width, height: height)
             .frame(maxWidth: width == nil ? .infinity : nil)
-            .projectSurface(fill, radius: min(12, height / 3))
+            .background((own ?? fill).opacity(own != nil ? 0.24 : scheme == .dark ? 0.12 : 0.08))
+            .background(TLColor.card)
+            .overlay(alignment: .leading) {
+                Rectangle().fill(own ?? fill).frame(width: own == nil ? 3 : 6).allowsHitTesting(false)
+            }
+            .clipShape(shape)
             .contentShape(shape)
             .opacity(task?.status == .done ? 0.55 : 1)
             .help(item.title + " · " + range + (conflict ? " · Conflito" : ""))
@@ -229,7 +237,6 @@ struct AgendaBlock: View {
             }
             .modifier(DragTask(id: task?.id))
     }
-
     @ViewBuilder private var content: some View {
         if tiny {
             Text(Format.time(item.start) + " " + item.title)
@@ -240,14 +247,13 @@ struct AgendaBlock: View {
                 .foregroundStyle(TLColor.text)
         } else {
             VStack(alignment: .leading, spacing: compact ? 1 : 3) {
-                HStack(spacing: 4) {
-                    Text((width ?? .infinity) < 90 ? Format.time(item.start) : range).lineLimit(1)
-                    if conflict, !compact { Text("Conflito").fontWeight(.bold).lineLimit(1) }
-                }
-                .font(.system(size: 10))
                 Text(item.title)
-                    .font(.system(size: compact ? 11 : 12, weight: .bold))
+                    .font(.system(size: compact ? 11 : 12, weight: .semibold))
                     .lineLimit(height >= 96 ? 2 : 1)
+                Text(((width ?? .infinity) < 90 ? Format.time(item.start) : range) + (conflict ? " · conflito" : ""))
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(TLColor.muted)
+                    .lineLimit(1)
                 if !compact, height >= 72, let link, !link.isEmpty {
                     Button("Entrar") { Open.web(link) }.buttonStyle(PillStyle())
                 }

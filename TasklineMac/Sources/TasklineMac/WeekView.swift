@@ -1,7 +1,7 @@
 import SwiftUI
 import TasklineCore
 
-/// Agenda no Mac: Dia · Semana · Mês · Lista, com a coluna "Sem hora" recolhível à esquerda (TL-43).
+/// Agenda no Mac (TL-80): um cabeçalho, Dia · Semana · Mês · Tarefas, coluna "Sem hora" à esquerda.
 struct AgendaScreen: View {
     var themed = Themed()
     @EnvironmentObject private var model: AppModel
@@ -12,6 +12,8 @@ struct AgendaScreen: View {
     @State private var suggestions: [Planner.Suggestion] = []
     @State private var suggestionDay: Day?
     @State private var closing = false
+    /// Sobe quando "Dia" é tocado de novo: a grade volta ao agora.
+    @State private var nowRequest = 0
 
     /// Abaixo disto a coluna recolhe sozinha.
     private static let narrow: CGFloat = 760
@@ -23,101 +25,120 @@ struct AgendaScreen: View {
     var body: some View {
         GeometryReader { geo in
             let wide = geo.size.width >= Self.narrow
-            VStack(alignment: .leading, spacing: 12) {
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 8) {
-                        title
-                        Spacer(minLength: 12)
-                        actions(wide: wide)
-                        picker
-                        newTask
-                    }
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack(spacing: 8) { title; Spacer(minLength: 12); newTask }
-                        HStack(spacing: 8) { picker; Spacer(minLength: 0); actions(wide: wide) }
-                    }
-                }
-                .foregroundStyle(TLColor.text)
-                .padding(.horizontal, 20)
-                .padding(.top, 12)
+            VStack(alignment: .leading, spacing: 16) {
+                header(wide: wide)
+                    .padding(.horizontal, 24)
+                    .padding(.top, 16)
                 if tab == .list {
                     TasksView(host: model, trailing: TLLayout.scrollGutter)
                 } else {
-                    HStack(alignment: .top, spacing: 14) {
-                        if wide, !columnHidden { column.frame(width: 240) }
+                    HStack(alignment: .top, spacing: 0) {
+                        if wide, !columnHidden {
+                            column(wide: wide).frame(width: 232).padding(.trailing, 16)
+                            Rectangle().fill(TLColor.line).frame(width: 1).padding(.trailing, 24)
+                        }
                         calendar
                     }
-                    .padding(.horizontal, 20)
+                    .padding(.horizontal, 24)
                     .padding(.bottom, 20)
                 }
             }
         }
     }
 
-    private var title: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
+    private func header(wide: Bool) -> some View {
+        HStack(spacing: 8) {
             Text("Agenda").font(.system(size: 22, weight: .bold)).tracking(-0.4)
-            Text(subtitle).font(.system(size: 13)).foregroundStyle(TLColor.muted).lineLimit(1)
+                .fixedSize()
+                .padding(.trailing, 8)
+            period(wide: wide)
+            Spacer(minLength: 8)
+            picker
+            options(wide: wide)
+            Button("Nova tarefa") { model.startNewTask() }.buttonStyle(PillStyle(filled: true)).fixedSize()
         }
-        .fixedSize()
+        .frame(height: 32)
+        .foregroundStyle(TLColor.text)
     }
 
-    private var subtitle: String {
+    @ViewBuilder private func period(wide: Bool) -> some View {
         switch tab {
-        case .today: return Format.longDay(model.today)
-        case .week: return "Semana de " + Format.short(monday)
-        case .month: return ""
+        case .today:
+            subtitle(Format.longDay(model.today))
+        case .week:
+            HStack(spacing: 4) {
+                Button { move(-1) } label: { Image(systemName: "chevron.left") }
+                    .buttonStyle(AeliraButtonStyle(.quiet, compact: true)).accessibilityLabel("Semana anterior")
+                subtitle(weekLabel(short: !wide))
+                Button { move(1) } label: { Image(systemName: "chevron.right") }
+                    .buttonStyle(AeliraButtonStyle(.quiet, compact: true)).accessibilityLabel("Próxima semana")
+                if offset != 0 {
+                    Button("Hoje") { move(-offset) }.buttonStyle(AeliraButtonStyle(.quiet, compact: true)).fixedSize()
+                }
+            }
+        case .month:
+            EmptyView()
         case .list:
             let open = model.snapshot.liveTasks.filter(\.isOpen).count
-            return open == 1 ? "1 aberta" : "\(open) abertas"
+            subtitle(open == 1 ? "1 aberta" : "\(open) abertas")
         }
     }
 
+    private func subtitle(_ text: String) -> some View {
+        Text(text).font(.system(size: 13)).foregroundStyle(TLColor.muted).lineLimit(1)
+    }
+
+    /// "28 dez – 1 jan"; apertado, "28–1 jan".
+    private func weekLabel(short: Bool) -> String {
+        let last = days.last ?? monday
+        let end = HabitData.shortDay(last)
+        guard short else { return HabitData.shortDay(monday) + " – " + end }
+        return Format.number(monday) + "–" + end
+    }
+
+    /// Tocar "Dia" estando no Dia volta ao agora.
     private var picker: some View {
-        PillSegments("Agenda", selection: $studio.agendaTab, options: AgendaTab.allCases) { $0.title }
+        let selection = Binding(get: { studio.agendaTab }, set: { (chosen: AgendaTab) in
+            if chosen == .today, studio.agendaTab == .today { nowRequest += 1 }
+            studio.agendaTab = chosen
+        })
+        return PillSegments("Agenda", selection: selection, options: AgendaTab.allCases) { $0.title }
             .fixedSize()
     }
 
-    private var newTask: some View {
-        Button("Nova tarefa") { model.startNewTask() }.buttonStyle(PillStyle(filled: true)).fixedSize()
-    }
-
-    @ViewBuilder private func actions(wide: Bool) -> some View {
-        HStack(spacing: 8) {
-            if tab != .list, wide {
-                Button { columnHidden.toggle() } label: { Image(systemName: "sidebar.left") }
-                    .buttonStyle(PillStyle())
-                    .help(columnHidden ? "Mostrar a coluna Sem hora" : "Recolher a coluna Sem hora")
-                    .accessibilityLabel(columnHidden ? "Mostrar a coluna Sem hora" : "Recolher a coluna Sem hora")
+    @ViewBuilder private func options(wide: Bool) -> some View {
+        KMenu("Opções da Agenda") {
+            var items: [KItem] = []
+            if wide {
+                items.append(KItem("Coluna “Sem hora”", checked: !columnHidden) { columnHidden.toggle() })
             }
-            if tab == .today {
-                Button("Fechar o dia") { closing = true }.buttonStyle(PillStyle())
+            items.append(KItem("Card vivo", checked: model.livingCards) { model.livingCards.toggle() })
+            items.append(KItem("Semana com 5 dias", checked: !fullWeek, separated: true) { fullWeek = false })
+            items.append(KItem("Semana com 7 dias", checked: fullWeek) { fullWeek = true })
+            if tab == .week, columnHidden || !wide {
+                items.append(KItem("Sugerir encaixe", symbol: "wand.and.stars", separated: true) { suggest() })
             }
-            if tab == .week {
-                Button { move(-1) } label: { Image(systemName: "chevron.left") }
-                    .buttonStyle(PillStyle()).accessibilityLabel("Semana anterior")
-                Button("Hoje") { move(-offset) }.buttonStyle(PillStyle())
-                Button { move(1) } label: { Image(systemName: "chevron.right") }
-                    .buttonStyle(PillStyle()).accessibilityLabel("Próxima semana")
-                PillSegments("Dias da semana", selection: $fullWeek, options: [false, true]) { $0 ? "7 dias" : "5 dias" }
-                Button("Sugerir encaixe") { suggest() }.buttonStyle(PillStyle())
-            }
+            return items
+        } label: {
+            Image(systemName: "ellipsis").frame(width: 32, height: 32).contentShape(Rectangle())
         }
         .fixedSize()
     }
 
-    private var column: some View {
-        TaskColumn(host: model, trailing: TLLayout.scrollGutter, unschedule: { items in
-            guard let id = model.draggedTask(items) else { return false }
-            model.patch(id, ["scheduled_at": .null])
-            return true
-        }, card: { TaskCard(task: $0, forceSimple: true) })
+    private func column(wide: Bool) -> some View {
+        TaskColumn(host: model, trailing: TLLayout.scrollGutter,
+                   action: tab == .week ? ("Sugerir encaixe", { suggest() }) : nil,
+                   unschedule: { items in
+                       guard let id = model.draggedTask(items) else { return false }
+                       model.patch(id, ["scheduled_at": .null])
+                       return true
+                   }, card: { ColumnTaskRow(task: $0) })
     }
 
     @ViewBuilder private var calendar: some View {
         switch tab {
         case .today:
-            TodayView(closing: $closing)
+            TodayView(closing: $closing, nowRequest: nowRequest)
         case .week:
             VStack(alignment: .leading, spacing: 12) {
                 if !suggestions.isEmpty { confirmBar }
@@ -186,23 +207,25 @@ private struct WeekGrid: View {
 
     private var grid: some View {
         VStack(spacing: 6) {
-            HStack(spacing: 4) {
+            HStack(spacing: 0) {
                 Color.clear.frame(width: 44, height: 1)
                 ForEach(days, id: \.self) { day in
                     Text(Format.weekday(day) + " " + Format.number(day))
-                        .font(.system(size: 12, weight: day == model.today ? .heavy : .regular))
-                        .foregroundStyle(day == model.today ? TLColor.text : TLColor.muted)
+                        .font(.system(size: 12, weight: day == model.today ? .bold : .regular))
+                        .foregroundStyle(day == model.today ? TLColor.accentText : TLColor.muted)
                         .frame(maxWidth: .infinity)
                 }
             }
             .padding(.trailing, TLLayout.scrollGutter)
             ScrollViewReader { proxy in
                 ScrollView {
-                    HStack(alignment: .top, spacing: 4) {
+                    HStack(alignment: .top, spacing: 0) {
                         hourLabels
                         ForEach(days, id: \.self) { day in
                             DayColumn(day: day, startHour: 7, endHour: 21, points: TLLayout.simplePoints, gutter: 0,
                                       suggestions: day == suggestionDay ? suggestions : [])
+                                .padding(.horizontal, 2)
+                                .overlay(alignment: .leading) { Rectangle().fill(TLColor.line).frame(width: 1) }
                         }
                     }
                     .padding(.vertical, 8)
@@ -215,8 +238,6 @@ private struct WeekGrid: View {
                 }
             }
         }
-        .padding(10)
-        .panel()
     }
 
     private var nowY: CGFloat {

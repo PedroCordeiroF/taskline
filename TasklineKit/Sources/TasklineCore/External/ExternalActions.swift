@@ -15,12 +15,13 @@ public struct ExternalActions {
     }
 
     public enum Failure: Error, Equatable, LocalizedError {
-        case empty, noHabit, noNote
+        case empty, noHabit, noNote, futureDay
         public var errorDescription: String? {
             switch self {
             case .empty: return "Não há nada para guardar."
             case .noHabit: return "Esse hábito não existe mais."
             case .noNote: return "Não achei essa nota."
+            case .futureDay: return "Esse dia ainda não chegou."
             }
         }
     }
@@ -55,12 +56,16 @@ public struct ExternalActions {
 
     public func habits() -> [Habit] { store.load().habitData?.active ?? [] }
 
-    /// Marca o hábito de hoje. Nunca desmarca: repetir o atalho não desfaz nada.
-    public func checkIn(_ id: UUID) throws -> String {
+    /// Marca o hábito de hoje ou de um dia que já passou. Nunca desmarca: repetir o atalho não desfaz nada.
+    public func checkIn(_ id: UUID, on day: Day? = nil) throws -> String {
         let host = HeadlessHabitHost(store: store, now: now)
         guard let data = host.snapshot.habitData, let habit = data.habit(id) else { throw Failure.noHabit }
-        if data.isDone(habit, today) { return "\(habit.name) já estava feito hoje." }
-        host.tapHabit(habit)
+        let day = day ?? today
+        guard day <= today else { throw Failure.futureDay }
+        let when = day == today ? "hoje" : "em " + HabitData.shortDay(day)
+        if data.isDone(habit, day) { return "\(habit.name) já estava feito \(when)." }
+        if day != today, !data.isDue(habit, day) { return "\(habit.name) não estava previsto \(when)." }
+        host.tapHabit(habit, on: day)
         if let error = host.error { throw error }
         return host.message
     }

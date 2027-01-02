@@ -39,6 +39,8 @@ cat <<L
 29-agenda-dia|-smokeAgenda today
 30-agenda-lista|-smokeAgenda list
 36-habitos|-smokeSection habits
+38-habitos-mes|-smokeSection habits -smokeMonth YES
+39-habitos-dia-passado|-smokeSection habits -smokeHabitDay YES
 37-agenda-semana|-smokeAgenda week
 31-temas|-smokeThemes YES
 32-tabela-puxadores|-smokeDoc projects/kuroe/smoke-tabela.md -smokeTableMenu hover

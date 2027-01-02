@@ -95,6 +95,65 @@ final class HabitTests: XCTestCase {
         }
     }
 
+    private func marks(_ habit: Habit, _ days: [String], skipped: [String] = []) -> HabitData {
+        HabitData(habits: [habit],
+                  logs: days.map { HabitLog(habitID: habit.id, date: Day($0), value: habit.target, target: habit.target) }
+                    + skipped.map { HabitLog(habitID: habit.id, date: Day($0), target: habit.target, skipped: true) })
+    }
+
+    func testStreakKeepsGoingWhenTodayIsOpenAndOnDaysOff() {
+        let data = marks(read, ["2030-03-08", "2030-03-09", "2030-03-11", "2030-03-12"], skipped: ["2030-03-10"])
+        XCTAssertEqual(data.streak(read, today: today), 4)
+        XCTAssertEqual(data.streakText(read, today: today), "4 dias seguidos")
+        XCTAssertNil(marks(read, ["2030-03-12"]).streakText(read, today: today))
+        XCTAssertEqual(marks(read, ["2030-03-10", "2030-03-12"]).streak(read, today: today), 1)
+    }
+
+    func testStreakOnlyCountsScheduledDaysAndRetroactiveMarks() {
+        var gym = read
+        gym.frequency = .days
+        gym.weekdays = [1, 3]
+        gym.ruleSince = Day("2029-01-01")
+        // segundas e quartas; a quinta marcada "mesmo assim" não soma
+        let data = marks(gym, ["2029-12-31", "2030-03-04", "2030-03-06", "2030-03-07", "2030-03-11"])
+        XCTAssertEqual(data.streak(gym, today: today), 3)
+        // antes da criação vale o que foi marcado
+        let old = marks(read, ["2029-12-30", "2029-12-31", "2030-01-01"])
+        XCTAssertEqual(old.streak(read, today: Day("2030-01-01")), 3)
+    }
+
+    func testWeeklyStreakCountsWeeksOnTarget() {
+        var run = read
+        run.frequency = .weekly
+        run.timesPerWeek = 2
+        run.ruleSince = Day("2030-01-01")
+        let past = ["2030-02-25", "2030-02-27", "2030-03-04", "2030-03-08"]
+        XCTAssertEqual(marks(run, past).streak(run, today: today), 2)
+        XCTAssertEqual(marks(run, past + ["2030-03-11", "2030-03-12"]).streakText(run, today: today), "3 semanas seguidas")
+    }
+
+    func testFillingAGapShowsTheNewStreakAndDayOffKeepsIt() {
+        let data = marks(read, ["2030-03-09", "2030-03-10", "2030-03-12"])
+        XCTAssertEqual(data.streakPreview(read, Day("2030-03-11"), skip: false, today: today), "Completando: 1 → 4 dias seguidos")
+        XCTAssertEqual(data.streakPreview(read, Day("2030-03-11"), skip: true, today: today), "Com folga: 3 dias seguidos")
+        XCTAssertNil(data.streakPreview(read, Day("2030-03-01"), skip: false, today: today))
+    }
+
+    func testPastDayCanBeCountedAndSkippedWithUndo() {
+        MainActor.assumeIsolated {
+            let h = host(), day = Day("2030-03-11")
+            h.adjustHabit(water, by: 1, on: day)
+            XCTAssertEqual(h.habitData?.value(water, day), 1)
+            XCTAssertEqual(h.habitData?.value(water, today), 0)
+            h.toggleSkip(water, on: day)
+            XCTAssertTrue(h.habitData!.isSkipped(water, day))
+            h.perform(h.undo)
+            XCTAssertFalse(h.habitData!.isSkipped(water, day))
+            h.adjustHabit(water, by: 1, on: Day("2030-03-14"))
+            XCTAssertEqual(h.habitData?.value(water, Day("2030-03-14")), 0)
+        }
+    }
+
     func testRhythmIgnoresSkipsAndTodayUntilDone() {
         MainActor.assumeIsolated {
             var data = HabitData(habits: [read], logs: (1...10).map {

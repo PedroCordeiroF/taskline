@@ -1,140 +1,79 @@
 import SwiftUI
 import TasklineCore
 
-/// Card de tarefa. "Vivo" mostra checklist, local e reunião; "simples" só o essencial.
-struct TaskCard: View {
+/// Linha plana da coluna "Sem hora": arraste para a grade; ↗ e "…" aparecem com o mouse em cima.
+struct ColumnTaskRow: View {
     var themed = Themed()
     @EnvironmentObject private var model: AppModel
     let task: TaskItem
-    var forceSimple = false
+    @State private var hovering = false
 
-    private var living: Bool { model.livingCards && !forceSimple }
-    private var color: Color { TLColor.project(model.snapshot.project(task.projectID)?.color) }
-    private var items: [ChecklistItem] { model.snapshot.checklist(of: task.id) }
+    private var project: Project? { model.snapshot.project(task.projectID) }
+    private var overdue: Bool { task.dueDate.map { $0 < model.today } ?? false }
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            header
-            titleRow
-            if living {
-                progress
-                place
-                meeting
-                footer
-            }
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .foregroundStyle(TLColor.text)
-        .projectSurface(color, radius: TLLayout.blockRadius, own: task.color)
-        .contentShape(Rectangle())
-        .onTapGesture { model.inspected = task.id }
-        .draggable("task:" + task.id.uuidString)
-    }
-
-    private var when: String {
-        var parts: [String] = []
-        if let start = task.scheduledAt { parts.append(Format.time(start)) }
-        if let due = task.dueDate { parts.append(due < model.today ? "atrasada · " + Format.short(due) : "prazo " + Format.short(due)) }
+    private var meta: String {
+        var parts = [project?.name ?? "Sem projeto"]
         if let minutes = task.durationMin { parts.append(Format.hours(minutes)) }
+        if let due = task.dueDate { parts.append((overdue ? "atrasada · " : "prazo ") + Format.short(due)) }
+        if task.agentState == .withAgent { parts.append("com " + (task.agentName ?? "agente")) }
+        if task.agentState == .awaitingOK { parts.append("aguardando OK") }
+        if task.status == .doing { parts.append("em andamento") }
         return parts.joined(separator: " · ")
     }
 
-    private var header: some View {
-        HStack(spacing: 6) {
-            Text(when).font(.system(size: 11, weight: .semibold)).lineLimit(1)
-            Spacer()
-            Button { model.inspected = task.id } label: { Image(systemName: "arrow.up.right") }
-                .buttonStyle(PillStyle())
-                .help("Abrir")
-            TaskMenu(task: task)
-        }
-    }
-
-    private var titleRow: some View {
+    var body: some View {
         HStack(alignment: .top, spacing: 8) {
             Button { model.toggleDone(task) } label: {
-                Image(systemName: task.status == .done ? "checkmark.circle.fill" : "circle").font(.system(size: 17))
+                Image(systemName: task.status == .done ? "checkmark.circle.fill" : "circle").font(.system(size: 15))
             }
             .buttonStyle(.plain)
             .help(task.status == .done ? "Reabrir" : "Concluir")
-            Text(task.title)
-                .font(.system(size: 14, weight: .bold))
-                .strikethrough(task.status == .done)
-                .lineLimit(living ? 3 : 1)
-        }
-    }
-
-    @ViewBuilder private var progress: some View {
-        if !items.isEmpty {
-            let done = items.filter(\.done).count
-            let fraction = Double(done) / Double(items.count)
-            HStack(spacing: 8) {
-                Text("\(done)/\(items.count)").font(.system(size: 11, weight: .semibold))
-                StripedBar(fraction: fraction)
-                Text("\(Int((fraction * 100).rounded()))%").font(.system(size: 11, weight: .semibold))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(task.title)
+                    .font(.system(size: 13, weight: .semibold))
+                    .strikethrough(task.status == .done)
+                    .lineLimit(2)
+                HStack(spacing: 5) {
+                    Circle().fill(TLColor.project(task.color ?? project?.color)).frame(width: 7, height: 7)
+                    Text(meta).lineLimit(1)
+                }
+                .font(.system(size: 11.5))
+                .foregroundStyle(overdue ? TLColor.red : TLColor.muted)
             }
-            ForEach(items.prefix(5)) { item in
-                Button {
-                    model.perform([.patch(.checklist, id: model.key(item.id), ["done": .bool(!item.done)])])
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: item.done ? "checkmark.circle.fill" : "circle")
-                        Text(item.title).strikethrough(item.done).lineLimit(1)
-                    }
-                    .font(.system(size: 12))
-                    .contentShape(Rectangle())
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 9)
+        .padding(.horizontal, 4)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .foregroundStyle(TLColor.text)
+        .overlay(alignment: .topTrailing) {
+            // fica na árvore mesmo invisível, para o menu aberto não fechar quando o mouse sai
+            HStack(spacing: 2) {
+                Button { model.inspected = task.id } label: {
+                    Image(systemName: "arrow.up.right").frame(width: 28, height: 24)
                 }
                 .buttonStyle(.plain)
+                .help("Abrir")
+                .accessibilityLabel("Abrir")
+                TaskMenu(task: task)
             }
+            .background(TLColor.card, in: Capsule())
+            .overlay(Capsule().strokeBorder(TLColor.line))
+            .padding(.top, 4)
+            .opacity(hovering ? 1 : 0)
         }
-    }
-
-    @ViewBuilder private var place: some View {
-        if let location = task.location, !location.isEmpty {
-            HStack(spacing: 6) {
-                Image(systemName: "mappin.and.ellipse")
-                Text(location).font(.system(size: 12)).lineLimit(1)
-                Spacer()
-                if let address = PhysicalPlace.clean(location) {
-                    Button("Abrir no Mapas") { Open.maps(address) }.buttonStyle(PillStyle())
-                }
-            }
+        .overlay(alignment: .bottom) { Rectangle().fill(TLColor.line).frame(height: 1) }
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+        .onTapGesture { model.inspected = task.id }
+        .draggable("task:" + task.id.uuidString)
+        .contextMenu {
+            Button("Abrir") { model.inspected = task.id }
+            Button("Lembrar em 1 hora") { TaskMenu.remind(model, task, Date().addingTimeInterval(3600)) }
+            Button("Lembrar amanhã às 9h") { TaskMenu.remind(model, task, model.today.adding(days: 1).date(minute: 540)) }
+            Button("Arquivar") { model.archive(task) }
+            Button("Excluir", role: .destructive) { model.delete(task) }
         }
-    }
-
-    @ViewBuilder private var meeting: some View {
-        if let link = task.meetingURL, !link.isEmpty {
-            HStack(spacing: 6) {
-                Image(systemName: "video")
-                Text(link).font(.system(size: 12)).lineLimit(1).truncationMode(.middle)
-                Spacer()
-                Button { Open.copy(link) } label: { Image(systemName: "doc.on.doc") }
-                    .buttonStyle(PillStyle())
-                    .help("Copiar link")
-                Button("Entrar") { Open.web(link) }.buttonStyle(PillStyle())
-            }
-        }
-    }
-
-    private var footer: some View {
-        HStack(spacing: 8) {
-            if let label = stateLabel {
-                Text(label)
-                    .font(.system(size: 11, weight: .semibold))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 4)
-                    .foregroundStyle(TLColor.text)
-                    .background(TLColor.card2, in: Capsule())
-            }
-            Text(model.snapshot.project(task.projectID)?.name ?? "Sem projeto").font(.system(size: 11))
-        }
-    }
-
-    private var stateLabel: String? {
-        if task.agentState == .withAgent { return "Com " + (task.agentName ?? "agente") }
-        if task.agentState == .awaitingOK { return "Aguardando OK" }
-        return task.status == .doing ? "Em andamento" : nil
     }
 }
 
@@ -145,8 +84,8 @@ struct TaskMenu: View {
 
     var body: some View {
         KMenu("Mais ações") {
-            [KItem("Lembrar em 1 hora") { remind(Date().addingTimeInterval(3600)) },
-             KItem("Lembrar amanhã às 9h") { remind(model.today.adding(days: 1).date(minute: 540)) },
+            [KItem("Lembrar em 1 hora") { Self.remind(model, task, Date().addingTimeInterval(3600)) },
+             KItem("Lembrar amanhã às 9h") { Self.remind(model, task, model.today.adding(days: 1).date(minute: 540)) },
              KItem("Arquivar") { model.archive(task) },
              KItem("Excluir", destructive: true) { model.delete(task) }]
         } label: {
@@ -155,7 +94,7 @@ struct TaskMenu: View {
         .fixedSize()
     }
 
-    private func remind(_ date: Date) {
+    @MainActor static func remind(_ model: AppModel, _ task: TaskItem, _ date: Date) {
         model.patch(task.id, ["remind_at": .date(date)])
         model.toast = Toast(text: "Lembrete às " + Format.time(date))
     }

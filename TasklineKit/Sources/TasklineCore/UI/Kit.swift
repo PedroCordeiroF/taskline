@@ -12,7 +12,10 @@ public struct AeliraButtonStyle: ButtonStyle {
         kind = filled ? .primary : .secondary
         self.compact = compact
     }
-    public init(_ kind: KButtonKind) { self.kind = kind }
+    public init(_ kind: KButtonKind, compact: Bool = false) {
+        self.kind = kind
+        self.compact = compact
+    }
 
     public func makeBody(configuration: Configuration) -> some View {
         KButtonBody(configuration: configuration, kind: kind, compact: compact)

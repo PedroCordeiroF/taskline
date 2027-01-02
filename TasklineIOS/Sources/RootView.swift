@@ -6,6 +6,7 @@ struct RootView: View {
     @EnvironmentObject private var model: AppModel
     @ObservedObject var studio: StudioModel
     @State private var typing = false
+    @State private var nowRequest = 0
     @AppStorage(ShortcutMap.key) private var shortcuts = ""
     @ObservedObject private var recording = ShortcutRecording.shared
     /// O título grande subiu: o nome aparece na barra. Só muda ao cruzar o limite.
@@ -217,14 +218,22 @@ struct RootView: View {
     }
 
     /// Dia · Semana · Mês · Tarefas, as mesmas visões do Mac (TL-80).
+    /// Tocar "Dia" estando no Dia volta ao agora.
+    private var agendaSelection: Binding<AgendaTab> {
+        Binding(get: { studio.agendaTab }, set: { chosen in
+            if chosen == .today, studio.agendaTab == .today { nowRequest += 1 }
+            studio.agendaTab = chosen
+        })
+    }
+
     private var agenda: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Agenda").screenTitle().foregroundStyle(TLColor.text)
                 .padding(.horizontal, 16)
-            PillSegments("Agenda", selection: $studio.agendaTab, options: AgendaTab.allCases, expands: true) { $0.title }
+            PillSegments("Agenda", selection: agendaSelection, options: AgendaTab.allCases, expands: true) { $0.title }
                 .padding(.horizontal, 16)
             switch studio.agendaTab {
-            case .today: TodayView()
+            case .today: TodayView(nowRequest: nowRequest)
             case .week, .month: WeekView(showsMonth: studio.agendaTab == .month)
             case .list: TasksView(host: model)
             }
