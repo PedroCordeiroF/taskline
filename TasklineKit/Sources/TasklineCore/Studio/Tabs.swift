@@ -274,6 +274,43 @@ public struct NoteTabs: Codable, Equatable, Sendable {
         moveGroup(key, next: target, after: after)
     }
 
+    /// Onde o que está sendo arrastado vai cair: o marcador da faixa e o soltar usam a mesma resposta.
+    public struct DropMark: Equatable, Sendable {
+        public enum Edge: Equatable, Sendable { case before, after, join }
+        public var id: String
+        public var edge: Edge
+
+        public init(_ id: String, _ edge: Edge) {
+            self.id = id
+            self.edge = edge
+        }
+    }
+
+    /// `x` é o ponto dentro da aba `target`, de largura `width`. `nil`: soltar ali não muda nada.
+    public func dropMark(of payload: String, over target: String, x: Double, width: Double) -> DropMark? {
+        guard ids.contains(target) else { return nil }
+        if let key = Self.draggedGroup(payload) {
+            guard membership[target] != key, let from = ids.firstIndex(where: { membership[$0] == key }),
+                  let to = ids.firstIndex(of: target) else { return nil }
+            // um grupo nunca entra em outro: o marcador fica na ponta do grupo alvo
+            guard let other = membership[target] else { return DropMark(target, x > width * 0.5 ? .after : .before) }
+            let block = ids.filter { membership[$0] == other }
+            return from < to ? DropMark(block.last!, .after) : DropMark(block.first!, .before)
+        }
+        guard payload != target, ids.contains(payload) else { return nil }
+        return DropMark(target, x < width * 0.3 ? .before : x > width * 0.7 ? .after : .join)
+    }
+
+    public mutating func drop(_ payload: String, at mark: DropMark) {
+        if let key = Self.draggedGroup(payload) {
+            moveGroup(key, next: mark.id, after: mark.edge == .after)
+        } else if mark.edge == .join {
+            join(payload, with: mark.id)
+        } else {
+            move(payload, next: mark.id, after: mark.edge == .after)
+        }
+    }
+
     /// Soltar uma aba em cima de outra: entra no grupo dela, ou cria um com as duas.
     public mutating func join(_ id: String, with target: String) {
         guard id != target, ids.contains(id), ids.contains(target) else { return }

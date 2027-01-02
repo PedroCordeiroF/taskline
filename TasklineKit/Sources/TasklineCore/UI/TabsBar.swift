@@ -2,6 +2,7 @@
 import SwiftUI
 #if os(macOS)
 import AppKit
+import UniformTypeIdentifiers
 #endif
 
 private func symbol(for id: String) -> String {
@@ -89,6 +90,34 @@ private struct GroupMenu: View {
 }
 
 #if os(macOS)
+/// Arraste sobre uma aba ou nome de grupo, com a posição do ponteiro (para o marcador).
+private struct TabDrop: DropDelegate {
+    let hover: @MainActor (Double) -> Void
+    let leave: @MainActor () -> Void
+    let perform: @MainActor @Sendable (String, Double) -> Void
+
+    func dropEntered(info: DropInfo) { hover(info.location.x) }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        hover(info.location.x)
+        return DropProposal(operation: .move)
+    }
+
+    func dropExited(info: DropInfo) { leave() }
+
+    func performDrop(info: DropInfo) -> Bool {
+        leave()
+        guard let provider = info.itemProviders(for: [UTType.plainText]).first else { return false }
+        let x = info.location.x
+        let perform = perform
+        _ = provider.loadObject(ofClass: NSString.self) { object, _ in
+            guard let text = object as? String else { return }
+            Task { @MainActor in perform(text, x) }
+        }
+        return true
+    }
+}
+
 /// A faixa única do topo, 40 pt: abas à esquerda, ⌘K à direita.
 public struct NoteTabsBar: View {
     var themed = Themed()
@@ -103,6 +132,11 @@ public struct NoteTabsBar: View {
     @State private var hovered: String?
     @FocusState private var focusedTab: String?
     @State private var renaming: String?
+    /// O que saiu desta faixa no arraste, e onde cairia se fosse solto agora.
+    @State private var dragged: String?
+    @State private var mark: NoteTabs.DropMark?
+    /// Aba arrastada por cima do nome de um grupo.
+    @State private var overGroup: String?
 
     public init(studio: StudioModel, showTask: @escaping (UUID) -> Void) {
         self.studio = studio
@@ -138,6 +172,8 @@ public struct NoteTabsBar: View {
                         }
                     }
                 }
+                // folga para o marcador de arraste nas pontas
+                .padding(.horizontal, 3)
                 .background(GeometryReader { geo in
                     let start = geo.frame(in: .named("abas")).minX
                     Color.clear
@@ -208,18 +244,29 @@ public struct NoteTabsBar: View {
                     .padding(12)
                     .onSubmit { renaming = nil }
             }
-            .draggable(NoteTabs.dragPayload(group: group.id))
+            .onDrag { begin(NoteTabs.dragPayload(group: group.id)) }
+            .overlay(Capsule().strokeBorder(TLColor.accent, lineWidth: overGroup == group.id ? 2 : 0))
             // aba solta no nome entra no grupo; outro grupo troca de lugar com este
-            .dropDestination(for: String.self) { items, _ in
-                guard let item = items.first else { return false }
-                if let dragged = NoteTabs.draggedGroup(item) {
-                    guard dragged != group.id, let first = ids.first else { return false }
-                    studio.editTabs { $0.drop(group: dragged, on: first, rightHalf: false) }
-                } else {
-                    studio.editTabs { $0.add(item, to: group.id) }
-                }
-                return true
-            }
+            .onDrop(of: [UTType.plainText], delegate: TabDrop(
+                hover: { _ in
+                    guard let dragged, let first = ids.first else { return }
+                    if NoteTabs.draggedGroup(dragged) != nil {
+                        mark = studio.tabs.dropMark(of: dragged, over: first, x: 0, width: 1)
+                    } else {
+                        overGroup = group.id
+                    }
+                },
+                leave: clearMarks,
+                perform: { item, _ in
+                    guard let first = ids.first else { return }
+                    if NoteTabs.draggedGroup(item) != nil {
+                        if let spot = studio.tabs.dropMark(of: item, over: first, x: 0, width: 1) {
+                            studio.editTabs { $0.drop(item, at: spot) }
+                        }
+                    } else {
+                        studio.editTabs { $0.add(item, to: group.id) }
+                    }
+                }))
             if !group.collapsed { ForEach(ids, id: \.self) { tab($0) } }
         }
         .padding(2)
@@ -273,27 +320,35 @@ public struct NoteTabsBar: View {
                 .onChange(of: geo.size.width) { _, value in widths[id] = value }
         })
         .contextMenu { TabMenu(studio: studio, id: id) { close(id) } }
-        .draggable(id)
+        .onDrag { begin(id) }
+        .overlay(alignment: .leading) { if mark == NoteTabs.DropMark(id, .before) { insertion.offset(x: -3.5) } }
+        .overlay(alignment: .trailing) { if mark == NoteTabs.DropMark(id, .after) { insertion.offset(x: 3.5) } }
+        .overlay { if mark == NoteTabs.DropMark(id, .join) { Capsule().strokeBorder(TLColor.accent, lineWidth: 2) } }
         // nas pontas reordena; no meio de outra aba, agrupa
-        .dropDestination(for: String.self) { items, location in
-            guard let dragged = items.first, dragged != id else { return false }
-            let width = widths[id] ?? 0
-            if let group = NoteTabs.draggedGroup(dragged) {
-                studio.editTabs { $0.drop(group: group, on: id, rightHalf: location.x > width * 0.5) }
-                return true
-            }
-            studio.editTabs { tabs in
-                if location.x < width * 0.3 {
-                    tabs.move(dragged, next: id, after: false)
-                } else if location.x > width * 0.7 {
-                    tabs.move(dragged, next: id, after: true)
-                } else {
-                    tabs.join(dragged, with: id)
-                }
-            }
-            return true
-        }
+        .onDrop(of: [UTType.plainText], delegate: TabDrop(
+            hover: { x in
+                mark = dragged.flatMap { studio.tabs.dropMark(of: $0, over: id, x: x, width: widths[id] ?? 0) }
+            },
+            leave: clearMarks,
+            perform: { item, x in
+                guard let spot = studio.tabs.dropMark(of: item, over: id, x: x, width: widths[id] ?? 0) else { return }
+                studio.editTabs { $0.drop(item, at: spot) }
+            }))
         .id(id)
+    }
+
+    private var insertion: some View {
+        Capsule().fill(TLColor.accent).frame(width: 3, height: 24).allowsHitTesting(false)
+    }
+
+    private func begin(_ payload: String) -> NSItemProvider {
+        dragged = payload
+        return NSItemProvider(object: payload as NSString)
+    }
+
+    private func clearMarks() {
+        mark = nil
+        overGroup = nil
     }
 
     private var overflow: some View {
