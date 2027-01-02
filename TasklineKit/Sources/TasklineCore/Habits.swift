@@ -1,6 +1,6 @@
 import Foundation
 
-// Espelho de supabase/migrations/002_habitos.sql e as regras de Hábitos.
+// Hábitos: modelos e regras.
 // Hábito volta, tarefa termina: nada aqui vira tarefa, urgência ou atraso.
 
 public enum HabitKind: String, Codable, CaseIterable, Sendable { case check, count }

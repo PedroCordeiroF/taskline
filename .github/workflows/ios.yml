@@ -3,7 +3,7 @@ name: iOS
 on:
   push:
     branches-ignore: ["tmp/**", "ci-metrics"]
-    paths-ignore: ["**/*.md", "supabase/**"]
+    paths-ignore: ["**/*.md"]
   workflow_dispatch:
     inputs:
       runner:
