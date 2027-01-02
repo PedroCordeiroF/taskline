@@ -79,7 +79,8 @@ public enum Markdown {
     }
 
     private static let blocksMemo = TextMemo<[Block]>()
-    private static let linksMemo = TextMemo<[String]>()
+    private static let linksMemo = KeyedMemo<[String]>(limit: 24_000_000)
+    private static let taskLinksMemo = KeyedMemo<[(line: Int, slug: String, done: Bool, title: String)]>(limit: 24_000_000)
 
     /// Quantas cercas ``` abrem linha antes de `end`, sem quebrar o texto inteiro em linhas.
     static func fences(_ text: NSString, before end: Int) -> Int {
@@ -153,6 +154,8 @@ public enum Markdown {
 
     /// Trechos de uma linha: marca-texto `=={w}assim==` e links `[[Título]]`.
     public static func segments(_ text: String) -> [Segment] {
+        // linha sem marca nenhuma, o caso comum: não precisa andar letra por letra
+        if !text.contains("[["), !text.contains("==") { return text.isEmpty ? [] : [Segment(text)] }
         var out: [Segment] = []
         var plain = ""
         var rest = Substring(text)
@@ -199,7 +202,13 @@ public enum Markdown {
 
     /// Primeiro texto corrido da nota, sem títulos nem imagens.
     public static func excerpt(_ body: String) -> String {
-        for line in body.components(separatedBy: "\n") where !line.hasPrefix("#") {
+        // linha a linha: quase sempre a resposta está no começo da nota
+        var rest = Substring(body)
+        while !rest.isEmpty {
+            let end = rest.utf8.firstIndex(of: 10)
+            let line = String(rest[..<(end ?? rest.endIndex)])
+            rest = end.map { rest[rest.utf8.index(after: $0)...] } ?? ""
+            if line.hasPrefix("#") { continue }
             let trimmed = withoutImages(line).trimmingCharacters(in: CharacterSet(charactersIn: ">-* \t"))
             let text = plain(trimmed).trimmingCharacters(in: .whitespaces)
             if !text.isEmpty { return String(text.prefix(160)) }
@@ -209,7 +218,8 @@ public enum Markdown {
 
     /// Títulos citados com `[[...]]` (tarefas promovidas ficam de fora).
     public static func links(_ body: String) -> [String] {
-        linksMemo.value(body) { parseLinks($0) }
+        guard body.utf8.count > 1, body.contains("[[") else { return [] }
+        return linksMemo.value(body) { parseLinks($0) }
     }
 
     private static func parseLinks(_ body: String) -> [String] {
@@ -217,15 +227,18 @@ public enum Markdown {
         return body.components(separatedBy: "\n").flatMap { line -> [String] in
             // exemplo dentro de bloco de código não é link
             if line.trimmingCharacters(in: .whitespaces).hasPrefix("```") { fenced.toggle() }
-            return fenced ? [] : segments(line).compactMap(\.link)
+            return fenced || !line.contains("[[") ? [] : segments(line).compactMap(\.link)
         }
         .filter { !$0.hasPrefix("task:") }
     }
 
     public static func taskLinks(_ body: String) -> [(line: Int, slug: String, done: Bool, title: String)] {
-        blocks(body).compactMap { block in
-            if case .task(let slug, let done) = block.kind { return (block.id, slug, done, block.text) }
-            return nil
+        guard body.contains("[[task:") else { return [] }
+        return taskLinksMemo.value(body) { text in
+            blocks(text).compactMap { block in
+                if case .task(let slug, let done) = block.kind { return (block.id, slug, done, block.text) }
+                return nil
+            }
         }
     }
 

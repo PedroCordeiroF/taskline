@@ -385,7 +385,7 @@ struct DocTable: View {
     let docs: [StudioDoc]
 
     var body: some View {
-        VStack(spacing: 0) {
+        LazyVStack(spacing: 0) {
             row("Título", "Tipo", "Projeto", bold: true)
             ForEach(docs) { doc in
                 Divider()

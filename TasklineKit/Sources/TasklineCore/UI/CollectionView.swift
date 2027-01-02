@@ -23,15 +23,27 @@ public struct CollectionView<Host: StudioHost>: View {
         self.trailing = trailing
     }
 
-    private var docs: [StudioDoc] { StudioCollection.docs(in: folder, studio.docs) }
-
     private var project: Project? {
         studio.project(folder: folder.split(separator: "/").prefix(2).joined(separator: "/"))?.project
     }
 
-    private var tasks: [TaskItem] {
-        StudioCollection.tasks(of: docs, folder: folder, projects: studio.projects, tasks: host.snapshot.liveTasks,
-                               folderProject: project)
+    /// O que a pasta tem, lido uma vez por desenho. Antes cada trecho da tela relia as notas por conta própria.
+    private struct Contents {
+        var docs: [StudioDoc]
+        var tasks: [TaskItem]
+        var facts: [ItemFacts]
+        var shownDocs: [StudioDoc]
+        var shownTasks: [TaskItem]
+    }
+
+    private var contents: Contents {
+        let docs = StudioCollection.docs(in: folder, studio.docs)
+        let tasks = StudioCollection.tasks(of: docs, folder: folder, projects: studio.projects,
+                                           tasks: host.snapshot.liveTasks, folderProject: project)
+        let docFacts = docs.map { ItemFacts($0) }, taskFacts = tasks.map { ItemFacts($0) }
+        return Contents(docs: docs, tasks: tasks, facts: docFacts + taskFacts,
+                        shownDocs: zip(docs, docFacts).filter { prefs.matches($0.1) }.map(\.0),
+                        shownTasks: zip(tasks, taskFacts).filter { prefs.matches($0.1) }.map(\.0))
     }
 
     private var title: String {
@@ -39,7 +51,9 @@ public struct CollectionView<Host: StudioHost>: View {
     }
 
     public var body: some View {
-        ScrollView {
+        let contents = self.contents
+        let docs = contents.docs, tasks = contents.tasks, filtering = self.filtering(contents)
+        return ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 #if os(macOS)
                 Breadcrumb(studio: studio, path: folder, includesLast: false)
@@ -50,9 +64,9 @@ public struct CollectionView<Host: StudioHost>: View {
                     FavoriteSection(studio: studio, docs: docs.filter(\.isFavorite), color: project?.color)
                         .padding(.vertical, 10)
                 }
-                controls
+                controls(filtering)
                 FilterChips(setup: filtering)
-                content
+                content(contents)
                 linkedNotes
             }
             .frame(maxWidth: 900, alignment: .leading)
@@ -77,18 +91,15 @@ public struct CollectionView<Host: StudioHost>: View {
         }
     }
 
-    private var shownDocs: [StudioDoc] { docs.filter { prefs.matches(ItemFacts($0)) } }
-    private var shownTasks: [TaskItem] { tasks.filter { prefs.matches(ItemFacts($0)) } }
-    private var facts: [ItemFacts] { docs.map { ItemFacts($0) } + tasks.map { ItemFacts($0) } }
-
-    private var filtering: FilterSetup {
-        FilterSetup(filter: $prefs.filter, facts: facts, shown: shownTasks.count + shownDocs.count, noun: "itens")
+    private func filtering(_ contents: Contents) -> FilterSetup {
+        FilterSetup(filter: $prefs.filter, facts: contents.facts,
+                    shown: contents.shownTasks.count + contents.shownDocs.count, noun: "itens")
     }
 
     /// Uma linha: visões à esquerda; filtro, grupo e formato à direita.
-    private var controls: some View {
+    private func controls(_ filtering: FilterSetup) -> some View {
         #if os(iOS)
-        TLChipFlow(spacing: 8) {
+        return TLChipFlow(spacing: 8) {
             KMenu("Visão") {
                 CollectionLens.available.map { lens in
                     KItem(lens.rawValue, checked: lens == studio.collectionLens) { studio.collectionLens = lens }
@@ -100,9 +111,9 @@ public struct CollectionView<Host: StudioHost>: View {
             FilterButton(setup: filtering)
         }
         #else
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 8) { lensPicker; Spacer(minLength: 12); tools }
-            VStack(alignment: .leading, spacing: 8) { lensPicker; HStack(spacing: 8) { tools } }
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) { lensPicker; Spacer(minLength: 12); tools(filtering) }
+            VStack(alignment: .leading, spacing: 8) { lensPicker; HStack(spacing: 8) { tools(filtering) } }
         }
         #endif
     }
@@ -122,7 +133,7 @@ public struct CollectionView<Host: StudioHost>: View {
         PillSegments("Visão", selection: $studio.collectionLens, options: CollectionLens.available) { $0.rawValue }
     }
 
-    @ViewBuilder private var tools: some View {
+    @ViewBuilder private func tools(_ filtering: FilterSetup) -> some View {
         FilterButton(setup: filtering)
         groupMenu
         if studio.collectionLens == .board {
@@ -133,17 +144,19 @@ public struct CollectionView<Host: StudioHost>: View {
     private var linked: [StudioDoc] {
         let parts = folder.split(separator: "/")
         guard parts.count == 2, parts[0] == "projects", studio.collectionLens != .graph else { return [] }
-        return StudioCollection.linked(to: folder, project: project?.name ?? title, studio.docs)
+        return studio.linked(to: folder, project: project?.name ?? title)
     }
 
     @ViewBuilder private var linkedNotes: some View {
+        let linked = self.linked
         if !linked.isEmpty {
             Text("Notas linkadas").font(.headline).padding(.top, 8).accessibilityAddTraits(.isHeader)
-            VStack(spacing: 0) {
+            let last = linked.last?.id
+            LazyVStack(spacing: 0) {
                 ForEach(linked) { doc in
                     Button { studio.open(doc.id) } label: { row(doc) }
                         .buttonStyle(.plain)
-                    if doc.id != linked.last?.id { Divider() }
+                    if doc.id != last { Divider() }
                 }
             }
             .padding(.horizontal, 12)
@@ -151,35 +164,37 @@ public struct CollectionView<Host: StudioHost>: View {
         }
     }
 
-    @ViewBuilder private var content: some View {
+    @ViewBuilder private func content(_ contents: Contents) -> some View {
+        let shownDocs = contents.shownDocs
         switch studio.collectionLens {
         case .list:
             if shownDocs.isEmpty {
-                noDocs
+                noDocs(contents.docs.isEmpty)
             } else {
                 grouped(shownDocs, facts: { ItemFacts($0) }) { list($0) }
             }
         case .table:
             if shownDocs.isEmpty {
-                noDocs
+                noDocs(contents.docs.isEmpty)
             } else {
                 grouped(shownDocs, facts: { ItemFacts($0) }) { DocTable(studio: studio, docs: $0) }
             }
         case .board:
-            ProjectTasks(studio: studio, host: host, tasks: shownTasks, project: project, notes: shownDocs,
+            ProjectTasks(studio: studio, host: host, tasks: contents.shownTasks, project: project, notes: shownDocs,
                          prefs: $prefs)
         case .graph:
-            GraphCanvas(studio: studio, host: host, only: Set(docs.map(\.id) + tasks.map { StudioGraph.taskID($0.id) }))
+            GraphCanvas(studio: studio, host: host, only: Set(contents.docs.map(\.id) + contents.tasks.map { StudioGraph.taskID($0.id) }))
                 .frame(height: 460)
                 .glass()
         }
     }
 
     private func list(_ docs: [StudioDoc]) -> some View {
-        VStack(spacing: 0) {
+        let last = docs.last?.id
+        return LazyVStack(spacing: 0) {
             ForEach(docs) { doc in
                 DocRow(studio: studio, doc: doc)
-                if doc.id != docs.last?.id { Divider() }
+                if doc.id != last { Divider() }
             }
         }
         .padding(.horizontal, 12)
@@ -213,8 +228,8 @@ public struct CollectionView<Host: StudioHost>: View {
         .contentShape(Rectangle())
     }
 
-    @ViewBuilder private var noDocs: some View {
-        if docs.isEmpty {
+    @ViewBuilder private func noDocs(_ empty: Bool) -> some View {
+        if empty {
             Text("Nenhum arquivo aqui ainda.").font(.callout).foregroundStyle(TLColor.muted).padding(.vertical, 12)
         } else {
             FilterEmpty(text: "Nenhum arquivo com esses filtros.") { prefs.filter.clear() }
@@ -268,7 +283,7 @@ struct ProjectTasks<Host: StudioHost>: View {
             }
             if !notes.isEmpty {
                 Text("Notas do projeto").font(.headline).padding(.top, 8).accessibilityAddTraits(.isHeader)
-                VStack(spacing: 0) {
+                LazyVStack(spacing: 0) {
                     ForEach(notes) { doc in
                         Button { studio.open(doc.id) } label: {
                             HStack(spacing: 8) {

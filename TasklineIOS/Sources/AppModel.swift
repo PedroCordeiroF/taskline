@@ -216,7 +216,7 @@ final class AppModel: ObservableObject, StudioHost {
 
     /// Relê os arquivos (podem ter mudado por fora).
     func refresh() {
-        readFiles()
+        // o `reload` já relê as tarefas (`onFilesChanged`)
         studio.reload()
         runHabitAutoComplete()
         Notifications.schedule(snapshot)

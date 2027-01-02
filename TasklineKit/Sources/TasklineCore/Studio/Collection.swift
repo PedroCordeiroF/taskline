@@ -1,10 +1,52 @@
 import Foundation
 
+/// A árvore do Estúdio montada uma vez: a barra lateral pergunta por pasta a cada desenho.
+public struct FolderIndex: Sendable {
+    private var notes: [String: [StudioDoc]] = [:]
+    private var children: [String: [String]] = [:]
+    private var counts: [StudioFolder: Int] = [:]
+    /// Todas as pastas, em ordem: destinos do "Mover para…".
+    public let directories: [String]
+
+    public init(docs: [StudioDoc], folders: [String]) {
+        var all = Set(folders)
+        for doc in docs {
+            let directory = doc.directory
+            notes[directory, default: []].append(doc)
+            all.insert(directory)
+            counts[doc.folder, default: 0] += 1
+        }
+        for path in all {
+            guard let slash = path.utf8.lastIndex(of: 47) else { continue }
+            children[String(path[..<slash]), default: []].append(path)
+        }
+        directories = all.union(StudioFolder.allCases.map(\.rawValue)).sorted()
+    }
+
+    /// Notas direto na pasta, na ordem de `docs`.
+    public func docs(at path: String) -> [StudioDoc] { notes[path] ?? [] }
+    /// Subpastas diretas.
+    public func folders(at path: String) -> [String] { children[path] ?? [] }
+    public func count(_ folder: StudioFolder) -> Int { counts[folder] ?? 0 }
+}
+
 /// Uma pasta ou projeto do Estúdio visto como coleção (Lista, Tabela, Board, Grafo).
 public enum StudioCollection {
     /// Tudo o que está na pasta, inclusive nas subpastas.
     public static func docs(in folder: String, _ docs: [StudioDoc]) -> [StudioDoc] {
         docs.filter { $0.id.hasPrefix(folder + "/") }
+    }
+
+    /// Lê de cada nota o que as telas vão perguntar, fora da linha principal, para o primeiro clique não pagar.
+    public static func prewarm(_ docs: [StudioDoc]) {
+        for doc in docs {
+            if Task.isCancelled { return }
+            _ = StudioDoc.slug(doc.title)
+            _ = StudioDoc.slug(doc.stem)
+            _ = Markdown.links(doc.body)
+            _ = Markdown.taskLinks(doc.body)
+            _ = Palette.searchable(doc.body)
+        }
     }
 
     /// Notas de fora da pasta ligadas ao projeto: pela propriedade `project` ou por `[[link]]`, nos dois sentidos.

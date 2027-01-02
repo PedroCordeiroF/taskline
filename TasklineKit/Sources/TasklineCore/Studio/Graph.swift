@@ -211,9 +211,11 @@ extension TaskItem {
 
 extension ProjectPulse {
     public static func all(projects: [Project], tasks: [TaskItem], docs: [StudioDoc], proposals: [Proposal]) -> [ProjectPulse] {
-        projects.filter { $0.archivedAt == nil }.map { project in
+        // cada nota é lida uma vez, não uma vez por projeto
+        let byProject = Dictionary(grouping: docs.filter { $0.project != nil }) { StudioDoc.slug($0.project ?? "") }
+        return projects.filter { $0.archivedAt == nil }.map { project in
             let mine = tasks.filter { $0.projectID == project.id && $0.deletedAt == nil && $0.archivedAt == nil }
-            let own = docs.filter { $0.project.map(StudioDoc.slug) == StudioDoc.slug(project.name) }
+            let own = byProject[StudioDoc.slug(project.name)] ?? []
             return ProjectPulse(
                 name: project.name,
                 open: mine.filter(\.isOpen).count,

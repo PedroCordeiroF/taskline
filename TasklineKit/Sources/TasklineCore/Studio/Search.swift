@@ -49,7 +49,17 @@ public enum Palette {
         ("settings", "Configurações", "gearshape"),
     ]
 
+    private static let titleMemo = KeyedMemo<String>(limit: 2_000_000)
+    private static let bodyMemo = KeyedMemo<String>(limit: 24_000_000)
+
+    /// O corpo pronto para buscar: limpo uma vez, não a cada letra digitada.
+    static func searchable(_ body: String) -> String { bodyMemo.value(body) { fold(Markdown.plain($0)) } }
+
     private static func norm(_ text: String) -> String {
+        text.utf8.count <= 200 ? titleMemo.value(text, fold) : fold(text)
+    }
+
+    private static func fold(_ text: String) -> String {
         text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "pt_BR")).lowercased()
     }
 
@@ -95,7 +105,13 @@ public enum Palette {
         default:
             if words.isEmpty { return start(docs: docs, tasks: tasks, recents: recents, shortcuts: shortcuts) }
             if text.hasPrefix("#") { return [] }
-            let notes = docs.filter { match($0.title + " " + $0.tags.joined(separator: " ") + " " + Markdown.plain($0.body)) }
+            let notes = docs.filter { doc in
+                let head = norm(doc.title + " " + doc.tags.joined(separator: " ")), body = searchable(doc.body)
+                // `literal`: os dois lados já estão sem acento e em minúsculas
+                return words.allSatisfy { word in
+                    head.range(of: word, options: .literal) != nil || body.range(of: word, options: .literal) != nil
+                }
+            }
                 .map(docItem)
             let found = tasks.filter { $0.deletedAt == nil && $0.archivedAt == nil && match($0.title) }.map {
                 PaletteItem(id: "task:" + $0.id.uuidString, title: $0.title, detail: "Tarefa", symbol: "checkmark.circle", action: .task($0.id))

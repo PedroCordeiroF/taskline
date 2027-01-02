@@ -99,8 +99,34 @@ public final class StudioModel: ObservableObject {
             graphCache = nil
             graphScenes = [:]
             staleCache = nil
+            linkedCache = [:]
+            treeCache = nil
+            warm()
             indexForSearch()
         }
+    }
+    private var linkedCache: [String: [StudioDoc]] = [:]
+    private var treeCache: FolderIndex?
+    private var warming: Task<Void, Never>?
+    private func warm() {
+        warming?.cancel()
+        let docs = docs
+        warming = Task.detached(priority: .utility) { StudioCollection.prewarm(docs) }
+    }
+    /// Pastas e notas por pasta, para a árvore da lateral.
+    var tree: FolderIndex {
+        if let treeCache { return treeCache }
+        let made = FolderIndex(docs: docs, folders: folders)
+        treeCache = made
+        return made
+    }
+    /// "Notas linkadas" do projeto: só é refeito quando alguma nota muda.
+    func linked(to folder: String, project: String) -> [StudioDoc] {
+        let key = folder + "\n" + project
+        if let found = linkedCache[key] { return found }
+        let made = StudioCollection.linked(to: folder, project: project, docs)
+        linkedCache[key] = made
+        return made
     }
     private var searchTasks: [TaskItem] = []
     private var searchPass: Task<Void, Never>?
@@ -227,7 +253,9 @@ public final class StudioModel: ObservableObject {
     /// "Fixar no Início".
     @Published public private(set) var favorites: [String] = UserDefaults.standard.stringArray(forKey: "aelira.favorites") ?? []
     /// Subpastas do Estúdio, inclusive as vazias.
-    @Published public private(set) var folders: [String] = []
+    @Published public private(set) var folders: [String] = [] {
+        didSet { if folders != oldValue { treeCache = nil } }
+    }
     /// A lista única de projetos: uma por pasta em `projects/`.
     @Published public private(set) var projectFolders: [StudioProject] = []
     /// Projeto pedido ao Mapa Geral por "Ver no Mapa Geral".
@@ -338,12 +366,18 @@ public final class StudioModel: ObservableObject {
     }
 
     public func reload() {
-        docs = vault.docs()
-        folders = vault.directories()
-        projectFolders = vault.projects()
+        let read = vault.docs()
+        if read != docs { docs = read }
+        // @Published avisa a tela mesmo quando o valor é igual: só troca o que mudou
+        let directories = vault.directories()
+        if directories != folders { folders = directories }
+        let found = vault.projects()
+        if found != projectFolders { projectFolders = found }
         pruneTabs()
-        proposals = vault.proposals()
-        taskRefs = vault.taskReferences(cache: &refFiles)
+        let pending = vault.proposals()
+        if pending != proposals { proposals = pending }
+        let refs = vault.taskReferences(cache: &refFiles)
+        if refs != taskRefs { taskRefs = refs }
         onFilesChanged?()
     }
 
@@ -421,7 +455,13 @@ public final class StudioModel: ObservableObject {
             try? await Task.sleep(nanoseconds: 3_000_000_000)
             guard !Task.isCancelled, let self else { return }
             let real = vault.root == Self.root(demo: false)
-            SpotlightSync.shared.update(real ? SpotlightIndex.entries(vault: vault, docs: docs, tasks: searchTasks) : [])
+            let vault = vault, docs = docs, tasks = searchTasks
+            // lê todos os arquivos de tarefa: fora da linha principal, para não engasgar a tela
+            let entries = await Task.detached(priority: .utility) {
+                real ? SpotlightIndex.entries(vault: vault, docs: docs, tasks: tasks) : []
+            }.value
+            guard !Task.isCancelled else { return }
+            SpotlightSync.shared.update(entries)
         }
         #endif
     }

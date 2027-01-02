@@ -154,10 +154,23 @@ final class AppModel: ObservableObject, StudioHost {
     }
 
     private func tick() {
+        let before = lastDay
         now = Date()
+        lastDay = today
         readCalendar()
-        refresh()
+        // reler e redesenhar tudo a cada minuto travava o clique e a rolagem: só quando um arquivo mudou
+        let mark = studio.vault.fingerprint()
+        if today != before || mark != filesMark {
+            filesMark = mark
+            refresh()
+        } else {
+            runHabitAutoComplete()
+            Task { await github.syncNow() }
+        }
     }
+
+    private var filesMark: Int?
+    private var lastDay: Day?
 
     /// Abre a pasta (Demo ou a sua) e lê tudo dos arquivos.
     private func openLibrary() {
@@ -201,7 +214,7 @@ final class AppModel: ObservableObject, StudioHost {
 
     /// Relê os arquivos (podem ter mudado por fora).
     func refresh() {
-        readFiles()
+        // o `reload` já relê as tarefas (`onFilesChanged`)
         studio.reload()
         runHabitAutoComplete()
         Notifications.schedule(snapshot)

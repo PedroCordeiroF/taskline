@@ -210,16 +210,21 @@ public struct StudioDoc: Identifiable, Equatable, Sendable {
     public var stem: String { fileName.hasSuffix(".md") ? String(fileName.dropLast(3)) : fileName }
     public var title: String {
         if let title = meta.text("title") { return title }
+        // o caso comum, sem quebrar a nota inteira em linhas
+        if body.hasPrefix("# ") {
+            let first = body.utf8.firstIndex(of: 10).map { String(body[..<$0]) } ?? body
+            return String(first.dropFirst(2))
+        }
         if let heading = body.components(separatedBy: "\n").first(where: { $0.hasPrefix("# ") }) {
             return String(heading.dropFirst(2))
         }
         return stem
     }
     public var folder: StudioFolder {
-        StudioFolder(rawValue: String(id.split(separator: "/").first ?? "")) ?? .mine
+        StudioFolder(rawValue: String(id.utf8.firstIndex(of: 47).map { id[..<$0] } ?? id[...])) ?? .mine
     }
     /// Caminho da pasta onde o arquivo está.
-    public var directory: String { id.split(separator: "/").dropLast().joined(separator: "/") }
+    public var directory: String { id.utf8.lastIndex(of: 47).map { String(id[..<$0]) } ?? "" }
     /// Subpasta dentro da pasta principal (o nome do projeto, da skill...).
     public var group: String? {
         let parts = id.split(separator: "/")
@@ -263,6 +268,13 @@ public struct StudioDoc: Identifiable, Equatable, Sendable {
 
     /// Nome de arquivo seguro a partir de um título.
     public static func slug(_ title: String) -> String {
+        // o mesmo nome é perguntado milhares de vezes por tela; dobrar acentos custa caro
+        title.utf8.count <= 200 ? slugMemo.value(title, makeSlug) : makeSlug(title)
+    }
+
+    private static let slugMemo = KeyedMemo<String>(limit: 2_000_000)
+
+    private static func makeSlug(_ title: String) -> String {
         let folded = title.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "pt_BR")).lowercased()
         let words = folded.split { !($0.isASCII && ($0.isLetter || $0.isNumber)) }
         let slug = String(words.joined(separator: "-").prefix(48))

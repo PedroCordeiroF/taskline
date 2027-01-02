@@ -49,10 +49,9 @@ public struct FolderTree<Host: StudioHost>: View {
     /// A árvore aberta, já achatada: cada pasta seguida das notas e subpastas dela.
     private func lines(_ path: String, depth: Int) -> [Line] {
         guard studio.expanded.contains(path) else { return [] }
-        var out = studio.docs.filter { $0.directory == path }.map { Line(id: $0.id, depth: depth, doc: $0) }
-        let inside = Set(studio.folders + studio.docs.map(\.directory))
-            .filter { $0.hasPrefix(path + "/") && !$0.dropFirst(path.count + 1).contains("/") }
-        let visible = inside.filter { studio.project(folder: $0)?.project.archivedAt == nil }
+        let tree = studio.tree
+        var out = tree.docs(at: path).map { Line(id: $0.id, depth: depth, doc: $0) }
+        let visible = tree.folders(at: path).filter { studio.project(folder: $0)?.project.archivedAt == nil }
         for child in visible.sorted(by: { StudioDoc.slug(studio.folderTitle($0)) < StudioDoc.slug(studio.folderTitle($1)) }) {
             out.append(Line(id: child + "/", depth: depth, folder: child))
             out += lines(child, depth: depth + 1)
@@ -214,7 +213,7 @@ public struct FolderTree<Host: StudioHost>: View {
         .background(selected(path))
         .dropDestination(for: String.self) { ids, _ in drop(ids, into: path) } isTargeted: { targeted(path, $0) }
         .contextMenu { folderMenu(path) }
-        .accessibilityValue("\(studio.docs.filter { $0.folder == folder }.count) arquivos")
+        .accessibilityValue("\(studio.tree.count(folder)) arquivos")
     }
 
     private func subfolder(_ path: String, indent: CGFloat) -> some View {
@@ -314,9 +313,7 @@ public struct FolderTree<Host: StudioHost>: View {
         Button("Excluir nota…", role: .destructive) { deleting = .deleteNote(doc) }
     }
 
-    private var destinations: [String] {
-        Set(StudioFolder.allCases.map(\.rawValue) + studio.folders + studio.docs.map(\.directory)).sorted()
-    }
+    private var destinations: [String] { studio.tree.directories }
 
     private func display(_ path: String) -> String {
         let parts = path.split(separator: "/").map(String.init)
