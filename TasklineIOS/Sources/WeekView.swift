@@ -3,6 +3,7 @@ import TasklineCore
 
 /// Faixa de dias e um fluxo contínuo, como a lista do Calendário.
 struct WeekView: View {
+    var themed = Themed()
     @EnvironmentObject private var model: AppModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let showsMonth: Bool
@@ -84,6 +85,7 @@ struct WeekView: View {
 }
 
 private struct DaySection: View {
+    var themed = Themed()
     @EnvironmentObject private var model: AppModel
     let day: Day
     let agenda: [AgendaItem]

@@ -34,6 +34,7 @@ private let retries: [Double] = [0, 0.05, 0.15, 0.4, 0.8]
 #if os(macOS)
 /// Fica atrás do conteúdo rolável da nota: guarda onde a pessoa estava e volta para lá.
 struct ScrollMemory: NSViewRepresentable {
+    var themed = Themed()
     let note: String
 
     func makeNSView(context: Context) -> Probe { Probe(note: note) }
@@ -153,6 +154,7 @@ struct ScrollMemory: NSViewRepresentable {
 /// Fica atrás do conteúdo rolável da nota: guarda a rolagem e volta para ela.
 /// O cursor não volta no iPhone, para o teclado não subir sozinho.
 struct ScrollMemory: UIViewRepresentable {
+    var themed = Themed()
     let note: String
 
     func makeUIView(context: Context) -> Probe { Probe(note: note) }

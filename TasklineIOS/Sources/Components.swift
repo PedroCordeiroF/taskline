@@ -120,6 +120,17 @@ struct PillStyle: ButtonStyle {
     var onPastel = false
 
     func makeBody(configuration: Configuration) -> some View {
+        PillBody(configuration: configuration, filled: filled, onPastel: onPastel)
+    }
+}
+
+private struct PillBody: View {
+    var themed = Themed()
+    let configuration: ButtonStyleConfiguration
+    let filled: Bool
+    let onPastel: Bool
+
+    var body: some View {
         let fill = filled ? (onPastel ? TLColor.ink : TLColor.text) : (onPastel ? Color.white.opacity(0.65) : Color.clear)
         let ink = filled ? (onPastel ? Color.white : TLColor.bg) : (onPastel ? TLColor.ink : TLColor.text)
         return configuration.label
@@ -136,6 +147,7 @@ struct PillStyle: ButtonStyle {
 
 /// Barra listrada de progresso.
 struct StripedBar: View {
+    var themed = Themed()
     var fraction: Double
 
     var body: some View {
@@ -161,6 +173,7 @@ struct StripedBar: View {
 }
 
 struct EmptyNote: View {
+    var themed = Themed()
     var text: String
     var body: some View {
         Text(text)
@@ -174,6 +187,7 @@ struct EmptyNote: View {
 }
 
 struct SectionTitle: View {
+    var themed = Themed()
     var text: String
     var count: Int?
     var body: some View {
@@ -221,6 +235,7 @@ struct FlowLayout: Layout {
 
 /// Rolagem das telas. A barra fica fora dela, então nada passa por baixo.
 struct ScreenScroll<Content: View>: View {
+    var themed = Themed()
     @ViewBuilder var content: () -> Content
 
     var body: some View {

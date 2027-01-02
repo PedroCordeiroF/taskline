@@ -164,6 +164,7 @@ private enum Installer {
 }
 
 struct UpdateSettings: View {
+    var themed = Themed()
     @EnvironmentObject private var updater: Updater
 
     var body: some View {
@@ -201,6 +202,7 @@ struct UpdateSettings: View {
 
 /// Linha discreta na barra lateral, só quando há versão nova.
 struct UpdateBadge: View {
+    var themed = Themed()
     @EnvironmentObject private var updater: Updater
     @ObservedObject var studio: StudioModel
     var collapsed: Bool

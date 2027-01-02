@@ -3,6 +3,7 @@ import TasklineCore
 
 /// Card de tarefa. "Vivo" mostra checklist, local e reunião; "simples" só o essencial.
 struct TaskCard: View {
+    var themed = Themed()
     @EnvironmentObject private var model: AppModel
     let task: TaskItem
     var forceSimple = false
@@ -138,6 +139,7 @@ struct TaskCard: View {
 }
 
 struct TaskMenu: View {
+    var themed = Themed()
     @EnvironmentObject private var model: AppModel
     let task: TaskItem
 

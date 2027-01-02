@@ -3,6 +3,7 @@ import SwiftUI
 
 /// Cápsula de tag ou opção: fundo na cor escolhida, ponto de 7 pt e texto sempre na cor do texto.
 struct TagPill<Trailing: View>: View {
+    var themed = Themed()
     let text: String
     let color: String?
     @ViewBuilder var trailing: () -> Trailing
@@ -27,6 +28,7 @@ extension TagPill where Trailing == EmptyView {
 
 /// Seletor das 9 cores + "Sem cor".
 struct ColorSwatches: View {
+    var themed = Themed()
     let title: String
     let selected: String?
     let note: String
@@ -82,6 +84,7 @@ struct ColorSwatches: View {
 
 /// Um item com cor editável: tocar abre o seletor.
 struct ColorablePill: View {
+    var themed = Themed()
     @ObservedObject var studio: StudioModel
     let property: String
     let value: String

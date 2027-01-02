@@ -3,6 +3,7 @@ import SwiftUI
 
 /// Selo · Capuz (kit Kuroe), embutido como imagem template: recebe a cor do texto do tema.
 public struct KuroeMark: View {
+    var themed = Themed()
     private let size: CGFloat
     private let withName: Bool
 

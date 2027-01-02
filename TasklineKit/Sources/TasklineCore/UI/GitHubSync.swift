@@ -523,6 +523,7 @@ public final class GitHubSync: ObservableObject {
 
 /// Indicador discreto: Salvo, Enviando, Sem rede ou Conflito.
 public struct SyncBadge: View {
+    var themed = Themed()
     @ObservedObject private var sync: GitHubSync
     private let open: () -> Void
 
@@ -549,7 +550,15 @@ public struct SyncBadge: View {
 
 /// Formulário de conexão, igual no primeiro acesso e nas Configurações.
 public struct GitHubConnectView: View {
+    var themed = Themed()
+    /// No primeiro acesso: título junto, e os botões presos embaixo, fora da rolagem.
+    struct Onboarding {
+        let skip: () -> Void
+        let back: () -> Void
+    }
+
     @ObservedObject private var sync: GitHubSync
+    private let onboarding: Onboarding?
     private let connected: () -> Void
     @State private var repo = ""
     @State private var token = ""
@@ -561,6 +570,13 @@ public struct GitHubConnectView: View {
 
     public init(sync: GitHubSync, connected: @escaping () -> Void = {}) {
         self.sync = sync
+        self.onboarding = nil
+        self.connected = connected
+    }
+
+    init(sync: GitHubSync, onboarding: Onboarding, connected: @escaping () -> Void) {
+        self.sync = sync
+        self.onboarding = onboarding
         self.connected = connected
     }
 
@@ -568,48 +584,64 @@ public struct GitHubConnectView: View {
     private static let newToken = URL(string: "https://github.com/settings/personal-access-tokens/new?name=Kuroe")!
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("1. Ainda não tem um repositório? Crie um privado e volte aqui.").font(.callout)
-            Button("Criar repositório novo") { openURL(Self.newRepository) }.buttonStyle(AeliraButtonStyle())
-            Text("2. Crie um token só para ele, com a permissão Contents: Read and write.").font(.callout)
-            Button("Criar token") { openURL(Self.newToken) }.buttonStyle(AeliraButtonStyle())
-            field("Repositório (dono/nome)") {
-                TextField("dono/kuroe-agentes", text: $repo)
-                    .autocorrectionDisabled()
-                    #if os(iOS)
-                    .textInputAutocapitalization(.never)
-                    #endif
-            }
-            field("Token") {
-                SecureField("github_pat_…", text: $token).textContentType(.password)
-            }
-            Toggle("Lembrar neste aparelho (Chaveiro)", isOn: $remember).toggleStyle(.kuroe)
-            if !remember {
-                Text("Só nesta sessão: ao fechar o app, o token é esquecido.").font(.caption).foregroundStyle(TLColor.muted)
-            }
-            #if os(macOS)
-            field("Ou leia do 1Password (opcional)") { TextField("op://Cofre/Item/token", text: $reference) }
-            #endif
-            if let code = sync.deviceCode {
-                Text("Digite no GitHub: \(code.userCode)").font(.title3.monospaced().weight(.bold)).textSelection(.enabled)
-            }
-            if let error { Text(error).font(.callout).foregroundStyle(TLColor.warn) }
-            HStack(spacing: 10) {
-                Button(busy ? "Conectando…" : "Conectar") { run { await connect() } }
-                    .buttonStyle(AeliraButtonStyle(filled: true))
-                if GitHubSync.clientID != nil {
-                    Button("Entrar com o GitHub") {
-                        run { await sync.signIn(repo: repo, remember: remember) { openURL($0) } }
+        Group {
+            if let onboarding {
+                PinnedFooter {
+                    Text("Gaveta 1 de 2 · Agentes").font(.caption).foregroundStyle(TLColor.muted)
+                    Text("Onde os agentes trabalham").font(.title2.weight(.bold))
+                    Text("Eles leem tudo o que estiver neste repositório.").font(.callout).foregroundStyle(TLColor.muted)
+                    form
+                } footer: {
+                    HStack(spacing: 10) {
+                        Button("Usar sem GitHub", action: onboarding.skip).buttonStyle(AeliraButtonStyle(.quiet))
+                        Spacer(minLength: 0)
+                        Button("Voltar", action: onboarding.back).buttonStyle(AeliraButtonStyle())
+                        actions
                     }
-                    .buttonStyle(AeliraButtonStyle())
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 10) {
+                    form
+                    HStack(spacing: 10) {
+                        Spacer(minLength: 0)
+                        actions
+                    }
                 }
             }
-            .disabled(busy)
         }
         .onAppear {
             repo = sync.repo ?? ""
             reference = sync.opReference
         }
+    }
+
+    @ViewBuilder private var form: some View {
+        RepoFields(repo: $repo, token: $token, placeholder: "dono/kuroe-agentes",
+                   newRepository: Self.newRepository, newToken: Self.newToken)
+        Toggle("Lembrar neste aparelho (Chaveiro)", isOn: $remember).toggleStyle(.kuroe)
+        if !remember {
+            Text("Só nesta sessão: ao fechar o app, o token é esquecido.").font(.caption).foregroundStyle(TLColor.muted)
+        }
+        #if os(macOS)
+        LabeledField(title: "Ou leia do 1Password (opcional)") { TextField("op://Cofre/Item/token", text: $reference) }
+        #endif
+        if let code = sync.deviceCode {
+            Text("Digite no GitHub: \(code.userCode)").font(.title3.monospaced().weight(.bold)).textSelection(.enabled)
+        }
+        if let error { Text(error).font(.callout).foregroundStyle(TLColor.warn) }
+    }
+
+    @ViewBuilder private var actions: some View {
+        if GitHubSync.clientID != nil {
+            Button("Entrar com o GitHub") {
+                run { await sync.signIn(repo: repo, remember: remember) { openURL($0) } }
+            }
+            .buttonStyle(AeliraButtonStyle())
+            .disabled(busy)
+        }
+        Button(busy ? "Conectando…" : "Conectar") { run { await connect() } }
+            .buttonStyle(AeliraButtonStyle(filled: true))
+            .disabled(busy)
     }
 
     private func connect() async -> String? {
@@ -629,17 +661,6 @@ public struct GitHubConnectView: View {
                 token = ""
                 connected()
             }
-        }
-    }
-
-    private func field<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.caption).foregroundStyle(TLColor.muted)
-            content()
-                .textFieldStyle(.plain)
-                .padding(10)
-                .background(TLColor.card, in: RoundedRectangle(cornerRadius: 10))
-                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(TLColor.line))
         }
     }
 }

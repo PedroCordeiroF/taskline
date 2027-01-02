@@ -3,6 +3,7 @@ import SwiftUI
 
 /// Início: o que pede atenção, o dia, notas recentes e projetos.
 public struct HomeView<Host: StudioHost>: View {
+    var themed = Themed()
     @ObservedObject private var studio: StudioModel
     @ObservedObject private var host: Host
     private let trailing: CGFloat
@@ -712,6 +713,7 @@ private struct AttentionItem: Identifiable {
 
 /// Uma linha por item. No Mac a ação fica na linha; no iPhone o círculo conclui e a linha abre.
 private struct AttentionRow: View {
+    var themed = Themed()
     let item: AttentionItem
     let compact: Bool
     let decide: (AgentProposal, Bool) -> Void
@@ -801,6 +803,7 @@ public enum TaskListPrefs {
 }
 
 private struct ListHeading: View {
+    var themed = Themed()
     let text: String
     let count: Int
 
@@ -814,6 +817,7 @@ private struct ListHeading: View {
 
 /// Coluna "Sem hora" da Agenda no Mac: arraste para um horário; solte de volta para tirar a hora.
 public struct TaskColumn<Host: StudioHost, Card: View>: View {
+    var themed = Themed()
     @ObservedObject private var host: Host
     private let trailing: CGFloat
     private let unschedule: ([String]) -> Bool
@@ -869,6 +873,7 @@ public struct TaskColumn<Host: StudioHost, Card: View>: View {
 
 /// Lista de tarefas por quando vencem, com filtros; arquivo incluso. Fica dentro da Agenda.
 public struct TasksView<Host: StudioHost>: View {
+    var themed = Themed()
     typealias Filter = TaskList.Mode
 
     @ObservedObject private var host: Host

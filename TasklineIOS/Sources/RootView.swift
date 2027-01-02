@@ -2,6 +2,7 @@ import SwiftUI
 import TasklineCore
 
 struct RootView: View {
+    var themed = Themed()
     @EnvironmentObject private var model: AppModel
     @ObservedObject var studio: StudioModel
     @State private var typing = false
@@ -48,9 +49,6 @@ struct RootView: View {
             CaptureLayer()
         }
         .background { hardwareKeys }
-        // redesenha quando o tema ou o vidro mudam
-        .id(studio.stamp)
-        // a busca fica fora do redesenho: a prévia de tema não pode apagar o que foi digitado
         .overlay {
             if studio.paletteOpen {
                 PaletteView(studio: studio, host: model)
@@ -59,7 +57,7 @@ struct RootView: View {
             }
         }
         .kExternalEntry(studio, host: model)
-        .background(TLColor.bg.ignoresSafeArea().id(studio.stamp))
+        .background(TLColor.bg.ignoresSafeArea())
         .background {
             Color.clear.sheet(isPresented: themeShown) {
                 ThemeHud(studio: studio, host: model)
@@ -218,7 +216,7 @@ struct RootView: View {
 
     /// Hoje · Calendário · Tarefas (TL-43).
     private enum AgendaPart: String, CaseIterable {
-        case today = "Hoje", calendar = "Calendário", tasks = "Tarefas"
+        case today = "Hoje", calendar = "Calendário", tasks = "Tarefas", habits = "Hábitos"
     }
 
     private var part: Binding<AgendaPart> {
@@ -227,12 +225,14 @@ struct RootView: View {
             case .today: return .today
             case .week, .month: return .calendar
             case .list: return .tasks
+            case .habits: return .habits
             }
         }, set: { value in
             switch value {
             case .today: studio.agendaTab = .today
             case .calendar: studio.agendaTab = .week
             case .tasks: studio.agendaTab = .list
+            case .habits: studio.agendaTab = .habits
             }
         })
     }
@@ -253,14 +253,16 @@ struct RootView: View {
                 .padding(.horizontal, 16)
                 WeekView(showsMonth: studio.agendaTab == .month)
             case .list: TasksView(host: model)
+            case .habits:
+                ScrollView { HabitsBoard(host: model).padding(16) }
             }
         }
-        .sheet(isPresented: $studio.habitsOpen) { HabitsSheet() }
     }
 }
 
 /// Estúdio no iPhone: pastas recolhíveis e o documento com o "voltar" do sistema.
 private struct StudioScreen: View {
+    var themed = Themed()
     @EnvironmentObject private var model: AppModel
     @ObservedObject var studio: StudioModel
     @ObservedObject var github: GitHubSync
@@ -339,6 +341,7 @@ private struct StudioScreen: View {
 
 /// Barra flutuante: Início, Agenda, Estúdio, Grafo e a busca (o ⌘K do iPhone).
 private struct FloatingBar: View {
+    var themed = Themed()
     @EnvironmentObject private var model: AppModel
     @ObservedObject var studio: StudioModel
 
@@ -440,6 +443,7 @@ private struct FloatingBar: View {
 }
 
 struct ToastView: View {
+    var themed = Themed()
     @EnvironmentObject private var model: AppModel
 
     var body: some View {

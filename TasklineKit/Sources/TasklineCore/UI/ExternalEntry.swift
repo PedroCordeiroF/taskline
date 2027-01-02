@@ -21,6 +21,7 @@ public enum ExternalRequests {
 
 /// Um lugar só para `kuroe://`, toque no Spotlight e Atalhos, igual no Mac e no iPhone.
 struct ExternalEntry<Host: StudioHost>: ViewModifier {
+    var themed = Themed()
     @ObservedObject var studio: StudioModel
     let host: Host
 

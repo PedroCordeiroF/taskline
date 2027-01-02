@@ -3,6 +3,7 @@ import SwiftUI
 
 /// Uma propriedade em linha: alça, nome e valor. A alça e o × só aparecem com o ponteiro ou o foco.
 private struct PropertyRow<Content: View>: View {
+    var themed = Themed()
     let label: String
     let symbol: String
     let draggable: String
@@ -99,6 +100,7 @@ private struct PropertyRow<Content: View>: View {
 
 /// Propriedades da nota em coluna única, na ordem do arquivo. Tudo salva sozinho no cabeçalho do `.md`.
 struct PropertiesEditor: View {
+    var themed = Themed()
     @ObservedObject var studio: StudioModel
     let doc: StudioDoc
     /// Grava o texto pendente antes de mexer no cabeçalho.
@@ -531,6 +533,7 @@ private struct DashedLine: Shape {
 
 /// "Gerenciar": cada propriedade do tipo com a sua regra.
 private struct PropertyRulesPanel: View {
+    var themed = Themed()
     @ObservedObject var studio: StudioModel
     let type: String
     let keys: [String]

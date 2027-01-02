@@ -7,6 +7,7 @@ import UIKit
 #endif
 
 public struct NoteView<Host: StudioHost>: View {
+    var themed = Themed()
     @ObservedObject private var studio: StudioModel
     @ObservedObject private var host: Host
     private let trailing: CGFloat
@@ -601,6 +602,7 @@ public struct NoteView<Host: StudioHost>: View {
 /// Itens que viraram tarefa e tarefas ligadas por `[[…]]`.
 /// Vista à parte: só lê a nota salva, então não é refeita a cada tecla.
 private struct LinkedTasks<Host: StudioHost>: View {
+    var themed = Themed()
     @ObservedObject var studio: StudioModel
     @ObservedObject var host: Host
     let doc: StudioDoc
@@ -660,6 +662,7 @@ private struct LinkedTasks<Host: StudioHost>: View {
 #if os(macOS)
 /// `NORMAL` ou `INSERT`. Tocar troca de modo (só no Mac).
 struct VimIndicator: View {
+    var themed = Themed()
     @ObservedObject private var vim = VimState.shared
 
     var body: some View {
@@ -681,6 +684,7 @@ struct VimIndicator: View {
 
 /// O texto em modo leitura: itens marcáveis, tarefas, código, diagrama, desenho e tabela.
 public struct MarkdownBody<Host: StudioHost>: View {
+    var themed = Themed()
     @ObservedObject private var studio: StudioModel
     @ObservedObject private var host: Host
     private let doc: StudioDoc
@@ -850,6 +854,7 @@ public struct MarkdownBody<Host: StudioHost>: View {
 
 /// Imagem da nota: do vault ou de um endereço https.
 struct NoteImage: View {
+    var themed = Themed()
     @ObservedObject var studio: StudioModel
     let note: String
     let path: String
@@ -896,6 +901,7 @@ struct NoteImage: View {
 
 /// Mermaid simples: setas `A --> B` viram passos; o código fica disponível.
 struct MermaidView: View {
+    var themed = Themed()
     let source: String
     @State private var raw = false
 
@@ -935,6 +941,7 @@ struct MermaidView: View {
 }
 
 struct NoteTable: View {
+    var themed = Themed()
     let rows: [[String]]
     var aligns: [MarkdownTable.Align] = []
 
@@ -968,6 +975,7 @@ struct NoteTable: View {
 
 /// Desenho guardado ao lado da nota: lê sempre, edita o arquivo só quando pedir.
 struct DrawingView: View {
+    var themed = Themed()
     @ObservedObject var studio: StudioModel
     let path: String
     @State private var editing = false
@@ -1006,6 +1014,7 @@ struct DrawingView: View {
 
 /// Leitura leve de `.excalidraw`: retângulos, elipses, linhas, setas e textos.
 struct ExcalidrawView: View {
+    var themed = Themed()
     private struct File: Decodable { var elements: [Element] }
     private struct Element: Decodable {
         var type: String

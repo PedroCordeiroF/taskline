@@ -4,6 +4,7 @@ import TasklineCore
 
 /// Captura rápida: etiquetas aparecem enquanto se digita.
 struct CaptureView: View {
+    var themed = Themed()
     @EnvironmentObject private var model: AppModel
     var close: () -> Void
     /// Só na janelinha flutuante: avisa a altura para o `NSPanel` acompanhar.
@@ -113,6 +114,7 @@ private final class KeyPanel: NSPanel {
 
 /// Conteúdo da janelinha: folga transparente para a sombra e altura medida.
 private struct PanelContent: View {
+    var themed = Themed()
     static let margin: CGFloat = 24
     var close: () -> Void
     var onHeight: (CGFloat) -> Void

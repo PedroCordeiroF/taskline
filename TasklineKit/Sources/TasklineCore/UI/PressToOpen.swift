@@ -18,6 +18,7 @@ extension EnvironmentValues {
 /// Abre ao apertar o botão do mouse, sem esperar o SwiftUI decidir se é toque ou arraste (TL-54).
 /// O evento segue adiante: arraste e menu de contexto continuam iguais.
 private struct PressArea: NSViewRepresentable {
+    var themed = Themed()
     let action: () -> Void
     let enabled: Bool
 
@@ -77,6 +78,7 @@ private final class Presses {
 }
 
 private struct PressToOpen: ViewModifier {
+    var themed = Themed()
     let action: () -> Void
     @Environment(\.kCovered) private var covered
 

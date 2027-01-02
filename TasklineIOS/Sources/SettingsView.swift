@@ -3,6 +3,7 @@ import TasklineCore
 
 /// Configurações numa folha no desenho do app, com as abas em faixa.
 struct SettingsView: View {
+    var themed = Themed()
     @EnvironmentObject private var model: AppModel
     @ObservedObject var studio: StudioModel
     @AppStorage("tasks.autoCheckbox") private var autoTasks = false
@@ -79,6 +80,7 @@ struct SettingsView: View {
 
 /// No iPhone só há aviso: a Apple não permite que o app troque a si mesmo.
 private struct UpdateSection: View {
+    var themed = Themed()
     @State private var release: AppRelease?
     @State private var message: String?
     @State private var busy = false

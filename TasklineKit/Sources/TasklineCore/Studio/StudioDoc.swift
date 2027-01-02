@@ -214,10 +214,12 @@ public struct StudioDoc: Identifiable, Equatable, Sendable {
         if let title = meta.text("title") { return title }
         // o caso comum, sem quebrar a nota inteira em linhas
         if body.hasPrefix("# ") {
-            let first = body.utf8.firstIndex(of: 10).map { String(body[..<$0]) } ?? body
-            return String(first.dropFirst(2))
+            var first = body.utf8.prefix { $0 != 10 }
+            // arquivo do Windows (CRLF) sem frontmatter
+            if first.last == 13 { first = first.dropLast() }
+            return String(decoding: first.dropFirst(2), as: UTF8.self)
         }
-        if let heading = body.components(separatedBy: "\n").first(where: { $0.hasPrefix("# ") }) {
+        if let heading = body.components(separatedBy: .newlines).first(where: { $0.hasPrefix("# ") }) {
             return String(heading.dropFirst(2))
         }
         return stem

@@ -3,6 +3,7 @@ import SwiftUI
 
 /// Mapa por órbita, de borda a borda. O desenho é calculado fora da tela principal e guardado.
 struct GraphCanvas<Host: StudioHost>: View {
+    var themed = Themed()
     @ObservedObject var studio: StudioModel
     @ObservedObject var host: Host
     var focus: String? = nil
@@ -276,6 +277,7 @@ struct GraphCanvas<Host: StudioHost>: View {
 
 /// Disco suave na cor do tipo, com o nome no lado livre. Anel só para estado e seleção.
 private struct GraphDisc: View, Equatable {
+    var themed = Themed()
     static let item: CGFloat = 30
     static let folder: CGFloat = 40
 
@@ -390,6 +392,7 @@ private struct GraphDisc: View, Equatable {
 
 /// No Mac, rolar com dois dedos move o mapa (o SwiftUI do macOS 14 não entrega esse gesto).
 private struct ScrollPan: ViewModifier {
+    var themed = Themed()
     let active: Bool
     let move: (CGSize) -> Void
     #if os(macOS)
@@ -421,6 +424,7 @@ private struct ScrollPan: ViewModifier {
 
 /// Mapa Geral: Raio-X de contexto, Mapa de impacto e Pulso do projeto.
 public struct MapView<Host: StudioHost>: View {
+    var themed = Themed()
     @ObservedObject private var studio: StudioModel
     @ObservedObject private var host: Host
     private let trailing: CGFloat

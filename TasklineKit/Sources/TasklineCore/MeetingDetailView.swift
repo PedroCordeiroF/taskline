@@ -3,6 +3,7 @@ import SwiftUI
 
 /// Ficha de um evento, igual no Mac e no iPhone. Não edita nem apaga nada do Calendário.
 public struct MeetingDetailView: View {
+    var themed = Themed()
     private let detail: MeetingDetail
     private let join: (String) -> Void
     private let copy: (String) -> Void

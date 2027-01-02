@@ -4,6 +4,7 @@ import WebKit
 
 /// Cartão: superfície firme com borda fina. O vidro de verdade fica só no que flutua (`floating`).
 private struct Glass: ViewModifier {
+    var themed = Themed()
     let radius: CGFloat
     let floating: Bool
     @Environment(\.accessibilityReduceTransparency) private var reduce
@@ -30,6 +31,7 @@ extension View {
 }
 
 public struct Chip: View {
+    var themed = Themed()
     private let text: String
     private let symbol: String?
     private let color: Color
@@ -62,6 +64,7 @@ public enum TLShape {
 
 /// Fio de 1 px entre cabeçalho e linhas.
 public struct Hairline: View {
+    var themed = Themed()
     public init() {}
     public var body: some View {
         Rectangle().fill(TLColor.line).frame(height: 1).accessibilityHidden(true)
@@ -115,6 +118,7 @@ extension View {
 
 /// Título de seção com conteúdo num cartão.
 public struct Card<Content: View>: View {
+    var themed = Themed()
     private let title: String
     private let count: Int?
     private let spacing: CGFloat
@@ -155,6 +159,7 @@ public struct Card<Content: View>: View {
 
 /// SVG desenhado pelo WebKit, com scripts desligados.
 public struct SVGView {
+    var themed = Themed()
     let svg: String
     /// Cor do texto do tema; com ela o fundo fica transparente e a letra é a do app.
     let ink: String?

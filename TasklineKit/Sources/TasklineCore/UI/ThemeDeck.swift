@@ -94,6 +94,7 @@ extension StudioModel {
 
 /// Modo, superfície e o leque de temas, no painel "Tema do Kuroe".
 public struct ThemeDeck<Host: StudioHost>: View {
+    var themed = Themed()
     @ObservedObject private var studio: StudioModel
     @ObservedObject private var host: Host
     private let applied: () -> Void
@@ -124,14 +125,12 @@ public struct ThemeDeck<Host: StudioHost>: View {
                 PillSegments("Modo", selection: Binding(
                     get: { host.schemeName == "Sistema" ? (scheme == .dark ? "Escuro" : "Claro") : host.schemeName },
                     set: { studio.beginLook(host); host.schemeName = $0 }), options: ["Escuro", "Claro"]) { $0 }
-                    .id(studio.stamp)
             }
             row("Superfície", key: "⇥") {
                 PillSegments("Superfície", selection: Binding(
                     get: { Appearance.surface },
                     set: { studio.beginLook(host); studio.setSurface($0) }),
                     options: SurfaceStyle.allCases) { $0.title }
-                    .id(studio.stamp)
             }
             HStack(spacing: 8) {
                 fan
@@ -169,7 +168,6 @@ public struct ThemeDeck<Host: StudioHost>: View {
                 let distance = abs(slot.depth)
                 card(slot.theme, depth: distance)
                     .scaleEffect([1, 0.9, 0.8][distance])
-                    .opacity([1, 0.75, 0.45][distance])
                     // o passo cresce para o nome do cartão de trás não ficar cortado
                     .offset(y: CGFloat([0, 60, 108][distance] * slot.depth.signum()))
                     .zIndex(Double(-distance))
@@ -224,6 +222,8 @@ public struct ThemeDeck<Host: StudioHost>: View {
                 }
             }
             .foregroundStyle(TLColor.swatch(palette.tx))
+            // apaga só o conteúdo dos cartões de trás: o fundo opaco não deixa o vizinho vazar
+            .opacity([1, 0.75, 0.45][depth])
             .padding(.horizontal, 16)
             .frame(height: 76)
             // sombra só no fundo da carta da frente, nunca no texto
@@ -354,6 +354,7 @@ public struct ThemeDeck<Host: StudioHost>: View {
 
 /// O painel "Tema do Kuroe" (botão da barra lateral ou `/` no ⌘K), sem escurecer o app.
 public struct ThemeHud<Host: StudioHost>: View {
+    var themed = Themed()
     @ObservedObject private var studio: StudioModel
     @ObservedObject private var host: Host
     #if os(macOS)

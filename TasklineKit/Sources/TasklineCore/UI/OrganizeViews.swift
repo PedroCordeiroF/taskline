@@ -3,6 +3,7 @@ import SwiftUI
 
 /// Favoritas do projeto: grade no Mac, lista no iPhone, com a cor do projeto como identidade.
 struct FavoriteSection: View {
+    var themed = Themed()
     @ObservedObject var studio: StudioModel
     let docs: [StudioDoc]
     let color: String?
@@ -128,6 +129,7 @@ struct FavoriteSection: View {
 #if os(iOS)
 /// Deslizar para a esquerda mostra "Tirar" (a lista mora dentro de uma rolagem, sem `List`).
 private struct SwipeToUnfavorite<Content: View>: View {
+    var themed = Themed()
     let remove: () -> Void
     @ViewBuilder let content: () -> Content
     @State private var open = false
@@ -164,6 +166,7 @@ private struct SwipeToUnfavorite<Content: View>: View {
 
 /// Linha de nota com a estrela de favorita no ponteiro.
 struct DocRow: View {
+    var themed = Themed()
     @ObservedObject var studio: StudioModel
     let doc: StudioDoc
     @State private var hovering = false
@@ -207,6 +210,7 @@ struct DocRow: View {
 
 /// Cabeçalho de grupo que abre e fecha.
 struct GroupHeader: View {
+    var themed = Themed()
     let title: String
     let count: Int
     let collapsed: Bool

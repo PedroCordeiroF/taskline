@@ -123,6 +123,7 @@ struct TableChoice: Identifiable {
 
 /// O menu "Opções da tabela": o mesmo no popover do Mac e na folha do iPhone.
 struct TableOptionsList: View {
+    var themed = Themed()
     @Binding var headerRow: Bool
     @Binding var headerColumn: Bool
     @Binding var wrap: Bool
@@ -202,6 +203,7 @@ struct TableOptionsList: View {
 #if os(iOS)
 /// Folha do iPhone: Linha · Coluna · Tabela, com alvos de 44 pt ou mais.
 struct TableSheet<Options: View>: View {
+    var themed = Themed()
     let title: String
     @Binding var section: TableSection
     let choices: [TableChoice]

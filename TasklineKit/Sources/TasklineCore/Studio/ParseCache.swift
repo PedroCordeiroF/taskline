@@ -28,7 +28,14 @@ final class KeyedMemo<Value>: @unchecked Sendable {
     private var old: [Key: Value] = [:]
     private var bytes = 0
 
-    init(limit: Int) { self.limit = limit }
+    init(limit: Int) {
+        #if os(iOS)
+        // menos memória no iPhone: um terço do teto do Mac
+        self.limit = limit / 3
+        #else
+        self.limit = limit
+        #endif
+    }
 
     func value(_ text: String, _ make: (String) -> Value) -> Value {
         var text = text

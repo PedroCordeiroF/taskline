@@ -3,6 +3,7 @@ import TasklineCore
 
 /// Detalhe em `.sheet`, com o mesmo visual do Mac (TaskDetailView).
 struct DetailView: View {
+    var themed = Themed()
     @EnvironmentObject private var model: AppModel
     let taskID: UUID
     /// Meia altura é o "pop-up"; inteira é a página da tarefa (TL-50).
@@ -29,7 +30,9 @@ struct DetailView: View {
     private var backTitle: String {
         switch model.studio.section {
         case .home: return "Início"
-        case .agenda, .tasks: return model.studio.agendaTab == .list ? "Tarefas" : "Agenda"
+        case .agenda, .tasks:
+            if model.studio.agendaTab == .habits { return "Hábitos" }
+            return model.studio.agendaTab == .list ? "Tarefas" : "Agenda"
         case .map: return "Mapa"
         default: return "Voltar"
         }

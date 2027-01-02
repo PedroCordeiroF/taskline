@@ -2,10 +2,12 @@ import SwiftUI
 import TasklineCore
 
 struct TodayView: View {
+    var themed = Themed()
     var body: some View { TodayScreen() }
 }
 
 private struct TodayScreen: View {
+    var themed = Themed()
     @EnvironmentObject private var model: AppModel
     @State private var closing = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -34,7 +36,7 @@ private struct TodayScreen: View {
                 if !model.status.isEmpty {
                     Text(model.status).font(.caption).foregroundStyle(TLColor.muted)
                 }
-                HabitFold(host: model) { model.studio.habitsOpen = true }
+                HabitFold(host: model) { model.studio.showHabits() }
                 nowCard
                 HStack {
                     SectionTitle(text: "Linha do dia")
@@ -134,25 +136,8 @@ private struct TodayScreen: View {
     }
 }
 
-struct HabitsSheet: View {
-    @EnvironmentObject private var model: AppModel
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                Button("← Voltar") { dismiss() }.buttonStyle(PillStyle())
-                HabitsBoard(host: model)
-            }
-            .padding(16)
-        }
-        .background(TLColor.bg)
-        // o aviso com "Desfazer" fica atrás da folha, então repete aqui
-        .overlay(alignment: .bottom) { ToastView() }
-    }
-}
-
 private struct FreeRow: View {
+    var themed = Themed()
     @EnvironmentObject private var model: AppModel
     let gap: DateInterval
 
@@ -203,6 +188,7 @@ private struct FreeRow: View {
 }
 
 private struct CloseDaySheet: View {
+    var themed = Themed()
     @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
     @State private var note = ""
@@ -224,6 +210,8 @@ private struct CloseDaySheet: View {
             TextField("Uma nota para amanhã (opcional)", text: $note, axis: .vertical)
                 .lineLimit(3...6)
                 .textFieldStyle(.roundedBorder)
+                // mostra o que já foi salvo: apagar o texto aqui apaga a nota
+                .onAppear { note = model.snapshot.reviews.first { $0.date == model.today }?.note ?? "" }
             HStack {
                 Button("Cancelar") { dismiss() }.buttonStyle(PillStyle())
                 Spacer()

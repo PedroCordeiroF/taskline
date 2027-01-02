@@ -105,6 +105,7 @@ public enum KuroeFonts {
 
 /// O título da nota acompanha a fonte escolhida.
 struct NoteTitleFont: ViewModifier {
+    var themed = Themed()
     @AppStorage(KuroeFonts.key) private var font = "system"
 
     func body(content: Content) -> some View {

@@ -2,6 +2,7 @@ import SwiftUI
 import TasklineCore
 
 struct TodayView: View {
+    var themed = Themed()
     @EnvironmentObject private var model: AppModel
     @Binding var closing: Bool
     @State private var note = ""
@@ -30,6 +31,8 @@ struct TodayView: View {
                 .frame(maxHeight: 260)
                 .fixedSize(horizontal: false, vertical: true)
             TextField("Uma nota para amanhã (opcional)", text: $note, axis: .vertical).lineLimit(3...6)
+                // mostra o que já foi salvo: apagar o texto aqui apaga a nota
+                .onAppear { note = model.snapshot.reviews.first { $0.date == today }?.note ?? "" }
             HStack {
                 Spacer()
                 Button("Cancelar") { closing = false }.keyboardShortcut(.cancelAction)

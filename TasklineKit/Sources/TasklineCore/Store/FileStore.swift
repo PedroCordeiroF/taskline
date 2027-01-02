@@ -92,7 +92,11 @@ public struct FileStore: Sendable {
         try commitTasks(old, new, now: now)
         try commitHabits(old, new, now: now)
         if old.reviews != new.reviews || old.briefings != new.briefings || old.proposals != new.proposals {
-            try saveShared(Shared(reviews: new.reviews, briefings: new.briefings, proposals: new.proposals), now: now)
+            // texto que existia e foi apagado agora: sai também do arquivo local, senão volta ao recarregar
+            let blank = Set(new.reviews.filter { $0.note.isEmpty }.map(\.date.value))
+            let cleared = Set(old.reviews.filter { !$0.note.isEmpty }.map(\.date.value)).intersection(blank)
+            try saveShared(Shared(reviews: new.reviews, briefings: new.briefings, proposals: new.proposals),
+                           cleared: cleared, now: now)
         }
         if old.events != new.events || old.eventPrefs != new.eventPrefs || old.calendarPrefs != new.calendarPrefs {
             try writeJSON(Self.devicePath, Device(events: new.events, eventPrefs: new.eventPrefs,
@@ -101,10 +105,11 @@ public struct FileStore: Sendable {
     }
 
     /// O arquivo que vai para o repositório nunca leva o texto das revisões.
-    private func saveShared(_ value: Shared, now: Date) throws {
+    private func saveShared(_ value: Shared, cleared: Set<String> = [], now: Date) throws {
         var value = value
         var notes = json([String: String].self, Self.notesPath) ?? [:]
         let before = notes
+        for day in cleared { notes[day] = nil }
         for i in value.reviews.indices {
             let day = value.reviews[i].date.value
             if value.reviews[i].note.isEmpty { continue }

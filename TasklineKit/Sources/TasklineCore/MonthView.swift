@@ -83,6 +83,7 @@ private enum MonthMetrics {
 
 /// Calendário do mês sempre inteiro; o dia escolhido fica no pé, em um carrossel.
 public struct MonthView: View {
+    var themed = Themed()
     private let snapshot: Snapshot
     private let today: Day
     private let actions: MonthActions
@@ -378,6 +379,7 @@ public struct MonthView: View {
 
 /// No Mac, a roda comum do mouse (só vertical) move o carrossel para o lado.
 private struct WheelScrollsSideways: ViewModifier {
+    var themed = Themed()
     #if os(macOS)
     @State private var monitor: Any?
 

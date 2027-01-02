@@ -4,6 +4,7 @@ import TasklineCore
 /// Âncora invisível na altura do horário atual, para a rolagem.
 /// Usa espaço de verdade: `offset` não muda a posição que o `scrollTo` enxerga.
 struct NowAnchor: View {
+    var themed = Themed()
     static let id = "agora"
     static let startID = "inicio"
     /// Centro da rolagem: o marcador fica no terço de cima.
@@ -23,6 +24,7 @@ struct NowAnchor: View {
 
 /// Agenda proporcional de um dia: até 3 lado a lado em conflito e "+N".
 struct DayColumn: View {
+    var themed = Themed()
     @EnvironmentObject private var model: AppModel
     let day: Day
     let startHour: Int
@@ -183,6 +185,7 @@ struct DayColumn: View {
 }
 
 struct AgendaBlock: View {
+    var themed = Themed()
     @EnvironmentObject private var model: AppModel
     let item: AgendaItem
     let conflict: Bool
@@ -267,6 +270,7 @@ struct AgendaBlock: View {
 }
 
 private struct DragTask: ViewModifier {
+    var themed = Themed()
     let id: UUID?
     @ViewBuilder func body(content: Content) -> some View {
         if let id { content.draggable("task:" + id.uuidString) } else { content }
@@ -274,6 +278,7 @@ private struct DragTask: ViewModifier {
 }
 
 struct MoreButton: View {
+    var themed = Themed()
     let group: BlockLayout.Group
     let width: CGFloat
     @State private var open = false

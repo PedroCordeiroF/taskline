@@ -12,6 +12,7 @@ private var deviceName: String {
 
 /// Campo com rótulo, como no formulário do GitHub.
 struct LabeledField<Content: View>: View {
+    var themed = Themed()
     let title: String
     @ViewBuilder var content: Content
 
@@ -33,6 +34,7 @@ struct LabeledField<Content: View>: View {
 }
 
 struct WarnLabel: View {
+    var themed = Themed()
     let text: String
 
     init(_ text: String) { self.text = text }
@@ -45,6 +47,7 @@ struct WarnLabel: View {
 
 /// Conteúdo que rola, com os botões sempre à vista embaixo.
 struct PinnedFooter<Content: View, Footer: View>: View {
+    var themed = Themed()
     @ViewBuilder var content: Content
     @ViewBuilder var footer: Footer
 
@@ -61,6 +64,7 @@ struct PinnedFooter<Content: View, Footer: View>: View {
 
 /// O código em duas linhas, com copiar e salvar.
 struct CodeCard: View {
+    var themed = Themed()
     let code: String
     @State private var saving = false
     @State private var copied = false
@@ -105,6 +109,7 @@ private struct CodeFile: FileDocument {
 
 /// "Abra suas notas neste aparelho": a chave não chegou e o código precisa ser digitado.
 struct CodeEntryView: View {
+    var themed = Themed()
     /// Devolve a mensagem de erro, ou nil.
     let open: (String) async -> String?
     var later: (() -> Void)?
@@ -142,8 +147,50 @@ struct CodeEntryView: View {
     }
 }
 
+/// Os dois campos de ligar um repositório, iguais em "Agentes" e em "Seu":
+/// o botão de criar fica ao lado do campo no Mac e logo abaixo no iPhone.
+struct RepoFields: View {
+    var themed = Themed()
+    @Binding var repo: String
+    @Binding var token: String
+    let placeholder: String
+    let newRepository: URL
+    let newToken: URL
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        row("Criar repositório ↗", newRepository) {
+            LabeledField(title: "Repositório (dono/nome)") { TextField(placeholder, text: $repo) }
+        }
+        VStack(alignment: .leading, spacing: 4) {
+            row("Criar token ↗", newToken) {
+                LabeledField(title: "Token (só deste repositório)") {
+                    SecureField("github_pat_…", text: $token).textContentType(.password)
+                }
+            }
+            Text("Contents: Read and write").font(.caption).foregroundStyle(TLColor.muted)
+        }
+    }
+
+    @ViewBuilder private func row<Field: View>(_ button: String, _ url: URL, @ViewBuilder field: () -> Field) -> some View {
+        let create = Button(button) { openURL(url) }.buttonStyle(AeliraButtonStyle())
+        #if os(iOS)
+        VStack(alignment: .leading, spacing: 8) {
+            field()
+            create
+        }
+        #else
+        HStack(alignment: .bottom, spacing: 10) {
+            field()
+            create.fixedSize().padding(.bottom, 2)
+        }
+        #endif
+    }
+}
+
 /// Liga o repositório "Seu": formulário, avisos e o código (novo ou digitado).
 struct MineConnectView: View {
+    var themed = Themed()
     struct Draft: Equatable {
         var repo = ""
         var token = ""
@@ -170,7 +217,6 @@ struct MineConnectView: View {
     private let onboarding: Bool
     private let done: () -> Void
     private let later: (() -> Void)?
-    @Environment(\.openURL) private var openURL
 
     private static let newToken = URL(string: "https://github.com/settings/personal-access-tokens/new?name=Kuroe%20notas")!
     private static let newRepository = URL(string: "https://github.com/new?name=kuroe-meu&visibility=private")!
@@ -227,6 +273,7 @@ struct MineConnectView: View {
         switch step {
         case .form:
             HStack(spacing: 10) {
+                Spacer(minLength: 0)
                 notNow
                 Button(busy ? "Conferindo…" : "Conectar") { shared = false; check() }
                     .buttonStyle(AeliraButtonStyle(filled: true))
@@ -286,15 +333,9 @@ struct MineConnectView: View {
     @ViewBuilder private var form: some View {
         Text("Use outro repositório e outro token. Assim o acesso dos agentes não chega aqui.")
             .font(.callout).foregroundStyle(TLColor.muted)
-        LabeledField(title: "Seu repositório (dono/nome)") { TextField("dono/kuroe-meu", text: $draft.repo) }
-        Button("Criar repositório") { openURL(Self.newRepository) }.buttonStyle(.plain).foregroundStyle(TLColor.accentText)
-        LabeledField(title: "Token do GitHub (só deste repositório)") {
-            SecureField("github_pat_…", text: $draft.token).textContentType(.password)
-        }
-        Button("Criar no GitHub") { openURL(Self.newToken) }.buttonStyle(.plain).foregroundStyle(TLColor.accentText)
+        RepoFields(repo: $draft.repo, token: $draft.token, placeholder: "dono/kuroe-meu",
+                   newRepository: Self.newRepository, newToken: Self.newToken)
         Toggle("Lembrar neste aparelho (Chaveiro)", isOn: $draft.remember).toggleStyle(.kuroe)
-        Text("O token você cria no GitHub e cola aqui. Depois o Kuroe cria a sua chave, que tranca as notas.")
-            .font(.caption).foregroundStyle(TLColor.muted)
         WarnLabel("Até ligar, suas notas privadas ficam só neste \(deviceName).")
         if let error { WarnLabel(error) }
     }
@@ -351,6 +392,7 @@ struct MineConnectView: View {
 
 /// "Ver código", só depois da biometria ou da senha do aparelho.
 struct ShowCodeRow: View {
+    var themed = Themed()
     @ObservedObject var sync: GitHubSync
     @State private var code: String?
     @State private var error: String?
@@ -397,6 +439,7 @@ public enum LinkWarning {
 
 /// "Os agentes vão ver este nome".
 struct LinkWarningView: View {
+    var themed = Themed()
     let title: String
     let proceed: () -> Void
     let cancel: () -> Void

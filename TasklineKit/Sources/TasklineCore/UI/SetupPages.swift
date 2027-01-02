@@ -3,6 +3,7 @@ import SwiftUI
 
 /// O passo "Onde guardar": cofre existente ou novo, as duas gavetas e o código.
 struct SetupPages: View {
+    var themed = Themed()
     private enum Page: Equatable {
         case ask, existing, drawers, agents, mine, skipped
     }
@@ -32,6 +33,12 @@ struct SetupPages: View {
     var body: some View {
         if page == .mine {
             MineConnectView(sync: sync, draft: draft, onboarding: true, done: done, later: { page = .skipped })
+        } else if page == .agents, agentsRepoLinked == nil {
+            // o "Conectar" fica preso embaixo, como nas outras telas
+            GitHubConnectView(sync: sync, onboarding: .init(skip: done, back: { page = .drawers })) {
+                draft = nil
+                page = .mine
+            }
         } else {
             PinnedFooter {
                 switch page {
@@ -66,7 +73,7 @@ struct SetupPages: View {
     }
 
     private var withoutGitHub: some View {
-        Button("Usar sem GitHub", action: done).buttonStyle(.plain).foregroundStyle(TLColor.muted)
+        Button("Usar sem GitHub", action: done).buttonStyle(AeliraButtonStyle(.quiet))
     }
 
     /// Três botões não cabem nesta tela do iPhone.
@@ -92,18 +99,10 @@ struct SetupPages: View {
         case .drawers:
             footer(back: .ask, next: "Ligar repositórios", skip: skipOnDrawers) { page = .agents }
         case .agents:
-            if agentsRepoLinked != nil {
-                footer(back: .drawers, next: "Continuar") { draft = nil; page = .mine }
-            } else {
-                HStack {
-                    withoutGitHub
-                    Spacer()
-                    Button("Voltar") { page = .drawers }.buttonStyle(AeliraButtonStyle())
-                }
-            }
+            footer(back: .drawers, next: "Continuar") { draft = nil; page = .mine }
         case .skipped:
             HStack(spacing: 10) {
-                Button("Continuar sem ligar", action: done).buttonStyle(.plain).foregroundStyle(TLColor.muted)
+                Button("Continuar sem ligar", action: done).buttonStyle(AeliraButtonStyle(.quiet))
                 Spacer()
                 Button("Ligar agora") { draft = nil; page = .mine }
                     .buttonStyle(AeliraButtonStyle(filled: true))
@@ -166,13 +165,12 @@ struct SetupPages: View {
     }
 
     @ViewBuilder private var agents: some View {
+        // sem repositório ligado, quem desenha esta página é o GitHubConnectView
         over("Gaveta 1 de 2 · Agentes")
         title("Onde os agentes trabalham")
         sub("Eles leem tudo o que estiver neste repositório.")
         if let repo = agentsRepoLinked {
             Label("Ligado a \(repo)", systemImage: "checkmark.circle").font(.callout)
-        } else {
-            GitHubConnectView(sync: sync) { draft = nil; page = .mine }
         }
     }
 

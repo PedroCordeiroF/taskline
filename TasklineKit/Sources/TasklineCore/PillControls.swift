@@ -18,6 +18,7 @@ private enum PillMetrics {
 
 /// Escolha de responsável: "Eu" esconde o que está com os agentes.
 public struct AssigneePill: View {
+    var themed = Themed()
     private let tasks: [TaskItem]
     @Binding private var stored: String
     private let fallback: AssigneeScope
@@ -47,6 +48,7 @@ public struct AssigneePill: View {
 
 /// Escolha única entre poucas opções. `expands` divide a largura toda (iPhone).
 public struct PillSegments<Value: Hashable>: View {
+    var themed = Themed()
     private let label: String
     private let options: [Value]
     private let title: (Value) -> String
@@ -101,6 +103,7 @@ public struct PillSegments<Value: Hashable>: View {
 
 /// Liga e desliga. O estado aparece no preenchimento e no ícone, não só na cor.
 public struct PillToggle: View {
+    var themed = Themed()
     private let title: String
     @Binding private var isOn: Bool
 
@@ -132,6 +135,7 @@ public struct PillToggle: View {
 
 /// Filtro de projeto: o mesmo dropdown do resto do app, com a bolinha da cor.
 public struct ProjectPill: View {
+    var themed = Themed()
     private let projects: [Project]
     @Binding private var selection: UUID?
 

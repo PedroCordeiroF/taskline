@@ -28,6 +28,7 @@ public final class ShortcutRecording: ObservableObject {
 
 /// Ouve a próxima combinação. Devolve nil no Esc.
 struct KeyRecorder: View {
+    var themed = Themed()
     let done: (KeyCombo?) -> Void
 
     #if os(macOS)
@@ -59,6 +60,7 @@ struct KeyRecorder: View {
     var body: some View { Capture(done: done).frame(width: 1, height: 1) }
 
     private struct Capture: UIViewRepresentable {
+        var themed = Themed()
         let done: (KeyCombo?) -> Void
 
         func makeUIView(context: Context) -> CaptureView {

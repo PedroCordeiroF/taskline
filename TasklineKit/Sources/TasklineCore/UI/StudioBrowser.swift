@@ -22,6 +22,7 @@ private enum FolderAsk: Identifiable {
 
 /// Pastas do Estúdio em árvore recolhível. Botão direito (ou toque longo) abre as ações.
 public struct FolderTree<Host: StudioHost>: View {
+    var themed = Themed()
     @ObservedObject private var studio: StudioModel
     @ObservedObject private var host: Host
     private let folders: [StudioFolder]
@@ -376,6 +377,7 @@ public enum Clipboard {
 
 /// Botão "+" do Estúdio: nota em branco, modelos e diário.
 public struct NewDocMenu<Host: StudioHost>: View {
+    var themed = Themed()
     @ObservedObject private var studio: StudioModel
     @ObservedObject private var host: Host
 
@@ -408,6 +410,7 @@ public struct NewDocMenu<Host: StudioHost>: View {
 
 /// ⌘K: lista e prévia no Mac, uma coluna no iPhone.
 public struct PaletteView<Host: StudioHost>: View {
+    var themed = Themed()
     @ObservedObject private var studio: StudioModel
     @ObservedObject private var host: Host
     @State private var query = ""

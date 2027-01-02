@@ -8,6 +8,7 @@ import UIKit
 
 /// Changes: o que mudou no vault, a diferença de cada arquivo e o Commit & Push.
 public struct ChangesView: View {
+    var themed = Themed()
     /// Arquivo de exemplo do modo Demo, onde nada é enviado.
     private struct Example {
         var change: FileChange

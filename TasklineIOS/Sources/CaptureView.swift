@@ -4,6 +4,7 @@ import TasklineCore
 /// Captura rápida: uma camada no topo (não é `sheet`).
 /// Só existe aberta ou fechada, conforme `model.captureOpen`: não há estado intermediário para travar.
 struct CaptureLayer: View {
+    var themed = Themed()
     @EnvironmentObject private var model: AppModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -37,6 +38,7 @@ struct CaptureLayer: View {
 }
 
 private struct CaptureCard: View {
+    var themed = Themed()
     @EnvironmentObject private var model: AppModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var text = SmokeHarness.string("smokeCaptureText") ?? ""

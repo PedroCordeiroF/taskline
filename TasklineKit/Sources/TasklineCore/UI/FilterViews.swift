@@ -22,6 +22,7 @@ struct FilterSetup {
 }
 
 struct FilterButton: View {
+    var themed = Themed()
     let setup: FilterSetup
     /// Só o ícone (a barra estreita do iPhone).
     var compact = false
@@ -48,6 +49,7 @@ struct FilterButton: View {
 
 /// No Mac os valores abrem ao lado das propriedades; no iPhone, na mesma folha, com voltar.
 struct FilterMenu: View {
+    var themed = Themed()
     let setup: FilterSetup
     let close: () -> Void
     @State private var field: String?
@@ -145,6 +147,7 @@ struct FilterMenu: View {
 
 /// "Status é A fazer, Em andamento ×": tocar reabre os valores.
 struct FilterChips: View {
+    var themed = Themed()
     let setup: FilterSetup
 
     private var filter: PropertyFilter { setup.filter.wrappedValue }
@@ -208,6 +211,7 @@ struct FilterChips: View {
 
 /// Lista esvaziada pelo filtro.
 struct FilterEmpty: View {
+    var themed = Themed()
     var text = "Nenhuma tarefa com esses filtros."
     let clear: () -> Void
 

@@ -3,6 +3,7 @@ import TasklineCore
 
 /// Detalhes no Mac: popup ou painel lateral. O visual é o mesmo do iPhone (TaskDetailView).
 struct InspectorView: View {
+    var themed = Themed()
     @EnvironmentObject private var model: AppModel
     let taskID: UUID
     /// Página inteira na aba, em vez de pop-up ou painel lateral.

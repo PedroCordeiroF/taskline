@@ -36,6 +36,7 @@ enum MapCache {
 }
 
 struct PlaceView: View {
+    var themed = Themed()
     let place: String
     @Environment(\.colorScheme) private var scheme
     @State private var image: UIImage?

@@ -368,6 +368,7 @@ final class SlashController: ObservableObject {
 #if os(iOS)
 /// No iPhone o `/` é uma fileira de atalhos presa ao teclado: nunca fica atrás dele.
 struct SlashBar: View {
+    var themed = Themed()
     @ObservedObject var controller: SlashController
 
     var body: some View {
@@ -397,6 +398,7 @@ struct SlashBar: View {
 
 /// Lista do `/`, desenhada junto do cursor, sem barra de rolagem.
 struct SlashList: View {
+    var themed = Themed()
     @ObservedObject var controller: SlashController
 
     var body: some View {
@@ -437,6 +439,7 @@ struct SlashList: View {
 
 /// O editor com o menu `/` por cima.
 struct NoteEditor: View {
+    var themed = Themed()
     @Binding var text: String
     var minHeight: CGFloat
     let actions: LiveEditorActions
@@ -560,6 +563,7 @@ final class LiveUITextView: UITextView {
 #endif
 
 public struct LiveEditor {
+    var themed = Themed()
     @Binding var text: String
     let minHeight: CGFloat
     let actions: LiveEditorActions
@@ -568,12 +572,15 @@ public struct LiveEditor {
     /// Mudou a fonte ou o Vim: o editor se redesenha.
     let font: String
     let vim: Bool
+    /// Mudou o tema: o texto é repintado sem recriar o editor.
+    let look: String
 
     @MainActor
     init(text: Binding<String>, minHeight: CGFloat = 320, actions: LiveEditorActions, slash: SlashController,
          assist: AssistController, font: String = "system", vim: Bool = false) {
         self.font = font
         self.vim = vim
+        self.look = Appearance.stamp
         self._text = text
         self.minHeight = minHeight
         self.actions = actions
@@ -875,10 +882,11 @@ extension LiveEditor: NSViewRepresentable {
     }
 
     public func updateNSView(_ view: NSTextView, context: Context) {
-        let restyle = context.coordinator.parent.font != font
+        let restyle = context.coordinator.parent.font != font || context.coordinator.parent.look != look
         context.coordinator.parent = self
         connect()
         if restyle {
+            view.insertionPointColor = NSColor(TLColor.accentText)
             context.coordinator.restyle(view)
             view.invalidateIntrinsicContentSize()
         }
@@ -1204,10 +1212,11 @@ extension LiveEditor: UIViewRepresentable {
     }
 
     public func updateUIView(_ view: UITextView, context: Context) {
-        let restyle = context.coordinator.parent.font != font
+        let restyle = context.coordinator.parent.font != font || context.coordinator.parent.look != look
         context.coordinator.parent = self
         connect()
         if restyle {
+            view.tintColor = UIColor(TLColor.accentText)
             context.coordinator.restyle(view)
             view.invalidateIntrinsicContentSize()
         }

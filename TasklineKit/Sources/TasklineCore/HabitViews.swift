@@ -20,6 +20,7 @@ public enum HabitRoute: Identifiable, Hashable {
 
 /// Anel do dia: enche com o progresso e vira um visto quando está feito.
 public struct HabitRing: View {
+    var themed = Themed()
     private let progress: Double
     private let done: Bool
     private let skipped: Bool
@@ -61,6 +62,7 @@ public struct HabitRing: View {
 
 /// Selo manteiga de um evento que terminou: só sugere.
 public struct HabitSeal: View {
+    var themed = Themed()
     private let time: String
 
     public init(time: String) { self.time = time }
@@ -78,6 +80,7 @@ public struct HabitSeal: View {
 
 /// As ações de um hábito, no clique direito (Mac) ou no toque longo (iPhone).
 private struct HabitMenu<Host: HabitHost & ObservableObject>: View {
+    var themed = Themed()
     @ObservedObject var host: Host
     let habit: Habit
     let open: (HabitRoute) -> Void
@@ -102,6 +105,7 @@ private struct HabitMenu<Host: HabitHost & ObservableObject>: View {
 
 /// Mac: a pílula enche na cor do hábito. Um clique marca; o clique direito traz o resto.
 private struct HabitPill<Host: HabitHost & ObservableObject>: View {
+    var themed = Themed()
     @ObservedObject var host: Host
     let habit: Habit
     let open: (HabitRoute) -> Void
@@ -165,6 +169,7 @@ private struct HabitPill<Host: HabitHost & ObservableObject>: View {
 
 /// Mac: a faixa "Hábitos de hoje", no topo da tela Hoje.
 public struct HabitStrip<Host: HabitHost & ObservableObject>: View {
+    var themed = Themed()
     @ObservedObject private var host: Host
     private let seeAll: () -> Void
     @State private var route: HabitRoute?
@@ -225,6 +230,7 @@ public struct HabitStrip<Host: HabitHost & ObservableObject>: View {
 
 /// Início (Mac e iPhone): pílulas numa faixa leve; um toque marca, toque longo abre as opções.
 public struct HabitPillRow<Host: HabitHost & ObservableObject>: View {
+    var themed = Themed()
     @ObservedObject private var host: Host
     private let seeAll: () -> Void
     @State private var route: HabitRoute?
@@ -270,6 +276,7 @@ public struct HabitPillRow<Host: HabitHost & ObservableObject>: View {
 
 /// iPhone: o card dobrável, em uma coluna.
 public struct HabitFold<Host: HabitHost & ObservableObject>: View {
+    var themed = Themed()
     @ObservedObject private var host: Host
     private let seeAll: () -> Void
     @AppStorage("habits.folded") private var folded = true
@@ -347,6 +354,7 @@ public struct HabitFold<Host: HabitHost & ObservableObject>: View {
 
 /// Linha do iPhone: anel marca, nome abre o histórico, deslizar para a esquerda traz folga e horário.
 private struct HabitSwipeRow<Host: HabitHost & ObservableObject>: View {
+    var themed = Themed()
     @ObservedObject var host: Host
     let habit: Habit
     let open: (HabitRoute) -> Void
@@ -449,6 +457,7 @@ private struct HabitSwipeRow<Host: HabitHost & ObservableObject>: View {
 
 /// Um quadrado da grade. Folga é listrada: não depende só da cor.
 private struct HabitCell: View {
+    var themed = Themed()
     let state: HabitCellState
     let color: Color
     var number: String?
@@ -489,6 +498,7 @@ private struct HabitCell: View {
 
 /// Uma linha da semana: nome e ritmo à esquerda, "N de 7 dias" à direita, quadrados embaixo (M16).
 private struct HabitWeekRow<Host: HabitHost & ObservableObject>: View {
+    var themed = Themed()
     @ObservedObject var host: Host
     let habit: Habit
     let open: (HabitRoute) -> Void
@@ -551,6 +561,7 @@ private struct HabitWeekRow<Host: HabitHost & ObservableObject>: View {
 
 /// O mês de um hábito. Toque num dia para corrigir.
 private struct HabitMonthGrid<Host: HabitHost & ObservableObject>: View {
+    var themed = Themed()
     @ObservedObject var host: Host
     let habit: Habit
 
@@ -583,6 +594,7 @@ private struct HabitMonthGrid<Host: HabitHost & ObservableObject>: View {
 }
 
 private struct HabitLegend: View {
+    var themed = Themed()
     var body: some View {
         HStack(spacing: 12) {
             item(.done, "feito")
@@ -609,6 +621,7 @@ private struct HabitLegend: View {
 
 /// Os meses lado a lado: usado na tela Hábitos e em Métricas.
 public struct HabitMonthCards<Host: HabitHost & ObservableObject>: View {
+    var themed = Themed()
     @ObservedObject private var host: Host
     @State private var route: HabitRoute?
 
@@ -649,6 +662,7 @@ public struct HabitMonthCards<Host: HabitHost & ObservableObject>: View {
 
 /// A tela Hábitos: semana ou mês, e "+ Novo hábito". O conteúdo entra numa rolagem de quem chama.
 public struct HabitsBoard<Host: HabitHost & ObservableObject>: View {
+    var themed = Themed()
     @ObservedObject private var host: Host
     @State private var month = false
     @State private var route: HabitRoute?
@@ -710,6 +724,7 @@ public struct HabitsBoard<Host: HabitHost & ObservableObject>: View {
 
 /// "Fechar o dia": marcar o que faltou, sem cobrança.
 public struct HabitCloseList<Host: HabitHost & ObservableObject>: View {
+    var themed = Themed()
     @ObservedObject private var host: Host
 
     public init(host: Host) { self.host = host }
@@ -747,6 +762,7 @@ public struct HabitCloseList<Host: HabitHost & ObservableObject>: View {
 
 /// Bloco tracejado na agenda: horário reservado, que não é tarefa.
 public struct HabitBlockView<Host: HabitHost & ObservableObject>: View {
+    var themed = Themed()
     @ObservedObject private var host: Host
     private let item: AgendaItem
     private let compact: Bool
@@ -797,6 +813,7 @@ extension View {
 }
 
 private struct HabitSheet<Host: HabitHost & ObservableObject>: View {
+    var themed = Themed()
     @ObservedObject var host: Host
     @State var route: HabitRoute
     let close: () -> Void
@@ -883,6 +900,7 @@ private struct HabitSheet<Host: HabitHost & ObservableObject>: View {
 }
 
 private struct HabitButton: View {
+    var themed = Themed()
     let title: String
     var filled = false
     let action: () -> Void
@@ -905,6 +923,7 @@ private struct HabitButton: View {
 }
 
 private struct HabitEditor<Host: HabitHost & ObservableObject>: View {
+    var themed = Themed()
     @ObservedObject var host: Host
     let isNew: Bool
     let close: () -> Void

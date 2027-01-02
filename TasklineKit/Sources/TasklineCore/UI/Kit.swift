@@ -15,6 +15,7 @@ public struct AeliraButtonStyle: ButtonStyle {
 }
 
 private struct KButtonBody: View {
+    var themed = Themed()
     let configuration: ButtonStyleConfiguration
     let kind: KButtonKind
     @Environment(\.isEnabled) private var enabled
@@ -71,6 +72,16 @@ public struct KSwitchStyle: ToggleStyle {
     public init(hideLabel: Bool = false) { self.hideLabel = hideLabel }
 
     public func makeBody(configuration: Configuration) -> some View {
+        KSwitchBody(configuration: configuration, hideLabel: hideLabel)
+    }
+}
+
+private struct KSwitchBody: View {
+    var themed = Themed()
+    let configuration: ToggleStyleConfiguration
+    let hideLabel: Bool
+
+    var body: some View {
         Button { configuration.isOn.toggle() } label: {
             HStack(spacing: 10) {
                 if !hideLabel { configuration.label }
@@ -96,6 +107,7 @@ extension ToggleStyle where Self == KSwitchStyle {
 
 /// Menos e mais, no lugar do Stepper do sistema.
 public struct KStepper: View {
+    var themed = Themed()
     private let title: String
     @Binding private var value: Int
     private let range: ClosedRange<Int>
@@ -183,6 +195,7 @@ public struct KCreate {
 
 /// A superfície dos menus: a do tema, em vidro ou sólida.
 struct KMenuSurface: ViewModifier {
+    var themed = Themed()
     @Environment(\.accessibilityReduceTransparency) private var reduce
 
     func body(content: Content) -> some View {
@@ -196,6 +209,7 @@ struct KMenuSurface: ViewModifier {
 
 /// Folha do iPhone para os dropdowns: puxador, título, fechar (e voltar, quando há um passo antes).
 struct KSheetHeader: View {
+    var themed = Themed()
     let title: String
     var back: (() -> Void)? = nil
     let close: () -> Void
@@ -226,6 +240,7 @@ struct KSheetHeader: View {
 
 /// O painel aberto: setas, Enter, Esc, Tab e digitar para filtrar.
 struct KList: View {
+    var themed = Themed()
     let title: String
     let items: [KItem]
     var create: KCreate? = nil
@@ -386,6 +401,7 @@ extension EnvironmentValues {
 
 /// Qualquer rótulo que abre um painel: popover no Mac, folha própria no iPhone.
 struct KPanel<Label: View, Panel: View>: View {
+    var themed = Themed()
     let title: String
     /// Folha alta: quando há busca ou conteúdo grande.
     let tall: Bool
@@ -419,6 +435,7 @@ struct KPanel<Label: View, Panel: View>: View {
 
 /// Lista de escolhas ou de ações atrás de qualquer rótulo.
 public struct KMenu<Label: View>: View {
+    var themed = Themed()
     private let title: String
     private let items: () -> [KItem]
     private let create: KCreate?
@@ -443,6 +460,7 @@ public enum KCapsuleStyle: Sendable { case field, inline }
 
 /// A cápsula com o rótulo e a setinha, gatilho de todo dropdown.
 public struct KCapsule: View {
+    var themed = Themed()
     private let text: String
     private let dot: Color?
     private let symbol: String?
@@ -519,6 +537,7 @@ public struct KOption<Value: Hashable> {
 
 /// Escolha única: o único dropdown do app.
 public struct KDropdown<Value: Hashable>: View {
+    var themed = Themed()
     private let label: String
     private let options: [KOption<Value>]
     @Binding private var selection: Value
@@ -558,6 +577,7 @@ public struct KDropdown<Value: Hashable>: View {
 
 /// Cor: amostras com nome, cinco por linha, e "Sem cor".
 public struct KColorDropdown: View {
+    var themed = Themed()
     private let label: String
     @Binding private var selection: String?
     private let style: KCapsuleStyle
@@ -623,6 +643,7 @@ public struct KColorDropdown: View {
 
 /// Data numa cápsula de dropdown: o seletor atual dentro do painel, com "Sem …" no fim.
 public struct KDateDropdown: View {
+    var themed = Themed()
     private let label: String
     @Binding private var date: Date?
     private let time: Bool
@@ -682,6 +703,7 @@ public struct KDateDropdown: View {
 
 /// Máscara que esmaece 24 pt na borda onde há conteúdo escondido.
 struct EdgeFade: View {
+    var themed = Themed()
     var leading = false
     var trailing = false
 

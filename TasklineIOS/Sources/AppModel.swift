@@ -176,6 +176,8 @@ final class AppModel: ObservableObject, StudioHost {
 
     /// Abre a pasta (Demo ou a sua) e lê tudo dos arquivos.
     private func openLibrary() {
+        // pasta nova: a marca da outra (Demo ou a sua) não vale aqui
+        filesMark = nil
         studio.configure(demo: isDemo, today: today)
         do {
             snapshot = try Library.open(studio.vault, demo: isDemo, today: today)

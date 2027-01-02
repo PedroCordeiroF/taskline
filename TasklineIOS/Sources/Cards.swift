@@ -3,6 +3,7 @@ import TasklineCore
 
 /// Card de tarefa. "Vivo" mostra checklist, local e reunião; "simples" só o essencial.
 struct TaskCard: View {
+    var themed = Themed()
     @EnvironmentObject private var model: AppModel
     let task: TaskItem
     var forceSimple = false
@@ -116,6 +117,7 @@ struct TaskCard: View {
 }
 
 struct TaskActions: View {
+    var themed = Themed()
     @EnvironmentObject private var model: AppModel
     let task: TaskItem
 
@@ -135,6 +137,7 @@ struct TaskActions: View {
 }
 
 struct MeetingLinkRow: View {
+    var themed = Themed()
     let link: String
 
     var body: some View {
@@ -152,6 +155,7 @@ struct MeetingLinkRow: View {
 
 /// Reunião do Calendário. A próxima fica em amarelo manteiga.
 struct MeetingCard: View {
+    var themed = Themed()
     @EnvironmentObject private var model: AppModel
     let item: AgendaItem
     var isNext = false
@@ -181,6 +185,7 @@ struct MeetingCard: View {
 }
 
 struct AgendaItemView: View {
+    var themed = Themed()
     @EnvironmentObject private var model: AppModel
     let item: AgendaItem
     /// Calculado uma vez pela tela.
@@ -199,6 +204,7 @@ struct AgendaItemView: View {
 
 /// Itens que se sobrepõem entram juntos, com trilho lateral.
 struct ConflictGroup: View {
+    var themed = Themed()
     let overlap: DateInterval
     let items: [AgendaItem]
     let nextID: String?

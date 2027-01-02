@@ -174,6 +174,8 @@ final class AppModel: ObservableObject, StudioHost {
 
     /// Abre a pasta (Demo ou a sua) e lê tudo dos arquivos.
     private func openLibrary() {
+        // pasta nova: a marca da outra (Demo ou a sua) não vale aqui
+        filesMark = nil
         studio.configure(demo: isDemo, today: today)
         do {
             snapshot = try Library.open(studio.vault, demo: isDemo, today: today)
@@ -363,7 +365,7 @@ final class AppModel: ObservableObject, StudioHost {
                 return nil
             }
             if self.studio.section == .agenda,
-               let index = ["1", "2", "3", "4"].firstIndex(of: event.charactersIgnoringModifiers ?? "") {
+               let index = ["1", "2", "3", "4", "5"].firstIndex(of: event.charactersIgnoringModifiers ?? "") {
                 self.studio.agendaTab = AgendaTab.allCases[index]
                 return nil
             }

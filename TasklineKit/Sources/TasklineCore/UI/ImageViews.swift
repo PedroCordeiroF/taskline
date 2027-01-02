@@ -9,6 +9,7 @@ import UIKit
 
 /// Miniaturas inclinadas sobre a lavagem do tema (TL-30 e TL-28).
 struct ImageStack: View {
+    var themed = Themed()
     let images: [Data]
     var width: CGFloat = 170
 
@@ -47,6 +48,7 @@ struct ImageStack: View {
 
 /// Fundo do quadro de prévia: o destaque do tema se desfazendo na superfície.
 struct PreviewWash: ViewModifier {
+    var themed = Themed()
     @Environment(\.colorScheme) private var scheme
 
     func body(content: Content) -> some View {
@@ -64,6 +66,7 @@ struct PreviewWash: ViewModifier {
 /// Confirmação antes de uma imagem privada passar a ser compartilhada.
 /// De propósito sem botão padrão: `↩` não confirma; `esc` cancela.
 struct ExposeImagesSheet: View {
+    var themed = Themed()
     @ObservedObject var studio: StudioModel
     let note: StudioDoc
     let images: [PrivateImage]
@@ -165,6 +168,7 @@ struct ExposeImagesSheet: View {
 
 /// "N prints ficaram para trás.": a nota compartilhada perdeu imagens que estão em `human/`.
 struct LeftBehindBanner: View {
+    var themed = Themed()
     let images: [Data]
     let count: Int
     let later: () -> Void
@@ -212,6 +216,7 @@ struct LeftBehindBanner: View {
 
 /// "Essa imagem sumiu.": o link existe, o arquivo não. Mostra só o nome, nunca o caminho.
 struct MissingImage: View {
+    var themed = Themed()
     let name: String
     var locate: ((Data) -> Void)?
     var remove: (() -> Void)?

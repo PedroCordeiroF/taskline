@@ -32,6 +32,7 @@ public enum SettingsPage: String, CaseIterable, Identifiable, Sendable {
 
 /// Configurações no desenho do app: abas à esquerda no Mac, em faixa no iPhone.
 public struct SettingsShell<Page: View>: View {
+    var themed = Themed()
     @ObservedObject private var studio: StudioModel
     private let close: () -> Void
     private let page: (SettingsPage) -> Page
@@ -143,8 +144,6 @@ public struct SettingsShell<Page: View>: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.vertical, verticalMargin)
                 .padding(.horizontal, pageMargin)
-                // redesenha quando o tema muda, sem perder a rolagem
-                .id(studio.stamp)
         }
         #if os(macOS)
         // a barra do sistema é uma faixa clara no tema escuro
@@ -201,6 +200,7 @@ public struct SettingsShell<Page: View>: View {
 
 /// Grupo com título discreto e linhas separadas por fios finos.
 public struct SettingGroup<Content: View>: View {
+    var themed = Themed()
     private let title: String
     private let content: Content
 
@@ -223,6 +223,7 @@ public struct SettingGroup<Content: View>: View {
 
 /// Uma linha de configuração: nome, explicação curta e o controle à direita.
 public struct SettingRow<Control: View>: View {
+    var themed = Themed()
     private let title: String
     private let detail: String
     private let divider: Bool
@@ -255,6 +256,7 @@ public struct SettingRow<Control: View>: View {
 
 /// Aba "Aparência & Temas": modo, superfície e a grade de temas na ordem das cores.
 public struct AppearanceSettings<Host: StudioHost>: View {
+    var themed = Themed()
     @ObservedObject private var studio: StudioModel
     @ObservedObject private var host: Host
     @Environment(\.colorScheme) private var scheme
@@ -298,13 +300,11 @@ public struct AppearanceSettings<Host: StudioHost>: View {
         PillSegments("Modo", selection: Binding(
             get: { host.schemeName == "Sistema" ? (scheme == .dark ? "Escuro" : "Claro") : host.schemeName },
             set: { host.schemeName = $0 }), options: ["Escuro", "Claro"]) { $0 }
-            .id(studio.stamp)
     }
 
     private var surface: some View {
         PillSegments("Superfície", selection: Binding(get: { Appearance.surface }, set: { studio.setSurface($0) }),
                      options: SurfaceStyle.allCases) { $0.title }
-            .id(studio.stamp)
     }
 
     private var follow: some View {
@@ -330,6 +330,7 @@ public struct AppearanceSettings<Host: StudioHost>: View {
 
 /// Miniatura do tema: fundo, barra lateral, linhas, cartão e destaque nas cores dele.
 private struct ThemeThumb: View {
+    var themed = Themed()
     let theme: AeliraTheme
     let dark: Bool
     let selected: Bool
@@ -393,6 +394,7 @@ private struct ThemeThumb: View {
 
 /// Fonte das notas: título e texto do editor. O resto do app continua com a fonte do sistema.
 private struct FontSettings: View {
+    var themed = Themed()
     @ObservedObject var studio: StudioModel
     @AppStorage(KuroeFonts.key) private var font = "system"
     @State private var importing = false
@@ -454,6 +456,7 @@ private struct FontSettings: View {
 
 #if os(macOS)
 private struct VimSettings: View {
+    var themed = Themed()
     @AppStorage(VimState.key) private var vim = false
 
     var body: some View {
@@ -470,6 +473,7 @@ private struct VimSettings: View {
 
 /// Opções que quase ninguém precisa, fechadas por padrão (M05).
 public struct AdvancedSection<Content: View>: View {
+    var themed = Themed()
     @State private var open: Bool
     private let content: Content
 
@@ -499,6 +503,7 @@ public struct AdvancedSection<Content: View>: View {
 
 /// Aba "Sync / GitHub".
 public struct SyncSettings<Host: StudioHost>: View {
+    var themed = Themed()
     @ObservedObject private var studio: StudioModel
     @ObservedObject private var host: Host
 
@@ -529,28 +534,48 @@ public struct SyncSettings<Host: StudioHost>: View {
                     studio.settingsOpen = false
                     studio.section = .changes
                 }
-                Button("Ver o modo Demo") { host.useDemo() }.buttonStyle(AeliraButtonStyle())
             }
-            Button {
+            SyncActions(sync: host.github, demo: host.isDemo, useDemo: { host.useDemo() }, openChanges: {
                 studio.settingsOpen = false
                 studio.section = .changes
-            } label: { Label("Abrir Alterações", systemImage: "plus.forwardslash.minus") }
-                .buttonStyle(AeliraButtonStyle())
-            Button {
+            }, setUp: {
                 studio.settingsOpen = false
                 // espera a folha de Configurações sair antes de abrir a próxima
                 Task { @MainActor in
                     try? await Task.sleep(nanoseconds: 500_000_000)
                     studio.onboardingOpen = true
                 }
-            } label: { Label("Configurar em 3 passos", systemImage: "wand.and.stars") }
-                .buttonStyle(AeliraButtonStyle())
+            })
         }
+    }
+}
+
+/// As ações fora do card, numa linha só; no iPhone quebram em duas.
+private struct SyncActions: View {
+    var themed = Themed()
+    @ObservedObject var sync: GitHubSync
+    let demo: Bool
+    let useDemo: () -> Void
+    let openChanges: () -> Void
+    let setUp: () -> Void
+
+    var body: some View {
+        TLChipFlow(spacing: 10) {
+            // vale para os dois repositórios
+            if !demo, (sync.repo != nil && !sync.needsToken) || (sync.mine != nil && !sync.mineNeedsToken) {
+                Button("Sincronizar agora") { Task { await sync.syncNow() } }.buttonStyle(AeliraButtonStyle())
+            }
+            Button("Abrir Alterações", action: openChanges).buttonStyle(AeliraButtonStyle())
+            if !demo { Button("Ver o modo Demo", action: useDemo).buttonStyle(AeliraButtonStyle()) }
+            Button("Configurar em 3 passos", action: setUp).buttonStyle(AeliraButtonStyle())
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
 /// Os dois repositórios, o código, os avisos e os conflitos.
 private struct GitHubSection: View {
+    var themed = Themed()
     @ObservedObject var sync: GitHubSync
     let openChanges: () -> Void
     @State private var changing: Drawer?
@@ -576,11 +601,6 @@ private struct GitHubSection: View {
                             ShowCodeRow(sync: sync)
                         }
                     }
-                    if (sync.repo != nil && !sync.needsToken) || (sync.mine != nil && !sync.mineNeedsToken) {
-                        Divider()
-                        // vale para os dois repositórios
-                        Button("Sincronizar agora") { Task { await sync.syncNow() } }.buttonStyle(AeliraButtonStyle())
-                    }
                     problems
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -598,43 +618,61 @@ private struct GitHubSection: View {
         }
     }
 
-    private func row(_ title: String, _ detail: String, button: String?, action: @escaping () -> Void) -> some View {
-        HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.callout.weight(.semibold))
-                Text(detail).font(.caption).foregroundStyle(TLColor.muted).textSelection(.enabled)
-            }
-            Spacer(minLength: 8)
-            if let button { Button(button, action: action).buttonStyle(AeliraButtonStyle()) }
+    /// Nome do repositório com as ações na mesma linha; no iPhone, embaixo.
+    @ViewBuilder private func row<Actions: View>(_ title: String, _ detail: String,
+                                                 @ViewBuilder actions: () -> Actions) -> some View {
+        let text = VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.callout.weight(.semibold))
+            Text(detail).font(.caption).foregroundStyle(TLColor.muted).textSelection(.enabled)
         }
+        #if os(iOS)
+        VStack(alignment: .leading, spacing: 8) {
+            text
+            HStack(spacing: 10) { actions() }
+        }
+        #else
+        HStack(spacing: 10) {
+            text
+            Spacer(minLength: 8)
+            actions()
+        }
+        #endif
     }
 
     @ViewBuilder private var agents: some View {
         if let repo = sync.repo, !sync.needsToken, changing != .agents {
-            row("Agentes", repo + " · " + sync.status.title.lowercased(), button: "Trocar") { changing = .agents }
+            row("Agentes", repo + " · " + sync.status.title.lowercased()) {
+                Button("Trocar") { changing = .agents }.buttonStyle(AeliraButtonStyle())
+                Button("Desconectar") { sync.disconnect() }.buttonStyle(AeliraButtonStyle())
+                    .accessibilityLabel("Desconectar agentes")
+            }
             Toggle("Revisar antes de enviar (envio só por Alterações)",
                    isOn: Binding(get: { sync.reviewBeforeSending }, set: { sync.reviewBeforeSending = $0 }))
                 .toggleStyle(.kuroe)
-            Button("Desconectar agentes") { sync.disconnect() }.buttonStyle(AeliraButtonStyle())
         } else {
             Text("Agentes").font(.callout.weight(.semibold))
             GitHubConnectView(sync: sync) { changing = nil }
-            if changing == .agents { Button("Cancelar") { changing = nil }.buttonStyle(AeliraButtonStyle()) }
+            if changing == .agents { Button("Cancelar") { changing = nil }.buttonStyle(AeliraButtonStyle(.quiet)) }
         }
     }
 
     @ViewBuilder private var mine: some View {
         if let repo = sync.mine, !sync.mineNeedsToken, changing != .mine {
-            row("Seu", repo + " · trancado", button: "Trocar") { changing = .mine }
+            row("Seu", repo + " · trancado") {
+                Button("Trocar") { changing = .mine }.buttonStyle(AeliraButtonStyle())
+                Button("Desconectar") { sync.disconnectMine() }.buttonStyle(AeliraButtonStyle())
+                    .accessibilityLabel("Desconectar o seu")
+            }
             if sync.mineShared {
                 WarnLabel("O token dos agentes também abre este repositório. Eles não leem o que está trancado, mas podem apagar ou trocar arquivos.")
             }
-            Button("Desconectar o seu") { sync.disconnectMine() }.buttonStyle(AeliraButtonStyle())
         } else if changing == .mine || sync.mineNeedsToken {
             Text("Seu").font(.callout.weight(.semibold))
             MineConnectView(sync: sync, done: { changing = nil }, later: { changing = nil })
         } else {
-            row("Seu", "Suas notas privadas ficam só neste aparelho.", button: "Ligar") { changing = .mine }
+            row("Seu", "Suas notas privadas ficam só neste aparelho.") {
+                Button("Ligar") { changing = .mine }.buttonStyle(AeliraButtonStyle())
+            }
         }
     }
 
@@ -648,8 +686,18 @@ private struct GitHubSection: View {
             Button("Ver em Alterações", action: openChanges).buttonStyle(AeliraButtonStyle())
         }
         if let old = sync.leftBehind {
-            WarnLabel("O repositório \(old) ainda guarda arquivos privados antigos. Atualize Mac e iPhone e apague-os no GitHub.")
-            Button("Já apaguei") { sync.forgetLeftBehind() }.buttonStyle(AeliraButtonStyle())
+            let warning = WarnLabel("O repositório \(old) ainda guarda arquivos privados antigos. Atualize Mac e iPhone e apague-os no GitHub.")
+            let done = Button("Já apaguei no GitHub") { sync.forgetLeftBehind() }.buttonStyle(AeliraButtonStyle())
+            #if os(iOS)
+            warning
+            done
+            #else
+            HStack(spacing: 10) {
+                warning
+                Spacer(minLength: 8)
+                done.fixedSize()
+            }
+            #endif
         }
         if !sync.held.isEmpty {
             Text("Não enviados, porque parecem ter uma chave ou senha. Revise em Alterações:\n" + sync.held.joined(separator: "\n"))
@@ -665,6 +713,7 @@ private struct GitHubSection: View {
 
 /// Aba "Agentes & Webhooks".
 public struct AgentSettings: View {
+    var themed = Themed()
     public init() {}
     public var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -688,6 +737,7 @@ public struct AgentSettings: View {
 
 /// Aba "Atalhos": seções, teclas em formato de tecla e o primeiro em destaque.
 public struct ShortcutSettings: View {
+    var themed = Themed()
     private let test: () -> Void
 
     @AppStorage(ShortcutMap.key) private var stored = ""
@@ -820,6 +870,7 @@ public struct ShortcutSettings: View {
 }
 
 public struct Keycap: View {
+    var themed = Themed()
     private let text: String
     public init(_ text: String) { self.text = text }
     public var body: some View {

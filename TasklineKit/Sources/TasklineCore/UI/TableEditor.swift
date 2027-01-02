@@ -9,6 +9,7 @@ import UIKit
 /// Tabela editada no próprio lugar (TL-17, TL-52). O arquivo continua sendo GFM.
 /// Larguras, cabeçalhos, "quebrar" e "ajustar" são preferência deste aparelho: Markdown não tem onde guardar.
 struct TableEditor: View {
+    var themed = Themed()
     @Binding var source: String
     /// Chave da preferência local desta tabela.
     let key: String
@@ -841,6 +842,7 @@ private final class CellTextView: NSTextView {
 }
 
 struct TableCellField: NSViewRepresentable {
+    var themed = Themed()
     @Binding var text: String
     let align: MarkdownTable.Align
     let bold: Bool
@@ -973,6 +975,7 @@ private final class CellTextView: UITextView {
 }
 
 private struct CellBar: View {
+    var themed = Themed()
     let previous, next, below, newLine, more, close: () -> Void
 
     var body: some View {
@@ -1007,6 +1010,7 @@ private struct CellBar: View {
 }
 
 struct TableCellField: UIViewRepresentable {
+    var themed = Themed()
     @Binding var text: String
     let align: MarkdownTable.Align
     let bold: Bool

@@ -6,6 +6,7 @@ import UIKit
 
 /// Primeiro acesso em 3 passos: onde guardar, aparência e calendário.
 public struct OnboardingView<Host: StudioHost>: View {
+    var themed = Themed()
     public static var doneKey: String { "aelira.onboarded" }
 
     @ObservedObject private var studio: StudioModel
@@ -45,9 +46,9 @@ public struct OnboardingView<Host: StudioHost>: View {
             // o passo 0 rola por dentro, com os botões fixos embaixo
             #if os(macOS)
             // no Mac a janela tem a altura do conteúdo
-            if step == 0 { storage.frame(height: 480) } else { page.id(studio.stamp + String(step)) }
+            if step == 0 { storage.frame(height: 480) } else { page.id(step) }
             #else
-            if step == 0 { storage } else { ScrollView { page }.id(studio.stamp + String(step)) }
+            if step == 0 { storage } else { ScrollView { page }.id(step) }
             #endif
             if step > 0 {
                 HStack {

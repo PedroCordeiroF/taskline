@@ -40,6 +40,7 @@ struct TasklineApp: App {
 
 /// ⌘, abre as Configurações dentro da janela principal.
 struct SettingsCommand: View {
+    var themed = Themed()
     let studio: StudioModel
     @Environment(\.openWindow) private var openWindow
     @AppStorage(ShortcutMap.key) private var shortcuts = ""

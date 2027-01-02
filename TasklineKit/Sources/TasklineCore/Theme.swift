@@ -23,6 +23,20 @@ import UIKit
 import AppKit
 #endif
 
+/// Avisa que o tema ou o vidro mudaram.
+public final class LookSignal: ObservableObject, @unchecked Sendable {
+    public static let shared = LookSignal()
+    @Published public var stamp = Appearance.stamp
+}
+
+/// As cores do tema são lidas no desenho: toda tela declara `var themed = Themed()` para
+/// se redesenhar na troca, sem ser recriada (rolagem, foco e o texto digitado ficam).
+public struct Themed: DynamicProperty, Equatable {
+    @ObservedObject private var look = LookSignal.shared
+    public init() {}
+    public static func == (_: Themed, _: Themed) -> Bool { true }
+}
+
 private func tl(_ dark: RGBA, _ light: RGBA) -> Color {
     #if canImport(UIKit)
     return Color(uiColor: UIColor { traits in

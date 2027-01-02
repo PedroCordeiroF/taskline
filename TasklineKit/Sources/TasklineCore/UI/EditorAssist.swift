@@ -194,6 +194,7 @@ private extension View {
 
 /// As sugestões do `[[`: até 8 linhas no Mac, 4 no iPhone, sem rolagem.
 struct LinkList: View {
+    var themed = Themed()
     @ObservedObject var controller: AssistController
     static let width: CGFloat = 320
     #if os(iOS)
@@ -254,6 +255,7 @@ struct LinkList: View {
 
 /// A barra da seleção, em cápsula e numa linha só.
 struct SelectionBar: View {
+    var themed = Themed()
     @ObservedObject var controller: AssistController
     private enum Page { case main, style, marks, list }
     @State private var page = Page.main
@@ -408,6 +410,7 @@ struct SelectionBar: View {
 
 /// "Virar tarefa" no fim da linha (Mac) ou na barra do teclado (iPhone).
 struct LineTaskButton: View {
+    var themed = Themed()
     var compact = false
     var action: () -> Void
 
@@ -444,6 +447,7 @@ struct LineTaskButton: View {
 #if os(iOS)
 /// A barra presa ao teclado: `/`, `[[`, seleção ou "Virar tarefa".
 struct AssistBar: View {
+    var themed = Themed()
     @ObservedObject var slash: SlashController
     @ObservedObject var assist: AssistController
 
@@ -468,6 +472,7 @@ struct AssistBar: View {
 #else
 /// Põe as camadas junto do texto, sempre dentro da largura do editor.
 struct AssistOverlay: View {
+    var themed = Themed()
     @ObservedObject var assist: AssistController
     let width: CGFloat
     @State private var barWidth: CGFloat = 420

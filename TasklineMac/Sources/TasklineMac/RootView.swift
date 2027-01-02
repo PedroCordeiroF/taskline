@@ -3,6 +3,7 @@ import SwiftUI
 import TasklineCore
 
 struct RootView: View {
+    var themed = Themed()
     @EnvironmentObject private var model: AppModel
     @ObservedObject var studio: StudioModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -35,8 +36,6 @@ struct RootView: View {
         // nada embaixo de uma camada aberta reage ao aperto do mouse
         .environment(\.kCovered, studio.paletteOpen || studio.settingsOpen || studio.themeHudOpen || studio.onboardingOpen
                      || (model.inspected != nil && model.detailPresentation == .popup))
-        // redesenha quando o tema ou o vidro mudam
-        .id(studio.stamp)
         .overlay { detailOverlay }
         .overlay { paletteOverlay }
         .overlay { themeOverlay }
@@ -213,6 +212,7 @@ struct RootView: View {
 
 /// Barra lateral: destinos, pastas com permissão e Configurações. `⌘\\` recolhe.
 struct Sidebar: View {
+    var themed = Themed()
     @EnvironmentObject private var model: AppModel
     @ObservedObject var studio: StudioModel
     @Binding var collapsed: Bool
@@ -344,6 +344,7 @@ struct Sidebar: View {
 
 /// O vidro do macOS: desfoca o que está atrás da janela.
 private struct BehindWindowGlass: NSViewRepresentable {
+    var themed = Themed()
     func makeNSView(context: Context) -> NSVisualEffectView {
         let view = NSVisualEffectView()
         view.material = .sidebar
@@ -358,6 +359,7 @@ private struct BehindWindowGlass: NSViewRepresentable {
 /// Funde a barra de título com o conteúdo, sem a faixa cinza no topo.
 /// `clear`: no modo Vidro a janela fica transparente, para a barra lateral mostrar o que está atrás.
 private struct MergedTitlebar: NSViewRepresentable {
+    var themed = Themed()
     let clear: Bool
 
     final class Probe: NSView {

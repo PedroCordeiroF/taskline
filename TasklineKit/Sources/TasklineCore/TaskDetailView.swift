@@ -68,6 +68,7 @@ public struct TaskNoteLinks {
 /// Detalhes em cartões e pílulas. Salva sozinho, só o que mudou.
 @MainActor
 public struct TaskDetailView<Accessory: View>: View {
+    var themed = Themed()
     private let stored: TaskItem?
     private let projects: [Project]
     private let checklist: [ChecklistItem]
@@ -606,6 +607,7 @@ public struct TaskDetailView<Accessory: View>: View {
 }
 
 private struct ChipLook: ViewModifier {
+    var themed = Themed()
     let selected: Bool
 
     func body(content: Content) -> some View {

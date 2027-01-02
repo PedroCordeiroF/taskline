@@ -10,6 +10,7 @@ import UIKit
 
 /// "Guardar este print.": imagem, destino e leitura do texto no próprio aparelho (desligada por padrão).
 struct PrintCaptureSheet<Host: StudioHost>: View {
+    var themed = Themed()
     @ObservedObject var studio: StudioModel
     @ObservedObject var host: Host
     @Environment(\.dismiss) private var dismiss

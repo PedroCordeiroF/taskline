@@ -25,6 +25,7 @@ import AppKit
 
 /// Anel fino no formato do próprio botão, só para quem navega pelo teclado.
 @MainActor private struct KFocusRing<S: InsettableShape>: ViewModifier {
+    var themed = Themed()
     let shape: S
     let focused: Bool?
     @Environment(\.isFocused) private var inherited

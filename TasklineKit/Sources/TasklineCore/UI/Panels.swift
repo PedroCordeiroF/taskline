@@ -3,6 +3,7 @@ import SwiftUI
 
 /// Revisão de uma mudança da IA: vermelho sai, verde entra.
 struct ReviewView: View {
+    var themed = Themed()
     @ObservedObject var studio: StudioModel
     let proposal: Proposal
     @State private var adjusting = false
@@ -76,6 +77,7 @@ struct ReviewView: View {
 
 /// Só o que mudou, em fonte de leitura, com faixas de ponta a ponta.
 struct DiffView: View {
+    var themed = Themed()
     let old: String
     let new: String
     var empty = "Sem diferenças."
@@ -119,6 +121,7 @@ struct DiffView: View {
 
 /// Rascunho de IA: nada entra sozinho no resto.
 struct OutputActions: View {
+    var themed = Themed()
     @ObservedObject var studio: StudioModel
     let doc: StudioDoc
 
@@ -146,6 +149,7 @@ struct OutputActions: View {
 
 /// Ligações de uma nota: o que ela cita e quem a cita, e o envio ao agente.
 struct ConnectionsList<Host: StudioHost>: View {
+    var themed = Themed()
     @ObservedObject var studio: StudioModel
     @ObservedObject var host: Host
     let id: String
@@ -204,6 +208,7 @@ struct ConnectionRow: Identifiable {
 
 /// "Cita · 2" e o cartão com as linhas.
 struct ConnectionRows: View {
+    var themed = Themed()
     let title: String
     let rows: [ConnectionRow]
 
@@ -269,6 +274,7 @@ extension GraphNode.Kind {
 
 /// O que vai e o que fica de fora, antes de enviar.
 struct PackList: View {
+    var themed = Themed()
     let pack: ContextPack
 
     var body: some View {
@@ -294,6 +300,7 @@ struct PackList: View {
 }
 
 public struct SendSheet: View {
+    var themed = Themed()
     @ObservedObject private var studio: StudioModel
     @Environment(\.dismiss) private var dismiss
     @State private var request = ""
@@ -340,6 +347,7 @@ public struct SendSheet: View {
 
 /// Versões anteriores de um arquivo.
 struct HistorySheet: View {
+    var themed = Themed()
     @ObservedObject var studio: StudioModel
     let path: String
     @Environment(\.dismiss) private var dismiss
@@ -381,6 +389,7 @@ struct HistorySheet: View {
 
 /// Lente Tabela.
 struct DocTable: View {
+    var themed = Themed()
     @ObservedObject var studio: StudioModel
     let docs: [StudioDoc]
 
@@ -412,6 +421,7 @@ struct DocTable: View {
 
 /// Lente Board.
 struct TaskBoard<Host: StudioHost>: View {
+    var themed = Themed()
     @ObservedObject var host: Host
     let tasks: [TaskItem]
 
@@ -452,6 +462,7 @@ struct TaskBoard<Host: StudioHost>: View {
 
 /// Selos das propriedades preenchidas: prioridade alta, prazo e bloqueio.
 struct TaskMarks: View {
+    var themed = Themed()
     let task: TaskItem
     let today: Day
     /// No cartão estreito do board os selos descem de linha em vez de cortar.
@@ -478,6 +489,7 @@ struct TaskMarks: View {
 
 /// Bloco `/tabela`: as tarefas ligadas à nota.
 struct TaskTable<Host: StudioHost>: View {
+    var themed = Themed()
     @ObservedObject var host: Host
     let tasks: [TaskItem]
 

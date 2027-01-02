@@ -4,6 +4,7 @@ import TasklineCore
 
 /// Configurações em janela própria do app, sobre a tela principal.
 struct SettingsView: View {
+    var themed = Themed()
     @EnvironmentObject private var model: AppModel
     @ObservedObject var studio: StudioModel
     @AppStorage("tasks.autoCheckbox") private var autoTasks = false
@@ -49,6 +50,7 @@ struct SettingsView: View {
 }
 
 struct CalendarSettings: View {
+    var themed = Themed()
     @EnvironmentObject private var model: AppModel
 
     var body: some View {

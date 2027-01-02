@@ -9,6 +9,7 @@ public enum CollectionLens: String, CaseIterable, Sendable {
 }
 
 public struct CollectionView<Host: StudioHost>: View {
+    var themed = Themed()
     @ObservedObject private var studio: StudioModel
     @ObservedObject private var host: Host
     private let folder: String
@@ -238,6 +239,7 @@ public struct CollectionView<Host: StudioHost>: View {
 }
 /// Aba Tarefas do projeto: quadro ou lista, criação na hora e as notas ao lado do trabalho.
 struct ProjectTasks<Host: StudioHost>: View {
+    var themed = Themed()
     @ObservedObject var studio: StudioModel
     @ObservedObject var host: Host
     let tasks: [TaskItem]

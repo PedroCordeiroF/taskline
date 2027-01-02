@@ -29,9 +29,9 @@ public enum AeliraSection: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-/// No Mac: Dia · Semana · Mês · Lista. No iPhone, semana e mês ficam juntos em "Calendário".
+/// No Mac: Dia · Semana · Mês · Lista · Hábitos. No iPhone, semana e mês ficam juntos em "Calendário".
 public enum AgendaTab: String, CaseIterable, Identifiable, Sendable {
-    case today, week, month, list
+    case today, week, month, list, habits
     public var id: String { rawValue }
     public var title: String {
         switch self {
@@ -39,6 +39,7 @@ public enum AgendaTab: String, CaseIterable, Identifiable, Sendable {
         case .week: return "Semana"
         case .month: return "Mês"
         case .list: return "Lista"
+        case .habits: return "Hábitos"
         }
     }
 }
@@ -74,6 +75,8 @@ public final class StudioModel: ObservableObject {
                 agendaTab = .list
                 return
             }
+            // trocar de tela com o leque aberto desfaz a prévia, como clicar fora
+            if themeHudOpen, section != oldValue { closeThemeHud(apply: false) }
             guard section == .map, oldValue != .map else { return }
             if !Self.hasMap {
                 section = .studio
@@ -84,13 +87,11 @@ public final class StudioModel: ObservableObject {
         }
     }
     @Published public var agendaTab: AgendaTab = .today
-    @Published public var habitsOpen = false
 
-    /// Hábitos abrem pelo cartão do dia, numa folha.
+    /// Hábitos têm aba própria dentro da Agenda (TL-81).
     public func showHabits() {
         section = .agenda
-        agendaTab = .today
-        habitsOpen = true
+        agendaTab = .habits
     }
     @Published public private(set) var docs: [StudioDoc] = [] {
         didSet {
@@ -652,7 +653,9 @@ public final class StudioModel: ObservableObject {
     public var pageBackTitle: String {
         switch pageOrigin {
         case .home: return "Início"
-        case .agenda, .tasks: return agendaTab == .list ? "Tarefas" : "Agenda"
+        case .agenda, .tasks:
+            if agendaTab == .habits { return "Hábitos" }
+            return agendaTab == .list ? "Tarefas" : "Agenda"
         case .map: return "Mapa"
         default: return "Voltar"
         }
@@ -1125,7 +1128,7 @@ public final class StudioModel: ObservableObject {
     public func setTheme(_ id: String) {
         themeBeforePreview = nil
         Appearance.themeID = id
-        stamp = Appearance.stamp
+        repaint()
     }
 
     /// Mostra o tema no app inteiro sem gravar a escolha como definitiva.
@@ -1133,14 +1136,19 @@ public final class StudioModel: ObservableObject {
         let original = themeBeforePreview ?? Appearance.themeID
         Appearance.themeID = id
         themeBeforePreview = id == original ? nil : original
-        stamp = Appearance.stamp
+        repaint()
     }
 
     public func applyTheme() { themeBeforePreview = nil }
 
+    private func repaint() {
+        stamp = Appearance.stamp
+        LookSignal.shared.stamp = stamp
+    }
+
     public func setSurface(_ surface: SurfaceStyle) {
         Appearance.surface = surface
-        stamp = Appearance.stamp
+        repaint()
     }
 
     // MARK: ⌘K

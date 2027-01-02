@@ -14,6 +14,7 @@ private func symbol(for id: String) -> String {
 
 /// Menu de contexto de uma aba: grupo e fechar. O mesmo no Mac e no iPhone.
 private struct TabMenu: View {
+    var themed = Themed()
     @ObservedObject var studio: StudioModel
     let id: String
     let close: () -> Void
@@ -50,6 +51,7 @@ private struct TabMenu: View {
 
 /// Cor, recolher e desfazer de um grupo.
 private struct GroupMenu: View {
+    var themed = Themed()
     @ObservedObject var studio: StudioModel
     let group: TabGroup
     let rename: () -> Void
@@ -89,6 +91,7 @@ private struct GroupMenu: View {
 #if os(macOS)
 /// A faixa única do topo, 40 pt: abas à esquerda, ⌘K à direita.
 public struct NoteTabsBar: View {
+    var themed = Themed()
     @AppStorage(ShortcutMap.key) private var shortcuts = ""
     @ObservedObject private var studio: StudioModel
     private let showTask: (UUID) -> Void
@@ -361,6 +364,7 @@ public struct NoteTabsBar: View {
 #else
 /// No iPhone o alternador é um contador no alto da nota; abre a folha com os grupos.
 struct NoteTabsMenu: View {
+    var themed = Themed()
     @ObservedObject var studio: StudioModel
     let showTask: (UUID) -> Void
     @State private var open = false
@@ -393,6 +397,7 @@ struct NoteTabsMenu: View {
 }
 
 private struct TabsSheet: View {
+    var themed = Themed()
     @ObservedObject var studio: StudioModel
     let showTask: (UUID) -> Void
     let close: () -> Void
@@ -479,6 +484,7 @@ private struct TabsSheet: View {
 
 /// `Projetos / x`: linha pequena acima do título; cada pasta abre a coleção dela (M13).
 struct Breadcrumb: View {
+    var themed = Themed()
     @ObservedObject var studio: StudioModel
     /// Pasta do que está aberto (a da nota) ou a própria coleção.
     let path: String
