@@ -8,8 +8,8 @@ Regra única em `TasklineKit/Sources/TasklineCore/Studio/Area.swift`. É privado
 - imagem em `assets/` usada por uma nota privada;
 - o texto das revisões do dia (`.aelira/reviews.json`).
 
-Privado não é enviado nem baixado. Mac e iPhone deixam de trocar esses arquivos até existir o
-repositório próprio e trancado.
+Privado nunca vai para o repositório dos agentes. Mac e iPhone trocam esses arquivos pelo segundo
+repositório, cifrado (ver `cofre.md`).
 
 ## Antes de remover do repositório
 
@@ -45,7 +45,7 @@ limpar o cache e troque os segredos mesmo assim. Nenhum agente deve rodar esses 
 - o que já está no histórico do repositório;
 - o que estiver em disco numa máquina onde um agente roda com a pasta inteira.
 
-O app ainda não avisa ao ligar uma nota aberta a uma privada.
+O app avisa ao ligar, pelas sugestões do `[[`, uma nota aberta a uma privada.
 
 ## Testar no aparelho
 

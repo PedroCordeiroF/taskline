@@ -25,6 +25,8 @@
     <string>UIInterfaceOrientationLandscapeLeft</string>
     <string>UIInterfaceOrientationLandscapeRight</string>
   </array>
+  <key>NSFaceIDUsageDescription</key>
+  <string>O Kuroe usa o Face ID para mostrar o seu código de recuperação.</string>
   <key>NSCalendarsUsageDescription</key>
   <string>O Kuroe mostra suas reuniões no dia. Local, link e notas ficam só neste iPhone.</string>
   <key>NSCalendarsFullAccessUsageDescription</key>
